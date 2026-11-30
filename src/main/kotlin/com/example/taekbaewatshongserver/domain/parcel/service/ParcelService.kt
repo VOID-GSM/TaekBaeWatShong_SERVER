@@ -52,7 +52,8 @@ class ParcelService(
     }
 
     fun getAllParcels(status: ParcelStatus?): ParcelListResponse {
-        val threeDaysAgo = LocalDateTime.now().minusDays(3)
+        val now = LocalDateTime.now()
+        val threeDaysAgo = now.minusDays(3)
 
         val parcels = when (status) {
             ParcelStatus.CLAIMED -> parcelRepository.findClaimedParcelsWithinThreeDays(threeDaysAgo = threeDaysAgo)
@@ -61,11 +62,12 @@ class ParcelService(
                 .filter { it.status != ParcelStatus.CLAIMED || it.claimedAt?.isAfter(threeDaysAgo) == true }
         }
 
-        return ParcelListResponse(parcels.map { ParcelResponse.from(it) })
+        return ParcelListResponse(parcels.map { ParcelResponse.from(it, now) })
     }
 
     fun getMyParcels(user: User, status: ParcelStatus?): ParcelListResponse {
-        val threeDaysAgo = LocalDateTime.now().minusDays(3)
+        val now = LocalDateTime.now()
+        val threeDaysAgo = now.minusDays(3)
 
         val parcels = when (status) {
             ParcelStatus.CLAIMED -> parcelRepository.findAllByOwnerAndStatusAndClaimedAtGreaterThanEqualOrderByCreatedAtDesc(
@@ -83,7 +85,7 @@ class ParcelService(
             }
         }
 
-        return ParcelListResponse(parcels.map { ParcelResponse.from(it) })
+        return ParcelListResponse(parcels.map { ParcelResponse.from(it, now) })
     }
 
     @Transactional
