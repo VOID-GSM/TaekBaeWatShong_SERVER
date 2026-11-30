@@ -83,6 +83,8 @@ class SecurityConfig(
             allowedOriginPatterns = corsAllowedOrigins.values
             allowedMethods = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
             allowedHeaders = listOf("*")
+            // 웹으로 띄운 앱이 서버 시각을 읽을 수 있게 한다.
+            exposedHeaders = listOf("Date")
             allowCredentials = true
         }
         return UrlBasedCorsConfigurationSource().apply {
