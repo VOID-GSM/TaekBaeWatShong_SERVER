@@ -121,10 +121,10 @@ Two business rules live in `ParcelRepository` rather than in an entity, which ma
 
 `unclaimedDays` also returns `0` for any parcel not in `ARRIVED` status — including `CLAIMED` ones. So it means "days neglected so far", not "days it took to collect". Do not reuse it for the latter.
 
-**Overdue (방치) is a separate, 24-hour rule.** `Parcel.isOverdue(now)` and the `GET /parcel/unclaimed/ranking` query share `Parcel.OVERDUE_HOURS`. Responses carry `elapsedSeconds` / `isOverdue` so that clients never compare `arrivedAt` (no offset) with the device clock. `unclaimedDays` is now used only by the reminder scheduler and older clients.
+**Overdue (방치) is a separate, 24-hour rule.** `Parcel.isOverdue(now)` and the `GET /parcel/unclaimed/ranking` query share `Parcel.OVERDUE_HOURS`. Responses carry `elapsedSeconds` / `isOverdue` so that clients never compare `arrivedAt` (no offset) with the device clock. Inside the server, only the reminder scheduler bases a decision on `Parcel.unclaimedDays`; `ParcelResponse`, `ParcelZoneGroupResponse`, and `ParcelClaimResponse` still return it for compatibility, so removing it or changing its meaning affects those responses.
 
-## What the TOP 3 ranking needs
+## How the TOP 3 ranking works
 
-The unclaimed TOP 3 appears in both apps and does not exist yet. It is a **ranking**, not a filter: order `ARRIVED` parcels by `arrivedAt` ascending, take three, and expose rank, owner name, and elapsed time. Doing it in Kotlin after loading every arrived parcel works at current scale but sorts in memory; a repository-side `ORDER BY p.arrivedAt ASC` with a limit is the shape to write.
+The unclaimed TOP 3 appears in both apps and is served by `GET /parcel/unclaimed/ranking`. `findTop3ByStatusAndArrivedAtLessThanEqualOrderByArrivedAtAscIdAsc` takes `ARRIVED` parcels that arrived at least `Parcel.OVERDUE_HOURS` ago, oldest first, so filtering, sorting, and limiting all happen in the database. Each rank carries the owner name, zone, `arrivedAt`, and `elapsedSeconds`.
 
-Because the response includes `owner.name`, the query needs `JOIN FETCH p.owner` or it issues an extra select per row.
+The response includes `owner.name`, so the query loads `owner` through `@EntityGraph`; without it, each row issues an extra select.
