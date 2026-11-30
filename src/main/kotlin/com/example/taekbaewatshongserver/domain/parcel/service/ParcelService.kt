@@ -107,6 +107,7 @@ class ParcelService(
             Zone.entries.toList() + listOf(null)
         }
 
+        val now = LocalDateTime.now()
         val arrivedParcels = parcelRepository.findAllByStatusOrderByCreatedAtDesc(ParcelStatus.ARRIVED)
 
         val zoneGroupDetails = targetZones.map { zone ->
@@ -123,6 +124,8 @@ class ParcelService(
                         ownerName = parcel.owner.name,
                         arrivedAt = parcel.arrivedAt,
                         unclaimedDays = parcel.unclaimedDays,
+                        elapsedSeconds = parcel.elapsedSeconds(now),
+                        isOverdue = parcel.isOverdue(now),
                     )
                 },
             )

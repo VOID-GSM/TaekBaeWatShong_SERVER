@@ -32,5 +32,12 @@ data class ParcelZoneGroupResponse(
         val arrivedAt: java.time.LocalDateTime?,
         @field:Schema(description = "도착 후 찾아가지 않은 일수 (날짜 기준)", example = "2")
         val unclaimedDays: Int,
+        @field:Schema(
+            description = "도착 후 흐른 시간(초). 응답을 만든 시점의 서버 시각으로 계산한다. ARRIVED가 아니면 null",
+            example = "97200",
+        )
+        val elapsedSeconds: Long?,
+        @field:Schema(description = "방치 여부 (서버 시각으로 도착 후 24시간 이상 지난 ARRIVED 택배면 true)", example = "true")
+        val isOverdue: Boolean,
     )
 }
