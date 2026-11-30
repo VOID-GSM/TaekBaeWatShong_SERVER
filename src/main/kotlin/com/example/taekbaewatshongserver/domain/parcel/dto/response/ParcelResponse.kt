@@ -28,11 +28,18 @@ data class ParcelResponse(
     val claimedAt: LocalDateTime? = null,
     @field:Schema(description = "도착 후 찾아가지 않은 일수 (날짜 기준). ARRIVED가 아니면 0", example = "2")
     val unclaimedDays: Int,
+    @field:Schema(
+        description = "도착 후 흐른 시간(초). 응답을 만든 시점의 서버 시각으로 계산한다. ARRIVED가 아니면 null",
+        example = "97200",
+    )
+    val elapsedSeconds: Long?,
+    @field:Schema(description = "방치 여부 (서버 시각으로 도착 후 24시간 이상 지난 ARRIVED 택배면 true)", example = "true")
+    val isOverdue: Boolean,
     @field:Schema(description = "등록 시각", example = "2026-11-07T09:00:00")
     val createdAt: LocalDateTime,
 ) {
     companion object {
-        fun from(parcel: Parcel): ParcelResponse = ParcelResponse(
+        fun from(parcel: Parcel, now: LocalDateTime = LocalDateTime.now()): ParcelResponse = ParcelResponse(
             id = parcel.id,
             deliveryCompany = parcel.deliveryCompany,
             invoiceNumber = parcel.invoiceNumber,
@@ -43,6 +50,8 @@ data class ParcelResponse(
             arrivedAt = parcel.arrivedAt,
             claimedAt = parcel.claimedAt,
             unclaimedDays = parcel.unclaimedDays,
+            elapsedSeconds = parcel.elapsedSeconds(now),
+            isOverdue = parcel.isOverdue(now),
             createdAt = parcel.createdAt,
         )
     }
