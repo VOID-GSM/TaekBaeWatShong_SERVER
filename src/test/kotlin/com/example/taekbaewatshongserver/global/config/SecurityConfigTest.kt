@@ -102,6 +102,15 @@ class SecurityConfigTest {
     }
 
     @Test
+    fun `허용된 출처의 응답은 Date 헤더를 읽을 수 있게 노출한다`() {
+        mockMvc.post("/auth/refresh") { header("Origin", ALLOWED_ORIGIN) }
+            .andExpect {
+                status { isOk() }
+                header { string("Access-Control-Expose-Headers", "Date") }
+            }
+    }
+
+    @Test
     fun `허용되지 않은 출처의 refresh 사전 요청은 거부된다`() {
         mockMvc.options("/auth/refresh") {
             header("Origin", "https://evil.example.com")
