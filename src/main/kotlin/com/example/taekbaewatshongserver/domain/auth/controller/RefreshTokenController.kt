@@ -43,8 +43,8 @@ class RefreshTokenController(
             - 새 refresh token의 만료는 발급 시점부터 30일이다(슬라이딩). 30일 동안 한 번도 재발급하지 않으면 다시 로그인해야 한다.
 
             **동시 재발급**
-            - 방금 폐기된 refresh token이 10초 안에 다시 들어오면 정상 요청으로 보고 새 토큰을 발급한다. 그래도 앱은 재발급 요청을 한 번에 하나만 보내고(single-flight) 나머지 요청은 그 결과를 기다리게 하는 것을 권장한다.
-            - 폐기된 지 10초가 지난 refresh token이 다시 들어오면 탈취로 보고, 그 로그인(같은 family)의 refresh token을 모두 폐기한다. 다른 기기의 로그인은 영향받지 않는다.
+            - 방금 폐기된 refresh token이 30초 안에 다시 들어오면 정상 요청으로 보고 새 토큰을 발급한다. 그래도 앱은 재발급 요청을 한 번에 하나만 보내고(single-flight) 나머지 요청은 그 결과를 기다리게 하는 것을 권장한다.
+            - 폐기된 지 30초가 지난 refresh token이 다시 들어오면 탈취로 보고, 그 로그인(같은 family)의 refresh token을 모두 폐기한다. 다른 기기의 로그인은 영향받지 않는다.
         """,
     )
     @ApiResponses(

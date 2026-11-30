@@ -117,7 +117,7 @@ class RefreshTokenService(
         return TokenResponse(token = jwtTokenProvider.createToken(requireNotNull(user.id), user.email), refreshToken = raw)
     }
 
-    // 경계는 엄격한 미만이다. 정확히 10초가 지난 재제출은 재사용으로 본다.
+    // 경계는 엄격한 미만이다. 정확히 30초가 지난 재제출은 재사용으로 본다.
     internal fun isWithinGrace(revokedAt: LocalDateTime, now: LocalDateTime): Boolean = Duration.between(revokedAt, now) < grace
 
     internal fun generate(): String {
