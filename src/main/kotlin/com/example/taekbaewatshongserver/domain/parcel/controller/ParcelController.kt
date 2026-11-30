@@ -220,7 +220,7 @@ class ParcelController(
 
             - 조건: ARRIVED(보관 중) 상태이고 `arrivedAt`이 지금으로부터 24시간 이전인 택배
             - 정렬: `arrivedAt` 오래된 순 (같으면 택배 ID 순)
-            - 방치 시간은 클라이언트가 `arrivedAt`으로 계산한다.
+            - 방치 시간은 서버가 계산한 `elapsedSeconds`로 표시한다. 기기 시계로 `arrivedAt`과 비교하지 않는다.
             - 구역이 배정되지 않은 택배는 `zone: null`로 준다.
             - 방치된 택배가 없으면 `ranks: []`를 준다.
         """,
