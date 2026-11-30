@@ -135,14 +135,15 @@ class ParcelService(
     }
 
     fun getUnclaimedRanking(): ParcelUnclaimedRankingResponse {
-        val threshold = LocalDateTime.now().minusHours(UNCLAIMED_THRESHOLD_HOURS)
+        val now = LocalDateTime.now()
+        val threshold = now.minusHours(Parcel.OVERDUE_HOURS)
 
         val parcels = parcelRepository.findTop3ByStatusAndArrivedAtLessThanEqualOrderByArrivedAtAscIdAsc(
             status = ParcelStatus.ARRIVED,
             arrivedAt = threshold,
         )
 
-        return ParcelUnclaimedRankingResponse.from(parcels)
+        return ParcelUnclaimedRankingResponse.from(parcels, now)
     }
 
     fun getZoneSummary(): ParcelZoneSummaryResponse {
@@ -180,9 +181,5 @@ class ParcelService(
         eventPublisher.publishEvent(ParcelClaimedEvent(parcel.id))
 
         return ParcelClaimResponse.from(parcel)
-    }
-
-    companion object {
-        private const val UNCLAIMED_THRESHOLD_HOURS = 24L
     }
 }

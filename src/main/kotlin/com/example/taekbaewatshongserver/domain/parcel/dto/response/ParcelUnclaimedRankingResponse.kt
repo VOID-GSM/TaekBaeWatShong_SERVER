@@ -18,20 +18,28 @@ data class ParcelUnclaimedRankingResponse(
         val ownerName: String,
         @field:Schema(description = "보관 구역 (구역 미배정이면 null)", example = "C")
         val zone: Zone?,
-        @field:Schema(description = "도착 처리 시각. 방치 시간은 이 값으로 계산한다.", example = "2026-11-15T04:48:00")
+        @field:Schema(description = "도착 처리 시각", example = "2026-11-15T04:48:00")
         val arrivedAt: LocalDateTime,
+        @field:Schema(
+            description = "도착 후 흐른 시간(초). 응답을 만든 시점의 서버 시각으로 계산하며, 방치 시간은 이 값으로 표시한다.",
+            example = "97200",
+        )
+        val elapsedSeconds: Long,
     )
 
     companion object {
-        fun from(parcels: List<Parcel>): ParcelUnclaimedRankingResponse = ParcelUnclaimedRankingResponse(
+        fun from(parcels: List<Parcel>, now: LocalDateTime): ParcelUnclaimedRankingResponse = ParcelUnclaimedRankingResponse(
             ranks = parcels.mapNotNull { parcel ->
-                parcel.arrivedAt?.let { parcel to it }
-            }.mapIndexed { index, (parcel, arrivedAt) ->
+                val arrivedAt = parcel.arrivedAt ?: return@mapNotNull null
+                val elapsedSeconds = parcel.elapsedSeconds(now) ?: return@mapNotNull null
+                Triple(parcel, arrivedAt, elapsedSeconds)
+            }.mapIndexed { index, (parcel, arrivedAt, elapsedSeconds) ->
                 Rank(
                     rank = index + 1,
                     ownerName = parcel.owner.name,
                     zone = parcel.zone,
                     arrivedAt = arrivedAt,
+                    elapsedSeconds = elapsedSeconds,
                 )
             },
         )

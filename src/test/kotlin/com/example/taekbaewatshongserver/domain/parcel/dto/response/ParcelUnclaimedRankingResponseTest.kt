@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
 
 class ParcelUnclaimedRankingResponseTest {
 
+    private val now = LocalDateTime.of(2026, 11, 18, 4, 48)
     private var sequence = 0L
 
     private fun arrivedParcel(ownerName: String, alias: String, zone: Zone?, arrivedAt: LocalDateTime?): Parcel {
@@ -46,12 +47,14 @@ class ParcelUnclaimedRankingResponseTest {
                 arrivedParcel("박서연", "겨울 패딩", Zone.C, first),
                 arrivedParcel("김민준", "문제집 세트", null, second),
             ),
+            now,
         )
 
         assertEquals(listOf(1, 2), response.ranks.map { it.rank })
         assertEquals(listOf("박서연", "김민준"), response.ranks.map { it.ownerName })
         assertEquals(listOf(Zone.C, null), response.ranks.map { it.zone })
         assertEquals(listOf(first, second), response.ranks.map { it.arrivedAt })
+        assertEquals(listOf(259_200L, 152_880L), response.ranks.map { it.elapsedSeconds })
     }
 
     @Test
@@ -61,6 +64,7 @@ class ParcelUnclaimedRankingResponseTest {
                 arrivedParcel("박서연", "겨울 패딩", Zone.C, null),
                 arrivedParcel("김민준", "문제집 세트", Zone.A, LocalDateTime.of(2026, 11, 16, 10, 20)),
             ),
+            now,
         )
 
         assertEquals(1, response.ranks.size)
@@ -70,6 +74,6 @@ class ParcelUnclaimedRankingResponseTest {
 
     @Test
     fun `방치된 택배가 없으면 빈 목록을 돌려준다`() {
-        assertTrue(ParcelUnclaimedRankingResponse.from(emptyList()).ranks.isEmpty())
+        assertTrue(ParcelUnclaimedRankingResponse.from(emptyList(), now).ranks.isEmpty())
     }
 }
