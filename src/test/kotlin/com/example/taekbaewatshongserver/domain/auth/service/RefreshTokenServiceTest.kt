@@ -35,7 +35,7 @@ class RefreshTokenServiceTest {
     private val refreshTokenRepository: RefreshTokenRepository = mock(RefreshTokenRepository::class.java)
     private val jwtTokenProvider = JwtTokenProvider("test-jwt-secret-for-refresh-token-0123456789", 3_600_000L)
     private val validity: Duration = Duration.ofDays(30)
-    private val service = RefreshTokenService(refreshTokenRepository, jwtTokenProvider, validity.toMillis(), 10_000L)
+    private val service = RefreshTokenService(refreshTokenRepository, jwtTokenProvider, validity.toMillis(), 30_000L)
 
     private val familyId = UUID.randomUUID().toString()
     private val raw = service.generate()
@@ -216,7 +216,7 @@ class RefreshTokenServiceTest {
 
     @Test
     fun `유예 밖에서 회전된 토큰이 다시 오면 family 전체를 폐기하고 ReuseDetected다`() {
-        givenStoredToken(tokenOf(revokedAt = LocalDateTime.now().minusSeconds(11), revokeReason = RefreshTokenRevokeReason.ROTATED))
+        givenStoredToken(tokenOf(revokedAt = LocalDateTime.now().minusSeconds(31), revokeReason = RefreshTokenRevokeReason.ROTATED))
 
         assertFailsWith<RefreshTokenException.ReuseDetected> { service.refresh(raw) }
         verify(refreshTokenRepository).revokeFamily(eqString(familyId), anyTime(), eqReason(RefreshTokenRevokeReason.REUSE_DETECTED))
@@ -224,12 +224,12 @@ class RefreshTokenServiceTest {
     }
 
     @Test
-    fun `정확히 10초가 지나면 유예 밖이다`() {
+    fun `정확히 30초가 지나면 유예 밖이다`() {
         val revokedAt = LocalDateTime.of(2026, 1, 1, 12, 0, 0)
-        assertTrue(service.isWithinGrace(revokedAt, revokedAt.plusNanos(9_999_999_999)))
-        assertFalse(service.isWithinGrace(revokedAt, revokedAt.plusSeconds(10)))
+        assertTrue(service.isWithinGrace(revokedAt, revokedAt.plusNanos(29_999_999_999)))
+        assertFalse(service.isWithinGrace(revokedAt, revokedAt.plusSeconds(30)))
 
-        givenStoredToken(tokenOf(revokedAt = LocalDateTime.now().minusSeconds(10), revokeReason = RefreshTokenRevokeReason.ROTATED))
+        givenStoredToken(tokenOf(revokedAt = LocalDateTime.now().minusSeconds(30), revokeReason = RefreshTokenRevokeReason.ROTATED))
         assertFailsWith<RefreshTokenException.ReuseDetected> { service.refresh(raw) }
         verify(refreshTokenRepository).revokeFamily(eqString(familyId), anyTime(), eqReason(RefreshTokenRevokeReason.REUSE_DETECTED))
     }
