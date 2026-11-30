@@ -32,6 +32,8 @@ Each new aggregate follows the `parcel` layout (`controller/`, `dto/request/`, `
 | `claimedAt` | `LocalDateTime?` | set on pickup; drives the 3-day retention filter |
 | `createdAt` | `LocalDateTime` | `updatable = false` |
 | `unclaimedDays` | computed `Int` | derived, not stored |
+| `elapsedSeconds(now)` | computed `Long?` | seconds since arrival on the server clock; null unless `ARRIVED` |
+| `isOverdue(now)` | computed `Boolean` | `elapsedSeconds` ≥ 24h (`Parcel.OVERDUE_HOURS`) |
 
 `invoiceNumber` being unique is what makes the whole scanning flow work: both the driver scanner and the client pickup scanner look a parcel up by invoice number alone, with no other identifier.
 
@@ -118,6 +120,8 @@ Two business rules live in `ParcelRepository` rather than in an entity, which ma
 **Neglect measurement.** `Parcel.unclaimedDays` uses `ChronoUnit.DAYS.between(arrivedAt.toLocalDate(), LocalDate.now())` — a **calendar-day** difference, not elapsed hours. A parcel arriving at 23:00 crosses to `1` an hour later. Under the spec's "more than 1 day" threshold, the real elapsed time before someone is marked a 방치자 therefore varies between roughly 24 and 48 hours depending on arrival time of day. This is open product question #2, and the answer determines whether this property stays calendar-based or moves to `ChronoUnit.HOURS`.
 
 `unclaimedDays` also returns `0` for any parcel not in `ARRIVED` status — including `CLAIMED` ones. So it means "days neglected so far", not "days it took to collect". Do not reuse it for the latter.
+
+**Overdue (방치) is a separate, 24-hour rule.** `Parcel.isOverdue(now)` and the `GET /parcel/unclaimed/ranking` query share `Parcel.OVERDUE_HOURS`. Responses carry `elapsedSeconds` / `isOverdue` so that clients never compare `arrivedAt` (no offset) with the device clock. `unclaimedDays` is now used only by the reminder scheduler and older clients.
 
 ## What the TOP 3 ranking needs
 
