@@ -10,6 +10,8 @@ import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentCaptor
+import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
@@ -102,5 +104,19 @@ class ParcelServiceTest {
 
         assertTrue(detail["isOverdue"].booleanValue())
         assertTrue(detail["elapsedSeconds"].longValue() >= 90_000L)
+    }
+
+    @Test
+    fun `방치 순위는 24시간 전을 기준 시각으로 조회한다`() {
+        val before = LocalDateTime.now()
+        service.getUnclaimedRanking()
+        val after = LocalDateTime.now()
+
+        val captor = ArgumentCaptor.forClass(LocalDateTime::class.java)
+        verify(parcelRepository).findTop3ByStatusAndArrivedAtLessThanEqualOrderByArrivedAtAscIdAsc(
+            status = eq(ParcelStatus.ARRIVED) ?: ParcelStatus.ARRIVED,
+            arrivedAt = captor.capture() ?: LocalDateTime.MIN,
+        )
+        assertTrue(captor.value in before.minusHours(24)..after.minusHours(24))
     }
 }
