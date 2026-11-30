@@ -48,6 +48,14 @@ class Parcel(
             0
         }
 
+    /** 도착 후 흐른 시간(초). 보관 중(ARRIVED)이 아니거나 도착 시각이 없으면 null. */
+    fun elapsedSeconds(now: LocalDateTime): Long? = arrivedAt
+        ?.takeIf { status == ParcelStatus.ARRIVED }
+        ?.let { ChronoUnit.SECONDS.between(it, now).coerceAtLeast(0) }
+
+    /** 방치 여부. 방치 순위 조회와 같은 [OVERDUE_HOURS] 기준이다. */
+    fun isOverdue(now: LocalDateTime): Boolean = elapsedSeconds(now)?.let { it >= OVERDUE_HOURS * 3600 } ?: false
+
     fun markAsArrived(assignedZone: Zone? = null) {
         if (this.status != ParcelStatus.PENDING) {
             throw ParcelException.InvalidStatus("도착 대기(PENDING) 상태의 택배만 스캔 완료할 수 있습니다. (현재 상태: ${this.status})")
@@ -67,5 +75,9 @@ class Parcel(
         }
         this.status = ParcelStatus.CLAIMED
         this.claimedAt = LocalDateTime.now()
+    }
+
+    companion object {
+        const val OVERDUE_HOURS = 24L
     }
 }
