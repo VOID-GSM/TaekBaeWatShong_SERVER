@@ -1,0 +1,122 @@
+package com.example.taekbaewatshongserver.domain.parcel.service
+
+import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
+import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
+import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
+import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
+import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
+import com.example.taekbaewatshongserver.domain.user.entity.Role
+import com.example.taekbaewatshongserver.domain.user.entity.User
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.junit.jupiter.api.Test
+import org.mockito.ArgumentCaptor
+import org.mockito.ArgumentMatchers.eq
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
+import org.springframework.context.ApplicationEventPublisher
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder
+import java.time.LocalDateTime
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ParcelServiceTest {
+
+    private val owner = User(id = 1L, email = "student@gsm.hs.kr", name = "이학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
+    private val parcelRepository: ParcelRepository = mock(ParcelRepository::class.java)
+    private val service = ParcelService(
+        parcelRepository,
+        mock(ApickTrackingService::class.java),
+        mock(ApplicationEventPublisher::class.java),
+    )
+    private val objectMapper = Jackson2ObjectMapperBuilder.json().build<ObjectMapper>()
+
+    private fun parcel(id: Long, status: ParcelStatus, arrivedAt: LocalDateTime? = null, claimedAt: LocalDateTime? = null) = Parcel(
+        id = id,
+        deliveryCompany = "CJ대한통운",
+        invoiceNumber = "INV$id",
+        alias = "운동화",
+        owner = owner,
+        zone = Zone.A,
+        status = status,
+        arrivedAt = arrivedAt,
+        claimedAt = claimedAt,
+    )
+
+    private fun json(value: Any): JsonNode = objectMapper.valueToTree(value)
+
+    @Test
+    fun `PENDING·ARRIVED 조회는 전체를 읽지 않고 상태로 조회한다`() {
+        listOf(ParcelStatus.PENDING, ParcelStatus.ARRIVED).forEach { status ->
+            `when`(parcelRepository.findAllByStatusOrderByCreatedAtDesc(status)).thenReturn(listOf(parcel(1L, status)))
+
+            assertEquals(listOf(status), service.getAllParcels(status).parcels.map { it.status })
+        }
+
+        verify(parcelRepository, never()).findAllByOrderByCreatedAtDesc()
+    }
+
+    @Test
+    fun `상태를 생략하면 3일이 지난 수령 택배만 뺀다`() {
+        val now = LocalDateTime.now()
+        `when`(parcelRepository.findAllByOrderByCreatedAtDesc()).thenReturn(
+            listOf(
+                parcel(1L, ParcelStatus.PENDING),
+                parcel(2L, ParcelStatus.ARRIVED, now.minusDays(5)),
+                parcel(3L, ParcelStatus.CLAIMED, now.minusDays(5), now.minusDays(2)),
+                parcel(4L, ParcelStatus.CLAIMED, now.minusDays(5), now.minusDays(4)),
+            ),
+        )
+
+        assertEquals(listOf(1L, 2L, 3L), service.getAllParcels(null).parcels.map { it.id })
+    }
+
+    @Test
+    fun `내 택배 JSON에 서버 기준 방치 값이 실린다`() {
+        val now = LocalDateTime.now()
+        `when`(parcelRepository.findAllByOwnerOrderByCreatedAtDesc(owner)).thenReturn(
+            listOf(
+                parcel(1L, ParcelStatus.ARRIVED, now.minusHours(25)),
+                parcel(2L, ParcelStatus.ARRIVED, now.minusHours(23)),
+                parcel(3L, ParcelStatus.PENDING),
+            ),
+        )
+
+        val (overdue, stored, pending) = json(service.getMyParcels(owner, null))["parcels"].toList()
+
+        assertTrue(overdue["isOverdue"].isBoolean && overdue["isOverdue"].booleanValue())
+        assertTrue(overdue["elapsedSeconds"].longValue() in 90_000L..90_060L)
+        assertFalse(overdue.has("overdue"))
+        assertFalse(stored["isOverdue"].booleanValue())
+        assertTrue(pending["elapsedSeconds"].isNull)
+        assertFalse(pending["isOverdue"].booleanValue())
+    }
+
+    @Test
+    fun `구역별 조회 JSON에도 서버 기준 방치 값이 실린다`() {
+        `when`(parcelRepository.findAllByStatusOrderByCreatedAtDesc(ParcelStatus.ARRIVED))
+            .thenReturn(listOf(parcel(1L, ParcelStatus.ARRIVED, LocalDateTime.now().minusHours(25))))
+
+        val detail = json(service.getParcelsByZone(Zone.A))["zones"][0]["parcels"][0]
+
+        assertTrue(detail["isOverdue"].booleanValue())
+        assertTrue(detail["elapsedSeconds"].longValue() >= 90_000L)
+    }
+
+    @Test
+    fun `방치 순위는 24시간 전을 기준 시각으로 조회한다`() {
+        val before = LocalDateTime.now()
+        service.getUnclaimedRanking()
+        val after = LocalDateTime.now()
+
+        val captor = ArgumentCaptor.forClass(LocalDateTime::class.java)
+        verify(parcelRepository).findTop3ByStatusAndArrivedAtLessThanEqualOrderByArrivedAtAscIdAsc(
+            status = eq(ParcelStatus.ARRIVED) ?: ParcelStatus.ARRIVED,
+            arrivedAt = captor.capture() ?: LocalDateTime.MIN,
+        )
+        assertTrue(captor.value in before.minusHours(24)..after.minusHours(24))
+    }
+}

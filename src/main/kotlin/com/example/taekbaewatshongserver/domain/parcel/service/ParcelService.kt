@@ -45,32 +45,29 @@ class ParcelService(
         return try {
             val savedParcel = parcelRepository.save(parcel)
             eventPublisher.publishEvent(ParcelRegisteredEvent(savedParcel.id))
-            ParcelResponse.from(savedParcel)
+            ParcelResponse.from(savedParcel, LocalDateTime.now())
         } catch (e: DataIntegrityViolationException) {
             throw ParcelException.Conflict("이미 등록된 운송장 번호입니다.")
         }
     }
 
     fun getAllParcels(status: ParcelStatus?): ParcelListResponse {
-        val threeDaysAgo = LocalDateTime.now().minusDays(3)
+        val now = LocalDateTime.now()
+        val threeDaysAgo = now.minusDays(3)
 
         val parcels = when (status) {
             ParcelStatus.CLAIMED -> parcelRepository.findClaimedParcelsWithinThreeDays(threeDaysAgo = threeDaysAgo)
-            else -> {
-                val allParcels = parcelRepository.findAllByOrderByCreatedAtDesc()
-                if (status != null) {
-                    allParcels.filter { it.status == status }
-                } else {
-                    allParcels.filter { it.status != ParcelStatus.CLAIMED || it.claimedAt?.isAfter(threeDaysAgo) == true }
-                }
-            }
+            ParcelStatus.PENDING, ParcelStatus.ARRIVED -> parcelRepository.findAllByStatusOrderByCreatedAtDesc(status)
+            null -> parcelRepository.findAllByOrderByCreatedAtDesc()
+                .filter { it.status != ParcelStatus.CLAIMED || it.claimedAt?.isAfter(threeDaysAgo) == true }
         }
 
-        return ParcelListResponse(parcels.map { ParcelResponse.from(it) })
+        return ParcelListResponse(parcels.map { ParcelResponse.from(it, now) })
     }
 
     fun getMyParcels(user: User, status: ParcelStatus?): ParcelListResponse {
-        val threeDaysAgo = LocalDateTime.now().minusDays(3)
+        val now = LocalDateTime.now()
+        val threeDaysAgo = now.minusDays(3)
 
         val parcels = when (status) {
             ParcelStatus.CLAIMED -> parcelRepository.findAllByOwnerAndStatusAndClaimedAtGreaterThanEqualOrderByCreatedAtDesc(
@@ -88,7 +85,7 @@ class ParcelService(
             }
         }
 
-        return ParcelListResponse(parcels.map { ParcelResponse.from(it) })
+        return ParcelListResponse(parcels.map { ParcelResponse.from(it, now) })
     }
 
     @Transactional
@@ -100,7 +97,7 @@ class ParcelService(
 
         eventPublisher.publishEvent(ParcelArrivedEvent(parcel.id))
 
-        return ParcelResponse.from(parcel)
+        return ParcelResponse.from(parcel, LocalDateTime.now())
     }
 
     fun getParcelsByZone(zoneParam: Zone?): ParcelZoneGroupResponse {
@@ -110,6 +107,7 @@ class ParcelService(
             Zone.entries.toList() + listOf(null)
         }
 
+        val now = LocalDateTime.now()
         val arrivedParcels = parcelRepository.findAllByStatusOrderByCreatedAtDesc(ParcelStatus.ARRIVED)
 
         val zoneGroupDetails = targetZones.map { zone ->
@@ -126,6 +124,8 @@ class ParcelService(
                         ownerName = parcel.owner.name,
                         arrivedAt = parcel.arrivedAt,
                         unclaimedDays = parcel.unclaimedDays,
+                        elapsedSeconds = parcel.elapsedSeconds(now),
+                        isOverdue = parcel.isOverdue(now),
                     )
                 },
             )
@@ -135,14 +135,15 @@ class ParcelService(
     }
 
     fun getUnclaimedRanking(): ParcelUnclaimedRankingResponse {
-        val threshold = LocalDateTime.now().minusHours(UNCLAIMED_THRESHOLD_HOURS)
+        val now = LocalDateTime.now()
+        val threshold = now.minusHours(Parcel.OVERDUE_HOURS)
 
         val parcels = parcelRepository.findTop3ByStatusAndArrivedAtLessThanEqualOrderByArrivedAtAscIdAsc(
             status = ParcelStatus.ARRIVED,
             arrivedAt = threshold,
         )
 
-        return ParcelUnclaimedRankingResponse.from(parcels)
+        return ParcelUnclaimedRankingResponse.from(parcels, now)
     }
 
     fun getZoneSummary(): ParcelZoneSummaryResponse {
@@ -180,9 +181,5 @@ class ParcelService(
         eventPublisher.publishEvent(ParcelClaimedEvent(parcel.id))
 
         return ParcelClaimResponse.from(parcel)
-    }
-
-    companion object {
-        private const val UNCLAIMED_THRESHOLD_HOURS = 24L
     }
 }
