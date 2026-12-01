@@ -39,7 +39,7 @@ data class ParcelResponse(
     val createdAt: LocalDateTime,
 ) {
     companion object {
-        fun from(parcel: Parcel, now: LocalDateTime = LocalDateTime.now()): ParcelResponse = ParcelResponse(
+        fun from(parcel: Parcel, now: LocalDateTime): ParcelResponse = ParcelResponse(
             id = parcel.id,
             deliveryCompany = parcel.deliveryCompany,
             invoiceNumber = parcel.invoiceNumber,

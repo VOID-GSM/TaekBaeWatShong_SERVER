@@ -45,7 +45,7 @@ class ParcelService(
         return try {
             val savedParcel = parcelRepository.save(parcel)
             eventPublisher.publishEvent(ParcelRegisteredEvent(savedParcel.id))
-            ParcelResponse.from(savedParcel)
+            ParcelResponse.from(savedParcel, LocalDateTime.now())
         } catch (e: DataIntegrityViolationException) {
             throw ParcelException.Conflict("이미 등록된 운송장 번호입니다.")
         }
@@ -97,7 +97,7 @@ class ParcelService(
 
         eventPublisher.publishEvent(ParcelArrivedEvent(parcel.id))
 
-        return ParcelResponse.from(parcel)
+        return ParcelResponse.from(parcel, LocalDateTime.now())
     }
 
     fun getParcelsByZone(zoneParam: Zone?): ParcelZoneGroupResponse {
