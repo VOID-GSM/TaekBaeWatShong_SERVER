@@ -27,6 +27,11 @@ interface UserRepository : JpaRepository<User, Long> {
     @Query("select u from User u where u.role = :role and u.withdrawnAt is null order by u.id asc")
     fun findAllActiveByRoleForUpdate(@Param("role") role: Role): List<User>
 
+    // 스냅샷이 아닌 최신 커밋 상태를 읽어야 하므로 공유 잠금으로 읽는다. 여러 행이라 id 순서로 잠근다.
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select u from User u where u.id in :ids order by u.id asc")
+    fun findAllByIdInForShare(@Param("ids") ids: Collection<Long>): List<User>
+
     @Query(
         """
         select u from User u

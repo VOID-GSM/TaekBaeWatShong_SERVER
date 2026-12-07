@@ -36,4 +36,8 @@ interface ChatMessageRepository : JpaRepository<ChatMessage, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update ChatMessage m set m.isRead = true where m.room = :room and m.sender <> :reader and m.isRead = false")
     fun markAllAsReadBy(@Param("room") room: ChatRoom, @Param("reader") reader: User): Int
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from ChatMessage m where m.room.id in :roomIds")
+    fun deleteAllByRoomIdIn(@Param("roomIds") roomIds: Collection<Long>): Int
 }

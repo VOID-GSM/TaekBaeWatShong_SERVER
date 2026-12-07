@@ -1,6 +1,10 @@
 package com.example.taekbaewatshongserver.domain.user.service
 
 import com.example.taekbaewatshongserver.domain.auth.repository.RefreshTokenRepository
+import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
+import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
+import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageRepository
+import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.DeviceTokenRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationSettingRepository
@@ -15,6 +19,7 @@ import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.UserException
 import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyCollection
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -41,6 +46,8 @@ class UserWithdrawalServiceTest {
     private val deviceTokenRepository = mock(DeviceTokenRepository::class.java)
     private val refreshTokenRepository = mock(RefreshTokenRepository::class.java)
     private val reportRepository = mock(ReportRepository::class.java)
+    private val chatRoomRepository = mock(ChatRoomRepository::class.java)
+    private val chatMessageRepository = mock(ChatMessageRepository::class.java)
 
     private val service = UserWithdrawalService(
         userRepository = userRepository,
@@ -50,6 +57,8 @@ class UserWithdrawalServiceTest {
         deviceTokenRepository = deviceTokenRepository,
         refreshTokenRepository = refreshTokenRepository,
         reportRepository = reportRepository,
+        chatRoomRepository = chatRoomRepository,
+        chatMessageRepository = chatMessageRepository,
         adminBootstrap = AdminBootstrap("teamvoid0107@gmail.com"),
     )
 
@@ -85,6 +94,22 @@ class UserWithdrawalServiceTest {
     private fun lockedAdmins(vararg admins: User): List<User> = admins
         .map { user(requireNotNull(it.id), it.email, it.provider, it.role) }
         .also { `when`(userRepository.findAllActiveByRoleForUpdate(Role.ADMIN)).thenReturn(it) }
+
+    private fun room(id: Long, user: User, partner: User): ChatRoom {
+        val (low, high) = ChatRoom.orderPair(user, partner)
+        return ChatRoom(id = id, type = ChatRoomType.CLIENT, participantLow = low, participantHigh = high)
+    }
+
+    // 잠가 읽은 채팅방과, 공유 잠금으로 다시 읽은 상대 계정(최신 상태)을 돌려준다.
+    private fun lockedRooms(user: User, vararg partners: Pair<Long, User>): List<ChatRoom> {
+        val rooms = partners.map { (roomId, partner) -> room(roomId, user, partner) }
+        val roomIds = rooms.map { it.id }
+        `when`(chatRoomRepository.findIdsByParticipantId(requireNotNull(user.id))).thenReturn(roomIds)
+        `when`(chatRoomRepository.findAllByIdInForUpdate(roomIds)).thenReturn(rooms)
+        `when`(userRepository.findAllByIdInForShare(partners.map { requireNotNull(it.second.id) }.toSet()))
+            .thenReturn(partners.map { it.second })
+        return rooms
+    }
 
     @Test
     fun `탈퇴하면 본인 행을 잠그고 택배를 잠가 확인한 뒤 본인 기록을 지우고 잠근 계정을 익명화한다`() {
@@ -182,5 +207,63 @@ class UserWithdrawalServiceTest {
         assertFailsWith<UserException.InviteCodeIssuer> { service.withdraw(bootstrapAdmin) }
 
         verifyNoInteractions(*deletingRepositories)
+    }
+
+    @Test
+    fun `상대가 이미 탈퇴한 채팅방만 신고 연결을 끊고 메시지와 함께 지우며 상대가 활성인 방은 남긴다`() {
+        val activePartner = user(2L, "active@gsm.hs.kr", AuthProvider.DATAGSM, Role.TEACHER)
+        val withdrawnPartner = user(3L, "withdrawn@gsm.hs.kr", AuthProvider.DATAGSM, Role.TEACHER)
+            .also { it.withdraw(LocalDateTime.now()) }
+        lockedRooms(student, 100L to activePartner, 101L to withdrawnPartner)
+        val locked = lockedCopyOf(student)
+
+        service.withdraw(student)
+
+        val order = inOrder(chatRoomRepository, userRepository, reportRepository, chatMessageRepository)
+        // 같은 방의 동시 탈퇴를 직렬화하려고 채팅방을 users 행보다 먼저 잠근다.
+        order.verify(chatRoomRepository).findAllByIdInForUpdate(listOf(100L, 101L))
+        order.verify(userRepository).findByIdForUpdate(1L)
+        order.verify(userRepository).findAllByIdInForShare(setOf(2L, 3L))
+        order.verify(reportRepository).unlinkChatRooms(setOf(101L))
+        order.verify(chatMessageRepository).deleteAllByRoomIdIn(setOf(101L))
+        order.verify(chatRoomRepository).deleteAllByIdIn(setOf(101L))
+        assertTrue(locked.isWithdrawn)
+    }
+
+    @Test
+    fun `모든 채팅방의 상대가 활성이면 채팅방과 메시지를 지우지 않는다`() {
+        val activePartner = user(2L, "active@gsm.hs.kr", AuthProvider.DATAGSM, Role.TEACHER)
+        lockedRooms(student, 100L to activePartner)
+        lockedCopyOf(student)
+
+        service.withdraw(student)
+
+        verify(chatRoomRepository, never()).deleteAllByIdIn(anyCollection())
+        verify(chatMessageRepository, never()).deleteAllByRoomIdIn(anyCollection())
+        verify(reportRepository, never()).unlinkChatRooms(anyCollection())
+    }
+
+    @Test
+    fun `채팅방이 없으면 채팅방을 잠그거나 상대를 읽지 않는다`() {
+        lockedCopyOf(student)
+
+        service.withdraw(student)
+
+        verify(chatRoomRepository, never()).findAllByIdInForUpdate(anyCollection())
+        verify(userRepository, never()).findAllByIdInForShare(anyCollection())
+    }
+
+    @Test
+    fun `탈퇴가 막히면 채팅방은 잠그기만 하고 지우지 않는다`() {
+        val withdrawnPartner = user(3L, "withdrawn@gsm.hs.kr", AuthProvider.DATAGSM, Role.TEACHER)
+            .also { it.withdraw(LocalDateTime.now()) }
+        lockedRooms(student, 101L to withdrawnPartner)
+        val locked = lockedCopyOf(student)
+        `when`(parcelRepository.findAllByOwnerForUpdate(locked)).thenReturn(listOf(parcel(locked, ParcelStatus.ARRIVED)))
+
+        assertFailsWith<UserException.HasArrivedParcel> { service.withdraw(student) }
+
+        verifyNoInteractions(chatMessageRepository)
+        verify(chatRoomRepository, never()).deleteAllByIdIn(anyCollection())
     }
 }

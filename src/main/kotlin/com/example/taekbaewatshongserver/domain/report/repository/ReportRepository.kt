@@ -49,4 +49,9 @@ interface ReportRepository : JpaRepository<Report, Long> {
         """,
     )
     fun deleteAllOf(@Param("user") user: User): Int
+
+    /** 지우는 채팅방을 가리키는 신고가 외래 키에 걸리지 않도록 연결만 끊는다. 신고는 남는다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Report r set r.chatRoom = null where r.chatRoom.id in :roomIds")
+    fun unlinkChatRooms(@Param("roomIds") roomIds: Collection<Long>): Int
 }

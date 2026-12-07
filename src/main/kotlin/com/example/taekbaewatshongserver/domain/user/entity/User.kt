@@ -7,11 +7,16 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
+import jakarta.persistence.Index
 import jakarta.persistence.Table
 import java.time.LocalDateTime
 
 @Entity
-@Table(name = "users")
+// 관리자 행을 FOR UPDATE로 잠글 때 users 전체를 스캔해 모든 행을 잠그지 않도록 관리자 행으로 범위를 좁힌다.
+@Table(
+    name = "users",
+    indexes = [Index(name = "idx_users_role_withdrawn_at", columnList = "role, withdrawn_at")],
+)
 class User(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
