@@ -9,6 +9,7 @@ import com.example.taekbaewatshongserver.global.exception.AdminInviteCodeExcepti
 import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import com.example.taekbaewatshongserver.global.security.UserPrincipal
 import jakarta.servlet.http.HttpSession
+import org.slf4j.LoggerFactory
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
@@ -25,7 +26,20 @@ class CustomOAuth2UserService(
     private val adminBootstrap: AdminBootstrap,
 ) : DefaultOAuth2UserService() {
 
-    override fun loadUser(userRequest: OAuth2UserRequest): OAuth2User {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    // 실패 핸들러는 AuthenticationException만 받는다. 그 밖의 예외(제공자 응답에 식별자 속성이 없을 때의 IllegalArgumentException 등)는
+    // 콜백에서 500 화면으로 끝나 앱이 돌아오지 못하므로, 원인을 남기고 OAuth2 실패로 바꿔 앱으로 리다이렉트되게 한다.
+    override fun loadUser(userRequest: OAuth2UserRequest): OAuth2User = try {
+        loadUserOrThrow(userRequest)
+    } catch (e: OAuth2AuthenticationException) {
+        throw e
+    } catch (e: RuntimeException) {
+        log.error("OAuth2 사용자 정보 처리 실패: registrationId={}", userRequest.clientRegistration.registrationId, e)
+        throw OAuth2AuthenticationException(OAuth2Error("user_info_error"), "로그인 정보를 처리하지 못했습니다. 잠시 후 다시 시도해주세요", e)
+    }
+
+    private fun loadUserOrThrow(userRequest: OAuth2UserRequest): OAuth2User {
         val session = currentSession()
         // 어떤 실패 경로에서도 코드가 세션에 남지 않도록, 예외가 날 수 있는 작업보다 먼저 꺼내고 지운다.
         val inviteCode = session.getAttribute(AuthController.ADMIN_INVITE_CODE_SESSION_KEY) as String?
