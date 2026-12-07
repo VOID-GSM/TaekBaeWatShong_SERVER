@@ -28,6 +28,7 @@ class ChatService(
     private val chatRoomCreator: ChatRoomCreator,
     private val chatUnreadCounter: ChatUnreadCounter,
     private val chatSocketPublisher: ChatSocketPublisher,
+    private val chatBlockService: ChatBlockService,
 ) {
 
     fun getPartners(user: User, keyword: String?, page: Int?, size: Int?): ChatPartnerListResponse {
@@ -58,7 +59,10 @@ class ChatService(
         val (low, high) = ChatRoom.orderPair(user, partner)
 
         chatRoomRepository.findByParticipantLowAndParticipantHigh(low, high)?.let {
-            return ChatRoomCreateResult(ChatRoomResponse.of(it, user, unreadCountOf(it, user)), created = false)
+            return ChatRoomCreateResult(roomResponseOf(it, user), created = false)
+        }
+        if (chatBlockService.isBlockedBetween(user, partner)) {
+            throw ChatException.Blocked()
         }
 
         val savedRoom = try {
@@ -66,10 +70,7 @@ class ChatService(
         } catch (e: DataIntegrityViolationException) {
             val existingRoom = chatRoomRepository.findByParticipantLowAndParticipantHigh(low, high)
                 ?: throw e
-            return ChatRoomCreateResult(
-                ChatRoomResponse.of(existingRoom, user, unreadCountOf(existingRoom, user)),
-                created = false,
-            )
+            return ChatRoomCreateResult(roomResponseOf(existingRoom, user), created = false)
         }
 
         return ChatRoomCreateResult(ChatRoomResponse.of(savedRoom, user), created = true)
@@ -83,16 +84,24 @@ class ChatService(
         }
 
         val unreadCounts = chatUnreadCounter.byRooms(rooms.map { it.id }, user)
+        val blockStates = chatBlockService.statesOf(user)
 
         return ChatRoomListResponse(
             totalUnreadCount = unreadCounts.values.sum(),
-            rooms = rooms.map { ChatRoomResponse.of(it, user, unreadCounts[it.id] ?: 0) },
+            rooms = rooms.map {
+                ChatRoomResponse.of(
+                    room = it,
+                    viewer = user,
+                    unreadCount = unreadCounts[it.id] ?: 0,
+                    blockState = blockStates[it.partnerOf(user).id] ?: ChatBlockState.NONE,
+                )
+            },
         )
     }
 
     fun getRoom(user: User, roomId: Long): ChatRoomResponse {
         val room = findParticipatingRoom(user, roomId)
-        return ChatRoomResponse.of(room, user, unreadCountOf(room, user))
+        return roomResponseOf(room, user)
     }
 
     fun getMessages(user: User, roomId: Long, cursor: Long?, size: Int?): ChatMessageListResponse {
@@ -121,7 +130,11 @@ class ChatService(
     fun sendMessage(user: User, roomId: Long, request: ChatMessageSendRequest): ChatMessageResponse {
         val room = findParticipatingRoom(user, roomId)
 
-        ChatPolicy.resolveRoomType(user, room.partnerOf(user))
+        val partner = room.partnerOf(user)
+        ChatPolicy.resolveRoomType(user, partner)
+        if (chatBlockService.isBlockedBetween(user, partner)) {
+            throw ChatException.Blocked()
+        }
 
         val message = chatMessageRepository.save(
             ChatMessage(
@@ -158,5 +171,10 @@ class ChatService(
         return room
     }
 
-    private fun unreadCountOf(room: ChatRoom, user: User): Int = chatUnreadCounter.ofRoom(room, user)
+    private fun roomResponseOf(room: ChatRoom, user: User): ChatRoomResponse = ChatRoomResponse.of(
+        room = room,
+        viewer = user,
+        unreadCount = chatUnreadCounter.ofRoom(room, user),
+        blockState = chatBlockService.stateBetween(user, room.partnerOf(user)),
+    )
 }
