@@ -335,6 +335,22 @@ class CustomOAuth2UserServiceTest {
         assertNull(request.session!!.getAttribute(AuthController.ADMIN_INVITE_CODE_SESSION_KEY))
     }
 
+    @Test
+    fun `사용자 정보 응답에 식별자 속성이 없으면 500 대신 OAuth2 실패로 바뀐다`() {
+        val request = MockHttpServletRequest()
+        request.session!!.setAttribute(AuthController.LOGIN_TYPE_SESSION_KEY, AuthController.LoginType.CLIENT.name)
+        RequestContextHolder.setRequestAttributes(ServletRequestAttributes(request))
+        service.setRestOperations(userInfoEndpointReturning(mapOf("status" to 200, "data" to dataGsmAttributes(status = "ACTIVE"))))
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(dataGsmUserRequest())
+        }
+
+        assertEquals("user_info_error", exception.error.errorCode)
+        assertTrue(exception.cause is IllegalArgumentException)
+        assertTrue(savedUsers.isEmpty())
+    }
+
     private fun existingUser(email: String, role: Role, provider: AuthProvider = AuthProvider.GOOGLE): User = User(
         id = (usersByEmail.size + 1).toLong(),
         email = email,
