@@ -28,6 +28,9 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -226,6 +229,97 @@ class UserWithdrawalIntegrationTest @Autowired constructor(
         assertFalse(detached(studentId).isWithdrawn)
         assertEquals(2L, count("select count(p) from Parcel p where p.owner.id = :id", studentId))
         assertEquals(1L, count("select count(t) from RefreshToken t where t.user.id = :id", studentId))
+    }
+
+    @Test
+    fun `상대가 이미 탈퇴한 채팅방은 메시지와 함께 지우고 신고 연결만 끊으며 상대가 활성인 방은 남긴다`() {
+        data class Fixture(
+            val studentId: Long,
+            val partnerId: Long,
+            val sharedRoomId: Long,
+            val activeRoomId: Long,
+            val otherReportId: Long,
+        )
+
+        val fixture = tx {
+            val student = newUser(Role.STUDENT)
+            val partner = newUser(Role.TEACHER)
+            val activePartner = newUser(Role.TEACHER)
+
+            val shared = ChatRoom.of(ChatRoomType.CLIENT, student, partner)
+            entityManager.persist(shared)
+            entityManager.persist(ChatMessage(room = shared, sender = student, content = "안녕하세요"))
+            entityManager.persist(ChatMessage(room = shared, sender = partner, content = "네 안녕하세요"))
+            val active = ChatRoom.of(ChatRoomType.CLIENT, student, activePartner)
+            entityManager.persist(active)
+            entityManager.persist(ChatMessage(room = active, sender = student, content = "남는 대화"))
+
+            // 두 참여자의 신고가 아니어도 방을 가리킬 수 있다고 보고, 신고는 남기고 연결만 끊는지 확인한다.
+            val otherParcel = newParcel(activePartner, ParcelStatus.CLAIMED)
+            val otherReport = Report(
+                parcel = otherParcel,
+                reporter = activePartner,
+                lostEstimatedAt = LocalDateTime.now(),
+                content = "다른 신고",
+                chatRoom = shared,
+            )
+            entityManager.persist(otherReport)
+
+            Fixture(requireNotNull(student.id), requireNotNull(partner.id), shared.id, active.id, otherReport.id)
+        }
+
+        userWithdrawalService.withdraw(detached(fixture.partnerId))
+        // 먼저 탈퇴한 쪽에서는 상대가 활성이라 방이 남는다.
+        assertEquals(1L, count("select count(c) from ChatRoom c where c.id = :id", fixture.sharedRoomId))
+
+        userWithdrawalService.withdraw(detached(fixture.studentId))
+
+        assertEquals(0L, count("select count(c) from ChatRoom c where c.id = :id", fixture.sharedRoomId))
+        assertEquals(0L, count("select count(m) from ChatMessage m where m.room.id = :id", fixture.sharedRoomId))
+        assertEquals(1L, count("select count(r) from Report r where r.id = :id and r.chatRoom is null", fixture.otherReportId))
+        assertEquals(1L, count("select count(c) from ChatRoom c where c.id = :id", fixture.activeRoomId))
+        assertEquals(1L, count("select count(m) from ChatMessage m where m.room.id = :id", fixture.activeRoomId))
+    }
+
+    @Test
+    fun `두 참여자가 동시에 탈퇴해도 채팅방과 메시지가 남지 않는다`() {
+        repeat(5) {
+            data class Fixture(val firstId: Long, val secondId: Long, val roomId: Long)
+
+            val fixture = tx {
+                val first = newUser(Role.STUDENT)
+                val second = newUser(Role.TEACHER)
+                val room = ChatRoom.of(ChatRoomType.CLIENT, first, second)
+                entityManager.persist(room)
+                entityManager.persist(ChatMessage(room = room, sender = first, content = "안녕하세요"))
+                entityManager.persist(ChatMessage(room = room, sender = second, content = "네 안녕하세요"))
+                Fixture(requireNotNull(first.id), requireNotNull(second.id), room.id)
+            }
+            val users = listOf(detached(fixture.firstId), detached(fixture.secondId))
+
+            val ready = CountDownLatch(users.size)
+            val start = CountDownLatch(1)
+            val executor = Executors.newFixedThreadPool(users.size)
+            try {
+                val futures = users.map { user ->
+                    executor.submit {
+                        ready.countDown()
+                        start.await()
+                        userWithdrawalService.withdraw(user)
+                    }
+                }
+                ready.await(5, TimeUnit.SECONDS)
+                start.countDown()
+                futures.forEach { it.get(30, TimeUnit.SECONDS) }
+            } finally {
+                executor.shutdownNow()
+            }
+
+            assertTrue(detached(fixture.firstId).isWithdrawn)
+            assertTrue(detached(fixture.secondId).isWithdrawn)
+            assertEquals(0L, count("select count(c) from ChatRoom c where c.id = :id", fixture.roomId))
+            assertEquals(0L, count("select count(m) from ChatMessage m where m.room.id = :id", fixture.roomId))
+        }
     }
 
     @AfterEach
