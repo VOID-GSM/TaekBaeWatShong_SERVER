@@ -23,6 +23,10 @@ sealed class ChatException(
         message: String = "자신과는 1:1 채팅을 할 수 없습니다.",
     ) : ChatException(HttpStatus.BAD_REQUEST, message)
 
+    class PartnerWithdrawn(
+        message: String = "탈퇴한 사용자와는 채팅할 수 없습니다.",
+    ) : ChatException(HttpStatus.FORBIDDEN, message)
+
     class NotAllowed(
         message: String = "해당 상대와는 1:1 채팅을 할 수 없습니다.",
     ) : ChatException(HttpStatus.FORBIDDEN, message)

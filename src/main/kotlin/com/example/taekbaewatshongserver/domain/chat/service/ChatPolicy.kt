@@ -21,6 +21,9 @@ object ChatPolicy {
         if (user.id != null && user.id == partner.id) {
             throw ChatException.SelfChat()
         }
+        if (partner.isWithdrawn) {
+            throw ChatException.PartnerWithdrawn()
+        }
 
         val userIsClient = user.role in CLIENT_ROLES
         val partnerIsClient = partner.role in CLIENT_ROLES
