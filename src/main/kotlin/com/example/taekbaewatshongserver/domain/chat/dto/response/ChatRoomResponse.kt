@@ -22,9 +22,18 @@ data class ChatRoomResponse(
     val unreadCount: Int = 0,
     @field:Schema(description = "채팅방 생성 시각", example = "2026-11-01T10:00:00")
     val createdAt: LocalDateTime,
+    @field:Schema(description = "나와 상대 사이에 차단이 있는지 여부(누가 차단했든). true이면 이 방에서 메시지를 주고받을 수 없다.", example = "false")
+    val blocked: Boolean = false,
+    @field:Schema(description = "내가 상대를 차단했는지 여부. true이면 차단 해제 메뉴를 보여준다.", example = "false")
+    val blockedByMe: Boolean = false,
 ) {
     companion object {
-        fun of(room: ChatRoom, viewer: User, unreadCount: Int = 0): ChatRoomResponse = ChatRoomResponse(
+        fun of(
+            room: ChatRoom,
+            viewer: User,
+            unreadCount: Int = 0,
+            blockState: ChatBlockState = ChatBlockState.NONE,
+        ): ChatRoomResponse = ChatRoomResponse(
             id = room.id,
             type = room.type,
             partner = ChatPartnerResponse.from(room.partnerOf(viewer)),
@@ -32,6 +41,8 @@ data class ChatRoomResponse(
             lastMessageAt = room.lastMessageAt,
             unreadCount = unreadCount,
             createdAt = room.createdAt,
+            blocked = blockState.blocked,
+            blockedByMe = blockState.blockedByMe,
         )
     }
 }
