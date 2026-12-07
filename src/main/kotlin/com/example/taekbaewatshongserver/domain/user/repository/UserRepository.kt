@@ -12,14 +12,17 @@ interface UserRepository : JpaRepository<User, Long> {
     fun findByEmail(email: String): User?
     fun existsByEmail(email: String): Boolean
 
-    fun existsByRole(role: Role): Boolean
+    fun existsByIdAndWithdrawnAtIsNull(id: Long): Boolean
 
-    fun existsByRoleAndIdNot(role: Role, id: Long): Boolean
+    fun existsByRoleAndWithdrawnAtIsNull(role: Role): Boolean
+
+    fun existsByRoleAndIdNotAndWithdrawnAtIsNull(role: Role, id: Long): Boolean
 
     @Query(
         """
         select u from User u
         where u.id <> :userId
+          and u.withdrawnAt is null
           and (
             u.role in :roles
             or (

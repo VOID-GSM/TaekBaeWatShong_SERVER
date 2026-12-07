@@ -106,7 +106,7 @@ class WebSocketConfigTest {
 
     @Test
     fun `인증한 사용자는 본인 큐로 보낸 이벤트만 받는다`() {
-        `when`(userRepository.existsById(7L)).thenReturn(true)
+        `when`(userRepository.existsByIdAndWithdrawnAtIsNull(7L)).thenReturn(true)
         val session = connect(jwtTokenProvider.createToken(7L, "user@gsm.hs.kr"))
 
         val received = CompletableFuture<ChatSocketEvent>()
@@ -138,7 +138,7 @@ class WebSocketConfigTest {
 
     @Test
     fun `토큰이 만료되면 서버가 세션을 닫는다`() {
-        `when`(userRepository.existsById(7L)).thenReturn(true)
+        `when`(userRepository.existsByIdAndWithdrawnAtIsNull(7L)).thenReturn(true)
         val shortLivedToken = Jwts.builder()
             .subject("7")
             .expiration(Date(System.currentTimeMillis() + 2_000))

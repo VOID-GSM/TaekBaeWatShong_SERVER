@@ -53,7 +53,7 @@ class StompAuthChannelInterceptor(
             throw MessageDeliveryException("유효한 인증 토큰이 필요합니다.")
         }
 
-        if (!userRepository.existsById(userId)) {
+        if (!userRepository.existsByIdAndWithdrawnAtIsNull(userId)) {
             throw MessageDeliveryException("유효한 인증 토큰이 필요합니다.")
         }
 

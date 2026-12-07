@@ -35,7 +35,8 @@ class JwtAuthenticationFilter(
             val userId = claims.subject.toLong()
             val user = userRepository.findById(userId).orElse(null)
 
-            if (user != null) {
+            // 탈퇴한 계정은 행이 남아 있으므로, 남은 액세스 토큰으로 인증되지 않게 따로 막는다.
+            if (user != null && !user.isWithdrawn) {
                 val authentication = UsernamePasswordAuthenticationToken(
                     user,
                     null,

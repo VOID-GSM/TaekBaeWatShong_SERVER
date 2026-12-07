@@ -12,6 +12,7 @@ import org.springframework.mock.web.MockFilterChain
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.core.context.SecurityContextHolder
+import java.time.LocalDateTime
 import java.util.Optional
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -77,6 +78,14 @@ class JwtAuthenticationFilterTest {
         val forged = JwtTokenProvider(OTHER_SECRET, -60_000L).createToken(USER_ID, "user@gsm.hs.kr")
 
         assertNull(authenticatedPrincipal(request("DELETE", "/notification/token", forged)))
+    }
+
+    @Test
+    fun `탈퇴한 계정의 토큰은 인증되지 않는다`() {
+        val token = provider.createToken(USER_ID, "user@gsm.hs.kr")
+        user.withdraw(LocalDateTime.of(2026, 12, 7, 12, 0))
+
+        assertNull(authenticatedPrincipal(request("GET", "/notification", token)))
     }
 
     companion object {
