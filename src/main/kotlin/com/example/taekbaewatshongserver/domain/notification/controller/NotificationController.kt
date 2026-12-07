@@ -24,6 +24,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 
@@ -113,7 +114,7 @@ class NotificationController(
         ApiResponse(responseCode = "201", description = "등록 성공 (기존 토큰을 갱신한 경우에도 201)"),
         ApiResponse(
             responseCode = "400",
-            description = "`deviceToken`이 Expo 푸시 토큰(`ExponentPushToken[...]`) 형식이 아니거나, `platform`이 ANDROID / IOS / WEB 중 하나가 아님",
+            description = "`deviceToken`이 Expo 푸시 토큰(`ExponentPushToken[...]`) 형식이 아니거나, `platform`이 ANDROID / IOS / WEB 중 하나가 아님. 요청 본문을 JSON으로 읽을 수 없을 때도 같은 형식으로 응답한다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -200,11 +201,14 @@ class NotificationController(
         ApiResponse(responseCode = "200", description = "변경 성공. 바뀐 설정을 돌려준다."),
         ApiResponse(
             responseCode = "400",
-            description = "`pushEnabled`가 없거나 null",
+            description = "`pushEnabled`가 없거나 null이거나, 요청 본문이 없거나 JSON으로 읽을 수 없음 (`{\"pushEnabled\": \"abc\"}` 등)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "pushEnabled 값을 true 또는 false로 보내주세요."}""")],
+                    examples = [
+                        ExampleObject(name = "값 누락", value = """{"message": "pushEnabled 값을 true 또는 false로 보내주세요."}"""),
+                        ExampleObject(name = "본문 오류", value = """{"message": "요청 본문을 읽을 수 없습니다. JSON 형식과 값의 타입을 확인해주세요."}"""),
+                    ],
                 ),
             ],
         ),
@@ -217,4 +221,10 @@ class NotificationController(
         val response = notificationSettingService.updateSetting(user, request)
         return ResponseEntity.ok(response)
     }
+
+    // 이 컨트롤러의 API는 400을 {message} 형식으로 명세하므로 본문 파싱 실패도 같은 형식으로 맞춘다.
+    // 다른 API까지 바꾸면 각 API의 400 명세(DefaultErrorResponse)도 고쳐야 해서 범위를 이 컨트롤러로 한정한다.
+    @ExceptionHandler(HttpMessageNotReadableException::class)
+    fun handleHttpMessageNotReadableException(e: HttpMessageNotReadableException): ResponseEntity<ErrorResponse> = ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ErrorResponse(message = "요청 본문을 읽을 수 없습니다. JSON 형식과 값의 타입을 확인해주세요."))
 }
