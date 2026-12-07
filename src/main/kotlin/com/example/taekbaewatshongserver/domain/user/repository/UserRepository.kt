@@ -18,8 +18,6 @@ interface UserRepository : JpaRepository<User, Long> {
 
     fun existsByRoleAndWithdrawnAtIsNull(role: Role): Boolean
 
-    fun existsByRoleAndIdNotAndWithdrawnAtIsNull(role: Role, id: Long): Boolean
-
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
     fun findByIdForUpdate(@Param("id") id: Long): User?
