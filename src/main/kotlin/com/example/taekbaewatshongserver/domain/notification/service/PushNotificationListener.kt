@@ -17,6 +17,7 @@ import org.springframework.transaction.event.TransactionalEventListener
 class PushNotificationListener(
     private val deviceTokenRepository: DeviceTokenRepository,
     private val expoPushClient: ExpoPushClient,
+    private val notificationSettingService: NotificationSettingService,
     @Value("\${notification.push.enabled:true}")
     private val enabled: Boolean,
     @Value("\${notification.push.android-channel-id:}")
@@ -38,6 +39,9 @@ class PushNotificationListener(
     }
 
     private fun send(event: NotificationCreatedEvent) {
+        // 수신을 끈 사용자에게는 푸시만 보내지 않는다. 알림 목록에는 그대로 남는다.
+        if (!notificationSettingService.isPushEnabled(event.recipientId)) return
+
         val (expoTokens, invalidTokens) = deviceTokenRepository.findAllByOwnerId(event.recipientId)
             .map { it.deviceToken }
             .partition { ExpoPushClient.isExpoPushToken(it) }

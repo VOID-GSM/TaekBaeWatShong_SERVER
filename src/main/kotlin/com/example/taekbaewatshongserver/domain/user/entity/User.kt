@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.LocalDateTime
 
 @Entity
 @Table(name = "users")
@@ -24,7 +25,7 @@ class User(
     @Enumerated(EnumType.STRING)
     val provider: AuthProvider,
 
-    val providerId: String? = null,
+    var providerId: String? = null,
 
     var password: String? = null,
 
@@ -32,4 +33,26 @@ class User(
     var role: Role,
 
     var studentNumber: String? = null,
-)
+
+    var withdrawnAt: LocalDateTime? = null,
+) {
+    val isWithdrawn: Boolean
+        get() = withdrawnAt != null
+
+    /**
+     * 채팅·스캔 기록에서 상대에게 "탈퇴한 사용자"로 보이도록 행은 남기고 개인정보만 지운다.
+     * 이메일은 유일해야 하므로 원래 주소 대신 다시 겹치지 않는 값으로 바꾼다. 원래 주소로 다시 로그인하면 새 계정이 만들어진다.
+     */
+    fun withdraw(now: LocalDateTime) {
+        this.name = WITHDRAWN_NAME
+        this.email = "withdrawn-${requireNotNull(id)}@withdrawn.invalid"
+        this.password = null
+        this.providerId = null
+        this.studentNumber = null
+        this.withdrawnAt = now
+    }
+
+    companion object {
+        const val WITHDRAWN_NAME = "탈퇴한 사용자"
+    }
+}

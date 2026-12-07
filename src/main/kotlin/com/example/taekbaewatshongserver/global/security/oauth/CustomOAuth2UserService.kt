@@ -98,7 +98,7 @@ class CustomOAuth2UserService(
         }
 
         // 부트스트랩은 관리자가 한 명도 없을 때만 인정한다. 한 명이라도 있으면 초대 코드 경로로 넘어간다.
-        if (adminBootstrap.isBootstrapEmail(userInfo.email) && !userRepository.existsByRole(Role.ADMIN)) {
+        if (adminBootstrap.isBootstrapEmail(userInfo.email) && !userRepository.existsByRoleAndWithdrawnAtIsNull(Role.ADMIN)) {
             rejectLocalAccount(existing)
             if (existing != null) {
                 applyUserInfo(existing, userInfo)

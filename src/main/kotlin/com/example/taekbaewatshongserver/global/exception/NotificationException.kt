@@ -22,4 +22,8 @@ sealed class NotificationException(
     class Conflict(
         message: String = "이미 등록 처리 중인 디바이스 토큰입니다. 다시 시도해주세요.",
     ) : NotificationException(HttpStatus.CONFLICT, message)
+
+    class InvalidSetting(
+        message: String = "pushEnabled 값을 true 또는 false로 보내주세요.",
+    ) : NotificationException(HttpStatus.BAD_REQUEST, message)
 }

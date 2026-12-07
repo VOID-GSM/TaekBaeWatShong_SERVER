@@ -46,13 +46,13 @@ class OpenApiConfig {
                 Tag().name(ApiTags.TOKEN).description(
                     "refresh token으로 액세스 토큰을 재발급하고, 로그아웃 시 refresh token을 폐기하는 API. 로그인 1회마다 refresh token 묶음(family)이 하나 생긴다.",
                 ),
-                Tag().name(ApiTags.USER).description("로그인한 사용자 본인 정보 API."),
+                Tag().name(ApiTags.USER).description("로그인한 사용자 본인 정보 조회·회원 탈퇴 API."),
                 Tag().name(ApiTags.PARCEL).description(
                     "택배 등록·조회·도착 처리·구역 배정·수령 API. 상태는 PENDING(도착 예정) → ARRIVED(도착 완료) → CLAIMED(수령 완료) 순서로만 바뀐다.",
                 ),
                 Tag().name(ApiTags.REPORT).description("택배 분실 신고 API. 진행 상태는 RECEIVED(접수) / IN_PROGRESS(처리 중) / DONE(완료)."),
                 Tag().name(ApiTags.NOTIFICATION).description(
-                    "택배 알림 조회·읽음 처리와 푸시용 디바이스 토큰 등록 API. 알림은 택배 상태가 바뀔 때 서버가 자동으로 만든다.",
+                    "택배 알림 조회·읽음 처리, 푸시용 디바이스 토큰 등록, 계정별 푸시 수신 설정 API. 알림은 택배 상태가 바뀔 때 서버가 자동으로 만든다.",
                 ),
                 Tag().name(ApiTags.CHAT).description(
                     "1:1 채팅 API. 택배기사(ADMIN) ↔ 학생/선생님은 항상 가능하고, 학생 ↔ 선생님은 양쪽 모두 DataGSM 계정일 때만 가능하다.",

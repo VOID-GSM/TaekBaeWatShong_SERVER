@@ -39,4 +39,14 @@ interface ReportRepository : JpaRepository<Report, Long> {
         @Param("room") room: ChatRoom,
         @Param("now") now: LocalDateTime,
     ): Int
+
+    @Modifying(flushAutomatically = true)
+    @Query(
+        """
+        delete from Report r
+        where r.reporter = :user
+           or r.parcel.id in (select p.id from Parcel p where p.owner = :user)
+        """,
+    )
+    fun deleteAllOf(@Param("user") user: User): Int
 }

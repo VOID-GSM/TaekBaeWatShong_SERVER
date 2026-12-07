@@ -40,7 +40,7 @@ class CustomOAuth2UserServiceTest {
     private val userRepository: UserRepository = mock(UserRepository::class.java) { invocation ->
         when (invocation.method.name) {
             "findByEmail" -> usersByEmail[invocation.getArgument(0)]
-            "existsByRole" -> {
+            "existsByRoleAndWithdrawnAtIsNull" -> {
                 val role = invocation.getArgument<Role>(0)
                 (role == Role.ADMIN && otherAdminExists) || usersByEmail.values.any { it.role == role }
             }

@@ -2,11 +2,14 @@ package com.example.taekbaewatshongserver.domain.notification.controller
 
 import com.example.taekbaewatshongserver.domain.notification.dto.request.DeviceTokenDeleteRequest
 import com.example.taekbaewatshongserver.domain.notification.dto.request.DeviceTokenRegisterRequest
+import com.example.taekbaewatshongserver.domain.notification.dto.request.NotificationSettingUpdateRequest
 import com.example.taekbaewatshongserver.domain.notification.dto.response.DeviceTokenResponse
 import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationListResponse
 import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationReadResponse
+import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationSettingResponse
 import com.example.taekbaewatshongserver.domain.notification.service.DeviceTokenService
 import com.example.taekbaewatshongserver.domain.notification.service.NotificationService
+import com.example.taekbaewatshongserver.domain.notification.service.NotificationSettingService
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.config.ApiTags
 import com.example.taekbaewatshongserver.global.exception.DefaultErrorResponse
@@ -30,6 +33,7 @@ import org.springframework.web.bind.annotation.*
 class NotificationController(
     private val notificationService: NotificationService,
     private val deviceTokenService: DeviceTokenService,
+    private val notificationSettingService: NotificationSettingService,
 ) {
 
     @Operation(
@@ -162,5 +166,65 @@ class NotificationController(
     ): ResponseEntity<Void> {
         deviceTokenService.deleteDeviceToken(user, request)
         return ResponseEntity.noContent().build()
+    }
+
+    @Operation(
+        summary = "내 알림 수신 설정 조회",
+        description = """
+            로그인한 사용자의 푸시 알림 수신 여부를 조회한다. 설정은 기기가 아니라 계정에 저장된다.
+
+            - 한 번도 바꾼 적이 없으면 `pushEnabled`는 `true`다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "조회 성공"),
+    )
+    @GetMapping("/settings")
+    fun getSetting(
+        @AuthenticationPrincipal user: User,
+    ): ResponseEntity<NotificationSettingResponse> {
+        val response = notificationSettingService.getSetting(user)
+        return ResponseEntity.ok(response)
+    }
+
+    @Operation(
+        summary = "내 알림 수신 설정 변경",
+        description = """
+            로그인한 사용자의 푸시 알림 수신 여부를 바꾼다.
+
+            - `pushEnabled`가 `false`이면 이 계정의 모든 기기로 푸시를 보내지 않는다. 알림 목록에는 계속 저장된다.
+            - 디바이스 토큰은 그대로 두면 된다. 다시 켜면 바로 푸시가 간다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "변경 성공. 바뀐 설정을 돌려준다."),
+        ApiResponse(
+            responseCode = "400",
+            description = "`pushEnabled`가 없거나 null",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "pushEnabled 값을 true 또는 false로 보내주세요."}""")],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "같은 사용자의 첫 설정 저장이 동시에 일어남. 잠시 후 다시 요청하면 된다.",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "알림 설정을 저장하는 중입니다. 다시 시도해주세요."}""")],
+                ),
+            ],
+        ),
+    )
+    @PatchMapping("/settings")
+    fun updateSetting(
+        @AuthenticationPrincipal user: User,
+        @RequestBody request: NotificationSettingUpdateRequest,
+    ): ResponseEntity<NotificationSettingResponse> {
+        val response = notificationSettingService.updateSetting(user, request)
+        return ResponseEntity.ok(response)
     }
 }

@@ -6,6 +6,7 @@ import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ChatException
 import org.junit.jupiter.api.Test
+import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -136,5 +137,14 @@ class ChatPolicyTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `탈퇴한 사용자와는 채팅할 수 없다`() {
+        val driver = user(Role.ADMIN, AuthProvider.LOCAL)
+        val student = user(Role.STUDENT).apply { withdraw(LocalDateTime.of(2026, 12, 7, 12, 0)) }
+
+        assertFailsWith<ChatException.PartnerWithdrawn> { ChatPolicy.resolveRoomType(driver, student) }
+        assertFalse(ChatPolicy.isAllowed(driver, student))
     }
 }

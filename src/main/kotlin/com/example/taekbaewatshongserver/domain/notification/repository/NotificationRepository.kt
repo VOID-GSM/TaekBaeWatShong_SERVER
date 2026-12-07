@@ -7,6 +7,9 @@ import com.example.taekbaewatshongserver.domain.user.entity.User
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
 
 interface NotificationRepository : JpaRepository<Notification, Long> {
 
@@ -19,4 +22,15 @@ interface NotificationRepository : JpaRepository<Notification, Long> {
     fun countByRecipientAndIsReadFalse(recipient: User): Long
 
     fun existsByParcelAndTypeAndUnclaimedDays(parcel: Parcel, type: NotificationType, unclaimedDays: Int): Boolean
+
+    // 받은 알림과, 이 사용자의 택배를 가리키는 알림을 함께 지운다. 택배를 지우기 전에 호출해야 한다.
+    @Modifying(flushAutomatically = true)
+    @Query(
+        """
+        delete from Notification n
+        where n.recipient = :user
+           or n.parcel.id in (select p.id from Parcel p where p.owner = :user)
+        """,
+    )
+    fun deleteAllOf(@Param("user") user: User): Int
 }
