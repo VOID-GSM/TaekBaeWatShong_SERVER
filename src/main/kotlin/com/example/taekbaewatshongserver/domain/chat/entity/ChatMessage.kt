@@ -32,8 +32,18 @@ class ChatMessage(
 
     @Column(nullable = false, updatable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),
+
+    // 기존 행이 있는 테이블에 붙이는 컬럼이라 nullable로 둔다. null이면 숨기지 않은 메시지다.
+    var hiddenAt: LocalDateTime? = null,
 ) {
+    val isHidden: Boolean
+        get() = hiddenAt != null
+
     fun markAsRead() {
         this.isRead = true
+    }
+
+    companion object {
+        const val HIDDEN_CONTENT = "관리자에 의해 가려진 메시지입니다."
     }
 }
