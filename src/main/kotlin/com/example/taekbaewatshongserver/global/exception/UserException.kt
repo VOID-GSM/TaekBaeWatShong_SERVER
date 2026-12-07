@@ -7,6 +7,10 @@ sealed class UserException(
     message: String,
 ) : RuntimeException(message) {
 
+    class NotFound(
+        message: String = "사용자를 찾을 수 없습니다.",
+    ) : UserException(HttpStatus.NOT_FOUND, message)
+
     class LastAdmin(
         message: String = "마지막 관리자는 탈퇴할 수 없습니다. 다른 관리자를 먼저 등록해주세요.",
     ) : UserException(HttpStatus.CONFLICT, message)

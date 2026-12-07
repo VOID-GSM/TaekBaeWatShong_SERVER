@@ -1,11 +1,6 @@
 package com.example.taekbaewatshongserver.domain.user.service
 
-import com.example.taekbaewatshongserver.domain.admin.repository.AdminInviteCodeRepository
-import com.example.taekbaewatshongserver.domain.admin.repository.AdminInviteCodeUsageRepository
 import com.example.taekbaewatshongserver.domain.auth.repository.RefreshTokenRepository
-import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageRepository
-import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
-import com.example.taekbaewatshongserver.domain.driver.repository.DriverScanLogRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.DeviceTokenRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationSettingRepository
@@ -21,10 +16,14 @@ import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDateTime
 
 /**
- * 회원 탈퇴. 약관의 보유 기간("회원 탈퇴 시까지")에 따라 계정과 이 계정에 딸린 기록을 모두 지운다.
- * 탈퇴 뒤에는 JwtAuthenticationFilter가 사용자를 찾지 못해 남은 액세스 토큰이 401이 되고, 같은 소셜 계정으로 다시 로그인하면 새 계정이 만들어진다.
+ * 회원 탈퇴.
+ *
+ * 본인만 쓰는 기록(택배, 알림, 알림 설정, 디바이스 토큰, refresh token, 분실 신고)은 지운다.
+ * 상대가 있는 기록(채팅방·메시지)과 운영 기록(택배기사 QR 스캔, 초대 코드 발급·사용)은 남기고,
+ * 계정 행의 개인정보를 지워 "탈퇴한 사용자"로 익명화한다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -36,11 +35,6 @@ class UserWithdrawalService(
     private val deviceTokenRepository: DeviceTokenRepository,
     private val refreshTokenRepository: RefreshTokenRepository,
     private val reportRepository: ReportRepository,
-    private val chatMessageRepository: ChatMessageRepository,
-    private val chatRoomRepository: ChatRoomRepository,
-    private val driverScanLogRepository: DriverScanLogRepository,
-    private val adminInviteCodeUsageRepository: AdminInviteCodeUsageRepository,
-    private val adminInviteCodeRepository: AdminInviteCodeRepository,
     private val adminBootstrap: AdminBootstrap,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -50,22 +44,19 @@ class UserWithdrawalService(
         val userId = user.id!!
         requireWithdrawable(user, userId)
 
-        // 외래 키를 거스르지 않도록 참조하는 쪽부터 지운다.
+        // 외래 키를 거스르지 않도록 택배를 가리키는 알림·신고를 택배보다 먼저 지운다.
         refreshTokenRepository.deleteAllOf(user)
         deviceTokenRepository.deleteAllOf(user)
         notificationSettingRepository.deleteAllOf(user)
         notificationRepository.deleteAllOf(user)
-        reportRepository.unlinkChatRoomsOf(user)
         reportRepository.deleteAllOf(user)
-        chatMessageRepository.deleteAllInRoomsOf(user)
-        chatRoomRepository.deleteAllOf(user)
-        driverScanLogRepository.deleteAllOf(user)
-        adminInviteCodeUsageRepository.deleteAllOf(user)
-        adminInviteCodeRepository.deleteAllOf(user)
         parcelRepository.deleteAllOf(user)
-        userRepository.deleteById(userId)
 
-        log.info("[회원 탈퇴] userId: {} | role: {}", userId, user.role)
+        // 필터가 읽어 온 user는 트랜잭션 밖에서 읽은 객체라, 변경 감지가 되도록 다시 읽어 익명화한다.
+        val managed = userRepository.findById(userId).orElseThrow { UserException.NotFound() }
+        managed.withdraw(LocalDateTime.now())
+
+        log.info("[회원 탈퇴] userId: {} | role: {}", userId, managed.role)
     }
 
     private fun requireWithdrawable(user: User, userId: Long) {
@@ -74,7 +65,7 @@ class UserWithdrawalService(
             if (user.provider != AuthProvider.LOCAL && adminBootstrap.isBootstrapEmail(user.email)) {
                 throw UserException.InviteCodeIssuer()
             }
-            if (!userRepository.existsByRoleAndIdNot(Role.ADMIN, userId)) {
+            if (!userRepository.existsByRoleAndIdNotAndWithdrawnAtIsNull(Role.ADMIN, userId)) {
                 throw UserException.LastAdmin()
             }
         }

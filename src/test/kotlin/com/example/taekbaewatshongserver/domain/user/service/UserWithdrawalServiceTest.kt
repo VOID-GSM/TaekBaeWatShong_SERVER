@@ -1,11 +1,6 @@
 package com.example.taekbaewatshongserver.domain.user.service
 
-import com.example.taekbaewatshongserver.domain.admin.repository.AdminInviteCodeRepository
-import com.example.taekbaewatshongserver.domain.admin.repository.AdminInviteCodeUsageRepository
 import com.example.taekbaewatshongserver.domain.auth.repository.RefreshTokenRepository
-import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageRepository
-import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
-import com.example.taekbaewatshongserver.domain.driver.repository.DriverScanLogRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.DeviceTokenRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationSettingRepository
@@ -21,16 +16,20 @@ import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
+import java.util.Optional
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class UserWithdrawalServiceTest {
 
-    private val student = User(id = 1L, email = "student@gsm.hs.kr", name = "이학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
-    private val admin = User(id = 10L, email = "admin@gsm.hs.kr", name = "관리자", provider = AuthProvider.GOOGLE, role = Role.ADMIN)
-    private val bootstrapAdmin = User(id = 11L, email = "teamvoid0107@gmail.com", name = "VOID", provider = AuthProvider.GOOGLE, role = Role.ADMIN)
+    private val student = user(1L, "student@gsm.hs.kr", AuthProvider.DATAGSM, Role.STUDENT)
+    private val admin = user(10L, "admin@gsm.hs.kr", AuthProvider.GOOGLE, Role.ADMIN)
+    private val bootstrapAdmin = user(11L, "teamvoid0107@gmail.com", AuthProvider.GOOGLE, Role.ADMIN)
 
     private val userRepository = mock(UserRepository::class.java)
     private val parcelRepository = mock(ParcelRepository::class.java)
@@ -39,11 +38,6 @@ class UserWithdrawalServiceTest {
     private val deviceTokenRepository = mock(DeviceTokenRepository::class.java)
     private val refreshTokenRepository = mock(RefreshTokenRepository::class.java)
     private val reportRepository = mock(ReportRepository::class.java)
-    private val chatMessageRepository = mock(ChatMessageRepository::class.java)
-    private val chatRoomRepository = mock(ChatRoomRepository::class.java)
-    private val driverScanLogRepository = mock(DriverScanLogRepository::class.java)
-    private val adminInviteCodeUsageRepository = mock(AdminInviteCodeUsageRepository::class.java)
-    private val adminInviteCodeRepository = mock(AdminInviteCodeRepository::class.java)
 
     private val service = UserWithdrawalService(
         userRepository = userRepository,
@@ -53,11 +47,6 @@ class UserWithdrawalServiceTest {
         deviceTokenRepository = deviceTokenRepository,
         refreshTokenRepository = refreshTokenRepository,
         reportRepository = reportRepository,
-        chatMessageRepository = chatMessageRepository,
-        chatRoomRepository = chatRoomRepository,
-        driverScanLogRepository = driverScanLogRepository,
-        adminInviteCodeUsageRepository = adminInviteCodeUsageRepository,
-        adminInviteCodeRepository = adminInviteCodeRepository,
         adminBootstrap = AdminBootstrap("teamvoid0107@gmail.com"),
     )
 
@@ -67,15 +56,25 @@ class UserWithdrawalServiceTest {
         deviceTokenRepository,
         refreshTokenRepository,
         reportRepository,
-        chatMessageRepository,
-        chatRoomRepository,
-        driverScanLogRepository,
-        adminInviteCodeUsageRepository,
-        adminInviteCodeRepository,
     )
 
+    private fun user(id: Long, email: String, provider: AuthProvider, role: Role) = User(
+        id = id,
+        email = email,
+        name = "사용자$id",
+        provider = provider,
+        providerId = "p-$id",
+        role = role,
+    )
+
+    // 필터가 넘긴 객체와 트랜잭션 안에서 다시 읽은 객체는 서로 다르다.
+    private fun managedCopyOf(user: User): User = user(requireNotNull(user.id), user.email, user.provider, user.role)
+        .also { `when`(userRepository.findById(requireNotNull(user.id))).thenReturn(Optional.of(it)) }
+
     @Test
-    fun `탈퇴하면 참조하는 기록을 먼저 지우고 마지막에 계정을 지운다`() {
+    fun `탈퇴하면 본인 기록을 지우고 다시 읽은 계정을 익명화한다`() {
+        val managed = managedCopyOf(student)
+
         service.withdraw(student)
 
         val order = inOrder(*deletingRepositories, parcelRepository, userRepository)
@@ -83,15 +82,12 @@ class UserWithdrawalServiceTest {
         order.verify(deviceTokenRepository).deleteAllOf(student)
         order.verify(notificationSettingRepository).deleteAllOf(student)
         order.verify(notificationRepository).deleteAllOf(student)
-        order.verify(reportRepository).unlinkChatRoomsOf(student)
         order.verify(reportRepository).deleteAllOf(student)
-        order.verify(chatMessageRepository).deleteAllInRoomsOf(student)
-        order.verify(chatRoomRepository).deleteAllOf(student)
-        order.verify(driverScanLogRepository).deleteAllOf(student)
-        order.verify(adminInviteCodeUsageRepository).deleteAllOf(student)
-        order.verify(adminInviteCodeRepository).deleteAllOf(student)
         order.verify(parcelRepository).deleteAllOf(student)
-        order.verify(userRepository).deleteById(1L)
+        order.verify(userRepository).findById(1L)
+        assertTrue(managed.isWithdrawn)
+        assertEquals("탈퇴한 사용자", managed.name)
+        verify(userRepository, never()).deleteById(1L)
     }
 
     @Test
@@ -104,8 +100,8 @@ class UserWithdrawalServiceTest {
     }
 
     @Test
-    fun `다른 관리자가 없으면 마지막 관리자는 탈퇴할 수 없다`() {
-        `when`(userRepository.existsByRoleAndIdNot(Role.ADMIN, 10L)).thenReturn(false)
+    fun `탈퇴하지 않은 다른 관리자가 없으면 마지막 관리자는 탈퇴할 수 없다`() {
+        `when`(userRepository.existsByRoleAndIdNotAndWithdrawnAtIsNull(Role.ADMIN, 10L)).thenReturn(false)
 
         assertFailsWith<UserException.LastAdmin> { service.withdraw(admin) }
 
@@ -114,17 +110,17 @@ class UserWithdrawalServiceTest {
 
     @Test
     fun `다른 관리자가 있으면 관리자도 탈퇴할 수 있다`() {
-        `when`(userRepository.existsByRoleAndIdNot(Role.ADMIN, 10L)).thenReturn(true)
+        `when`(userRepository.existsByRoleAndIdNotAndWithdrawnAtIsNull(Role.ADMIN, 10L)).thenReturn(true)
+        val managed = managedCopyOf(admin)
 
         service.withdraw(admin)
 
-        verify(adminInviteCodeRepository).deleteAllOf(admin)
-        verify(userRepository).deleteById(10L)
+        assertTrue(managed.isWithdrawn)
     }
 
     @Test
     fun `초대 코드를 발급하는 첫 관리자 계정은 다른 관리자가 있어도 탈퇴할 수 없다`() {
-        `when`(userRepository.existsByRoleAndIdNot(Role.ADMIN, 11L)).thenReturn(true)
+        `when`(userRepository.existsByRoleAndIdNotAndWithdrawnAtIsNull(Role.ADMIN, 11L)).thenReturn(true)
 
         assertFailsWith<UserException.InviteCodeIssuer> { service.withdraw(bootstrapAdmin) }
 
