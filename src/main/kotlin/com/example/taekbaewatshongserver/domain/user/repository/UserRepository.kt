@@ -14,6 +14,8 @@ interface UserRepository : JpaRepository<User, Long> {
 
     fun existsByRole(role: Role): Boolean
 
+    fun existsByRoleAndIdNot(role: Role, id: Long): Boolean
+
     @Query(
         """
         select u from User u

@@ -2,6 +2,7 @@ package com.example.taekbaewatshongserver.domain.auth.repository
 
 import com.example.taekbaewatshongserver.domain.auth.entity.RefreshToken
 import com.example.taekbaewatshongserver.domain.auth.entity.RefreshTokenRevokeReason
+import com.example.taekbaewatshongserver.domain.user.entity.User
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -46,4 +47,8 @@ interface RefreshTokenRepository : JpaRepository<RefreshToken, Long> {
     ): Int
 
     fun existsByFamilyIdAndRevokeReasonIn(familyId: String, reasons: Collection<RefreshTokenRevokeReason>): Boolean
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from RefreshToken t where t.user = :user")
+    fun deleteAllOf(@Param("user") user: User): Int
 }

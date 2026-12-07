@@ -44,4 +44,8 @@ interface ChatRoomRepository : JpaRepository<ChatRoom, Long> {
         @Param("lastMessage") lastMessage: String,
         @Param("lastMessageAt") lastMessageAt: LocalDateTime,
     ): Int
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from ChatRoom c where c.participantLow = :user or c.participantHigh = :user")
+    fun deleteAllOf(@Param("user") user: User): Int
 }

@@ -6,6 +6,7 @@ import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.LocalDateTime
@@ -72,4 +73,10 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     """,
     )
     fun countByStatusGroupByZone(@Param("status") status: ParcelStatus): List<ZoneParcelCount>
+
+    fun existsByOwnerAndStatus(owner: User, status: ParcelStatus): Boolean
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from Parcel p where p.owner = :user")
+    fun deleteAllOf(@Param("user") user: User): Int
 }

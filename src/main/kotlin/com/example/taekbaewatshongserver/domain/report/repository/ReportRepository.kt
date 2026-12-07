@@ -39,4 +39,26 @@ interface ReportRepository : JpaRepository<Report, Long> {
         @Param("room") room: ChatRoom,
         @Param("now") now: LocalDateTime,
     ): Int
+
+    // 다른 사람의 신고가 이 사용자와의 채팅방을 가리키면, 채팅방을 지우기 전에 연결만 끊는다.
+    @Modifying(flushAutomatically = true)
+    @Query(
+        """
+        update Report r set r.chatRoom = null
+        where r.chatRoom.id in (
+          select c.id from ChatRoom c where c.participantLow = :user or c.participantHigh = :user
+        )
+        """,
+    )
+    fun unlinkChatRoomsOf(@Param("user") user: User): Int
+
+    @Modifying(flushAutomatically = true)
+    @Query(
+        """
+        delete from Report r
+        where r.reporter = :user
+           or r.parcel.id in (select p.id from Parcel p where p.owner = :user)
+        """,
+    )
+    fun deleteAllOf(@Param("user") user: User): Int
 }

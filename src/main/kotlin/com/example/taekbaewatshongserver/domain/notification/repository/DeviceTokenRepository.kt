@@ -20,4 +20,8 @@ interface DeviceTokenRepository : JpaRepository<DeviceToken, Long> {
     @Modifying
     @Query("DELETE FROM DeviceToken d WHERE d.deviceToken IN :deviceTokens")
     fun deleteAllByDeviceTokenIn(@Param("deviceTokens") deviceTokens: Collection<String>): Int
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from DeviceToken d where d.owner = :user")
+    fun deleteAllOf(@Param("user") user: User): Int
 }
