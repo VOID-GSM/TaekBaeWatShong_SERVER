@@ -31,11 +31,6 @@ class NotificationSetting(
     @Column(nullable = false)
     var updatedAt: LocalDateTime = LocalDateTime.now(),
 ) {
-    fun changePushEnabled(enabled: Boolean) {
-        this.pushEnabled = enabled
-        this.updatedAt = LocalDateTime.now()
-    }
-
     companion object {
         const val DEFAULT_PUSH_ENABLED = true
     }

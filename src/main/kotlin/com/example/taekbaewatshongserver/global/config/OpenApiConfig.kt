@@ -101,7 +101,7 @@ class OpenApiConfig {
             에러 응답 본문은 두 가지 형식이 있습니다.
 
             - **`ErrorResponse`** `{ "message": "..." }`: 택배·분실 신고·알림·채팅·QR API의 비즈니스 에러와 요청 값 검증 실패, 관리자 초대 코드 오류
-            - **`DefaultErrorResponse`** `{ "timestamp", "status", "error", "path" }`: Spring 기본 에러. 권한 부족(403), 이메일 인증 API의 검증 실패, 잘못된 JSON·enum 값 등. 이 형식에는 에러 사유 문구가 담기지 않습니다.
+            - **`DefaultErrorResponse`** `{ "timestamp", "status", "error", "path" }`: Spring 기본 에러. 권한 부족(403), 이메일 인증 API의 검증 실패, 잘못된 JSON·enum 값 등(알림 API의 잘못된 JSON은 `ErrorResponse`). 이 형식에는 에러 사유 문구가 담기지 않습니다.
 
             ## 토큰이 없거나 만료된 경우
             로그인이 필요한 API를 토큰 없이(또는 만료·위조된 토큰으로) 호출하면 401이 아니라 **302 리다이렉트**(`Location: /login`)가 반환됩니다.
