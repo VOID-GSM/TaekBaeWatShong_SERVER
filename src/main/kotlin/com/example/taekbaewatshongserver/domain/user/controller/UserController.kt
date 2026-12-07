@@ -2,12 +2,19 @@ package com.example.taekbaewatshongserver.domain.user.controller
 
 import com.example.taekbaewatshongserver.domain.user.dto.UserResponse
 import com.example.taekbaewatshongserver.domain.user.entity.User
+import com.example.taekbaewatshongserver.domain.user.service.UserWithdrawalService
 import com.example.taekbaewatshongserver.global.config.ApiTags
+import com.example.taekbaewatshongserver.global.exception.ErrorResponse
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.ExampleObject
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
+import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
@@ -15,7 +22,9 @@ import org.springframework.web.bind.annotation.RestController
 @Tag(name = ApiTags.USER)
 @RestController
 @RequestMapping("/api/users")
-class UserController {
+class UserController(
+    private val userWithdrawalService: UserWithdrawalService,
+) {
 
     @Operation(
         summary = "내 정보 조회",
@@ -26,4 +35,34 @@ class UserController {
     )
     @GetMapping("/me")
     fun me(@AuthenticationPrincipal user: User): UserResponse = UserResponse.from(user)
+
+    @Operation(
+        summary = "회원 탈퇴",
+        description = """
+            로그인한 사용자 본인의 계정을 삭제한다. 되돌릴 수 없다.
+
+            - 계정과 함께 내 택배, 받은 알림, 알림 설정, 디바이스 토큰, refresh token, 분실 신고, 내가 참여한 채팅방과 메시지를 모두 지운다.
+            - 관리자라면 내가 발급한 초대 코드와 그 사용 기록, 내가 남긴 택배기사 QR 스캔 기록도 지운다.
+            - 성공한 뒤에는 이 계정의 액세스 토큰과 refresh token이 모두 401이 된다. 앱은 저장된 토큰을 지우고 로그인 화면으로 보내면 된다.
+            - 같은 Google·DataGSM 계정으로 다시 로그인하면 새 계정으로 가입된다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "204", description = "탈퇴 완료"),
+        ApiResponse(
+            responseCode = "409",
+            description = "탈퇴할 수 없는 상태. 도착했지만 찾아가지 않은 택배가 있거나, 마지막 관리자이거나, 초대 코드를 발급하는 첫 관리자 계정이다.",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "도착했지만 아직 찾아가지 않은 택배가 있습니다. 택배를 수령한 뒤 탈퇴해주세요."}""")],
+                ),
+            ],
+        ),
+    )
+    @DeleteMapping("/me")
+    fun withdraw(@AuthenticationPrincipal user: User): ResponseEntity<Void> {
+        userWithdrawalService.withdraw(user)
+        return ResponseEntity.noContent().build()
+    }
 }
