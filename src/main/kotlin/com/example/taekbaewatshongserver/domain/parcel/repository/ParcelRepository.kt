@@ -4,8 +4,10 @@ import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
 import com.example.taekbaewatshongserver.domain.user.entity.User
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
@@ -75,6 +77,10 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     fun countByStatusGroupByZone(@Param("status") status: ParcelStatus): List<ZoneParcelCount>
 
     fun existsByOwnerAndStatus(owner: User, status: ParcelStatus): Boolean
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Parcel p where p.owner = :owner order by p.id asc")
+    fun findAllByOwnerForUpdate(@Param("owner") owner: User): List<Parcel>
 
     @Modifying(flushAutomatically = true)
     @Query("delete from Parcel p where p.owner = :user")
