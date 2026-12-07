@@ -2,9 +2,11 @@ package com.example.taekbaewatshongserver.domain.user.repository
 
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
+import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Slice
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
@@ -17,6 +19,15 @@ interface UserRepository : JpaRepository<User, Long> {
     fun existsByRoleAndWithdrawnAtIsNull(role: Role): Boolean
 
     fun existsByRoleAndIdNotAndWithdrawnAtIsNull(role: Role, id: Long): Boolean
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    fun findByIdForUpdate(@Param("id") id: Long): User?
+
+    // 여러 행을 잠그므로 항상 id 순서로 잠가 동시에 잠그는 트랜잭션끼리 교차 대기하지 않게 한다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.role = :role and u.withdrawnAt is null order by u.id asc")
+    fun findAllActiveByRoleForUpdate(@Param("role") role: Role): List<User>
 
     @Query(
         """
