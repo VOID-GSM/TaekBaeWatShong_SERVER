@@ -60,6 +60,16 @@ class UserController(
                 ),
             ],
         ),
+        ApiResponse(
+            responseCode = "404",
+            description = "이미 탈퇴 처리된 계정. 탈퇴 요청이 동시에 두 번 들어오면 늦게 처리된 쪽이 받는다.",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "사용자를 찾을 수 없습니다."}""")],
+                ),
+            ],
+        ),
     )
     @DeleteMapping("/me")
     fun withdraw(@AuthenticationPrincipal user: User): ResponseEntity<Void> {
