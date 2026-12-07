@@ -208,16 +208,6 @@ class NotificationController(
                 ),
             ],
         ),
-        ApiResponse(
-            responseCode = "409",
-            description = "같은 사용자의 첫 설정 저장이 동시에 일어남. 잠시 후 다시 요청하면 된다.",
-            content = [
-                Content(
-                    schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "알림 설정을 저장하는 중입니다. 다시 시도해주세요."}""")],
-                ),
-            ],
-        ),
     )
     @PatchMapping("/settings")
     fun updateSetting(
