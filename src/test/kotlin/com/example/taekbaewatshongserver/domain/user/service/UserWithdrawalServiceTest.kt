@@ -4,6 +4,7 @@ import com.example.taekbaewatshongserver.domain.auth.repository.RefreshTokenRepo
 import com.example.taekbaewatshongserver.domain.notification.repository.DeviceTokenRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationSettingRepository
+import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
@@ -20,9 +21,10 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
-import java.util.Optional
+import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class UserWithdrawalServiceTest {
@@ -30,6 +32,7 @@ class UserWithdrawalServiceTest {
     private val student = user(1L, "student@gsm.hs.kr", AuthProvider.DATAGSM, Role.STUDENT)
     private val admin = user(10L, "admin@gsm.hs.kr", AuthProvider.GOOGLE, Role.ADMIN)
     private val bootstrapAdmin = user(11L, "teamvoid0107@gmail.com", AuthProvider.GOOGLE, Role.ADMIN)
+    private val otherAdmin = user(12L, "other-admin@gsm.hs.kr", AuthProvider.GOOGLE, Role.ADMIN)
 
     private val userRepository = mock(UserRepository::class.java)
     private val parcelRepository = mock(ParcelRepository::class.java)
@@ -67,60 +70,114 @@ class UserWithdrawalServiceTest {
         role = role,
     )
 
-    // 필터가 넘긴 객체와 트랜잭션 안에서 다시 읽은 객체는 서로 다르다.
-    private fun managedCopyOf(user: User): User = user(requireNotNull(user.id), user.email, user.provider, user.role)
-        .also { `when`(userRepository.findById(requireNotNull(user.id))).thenReturn(Optional.of(it)) }
+    private fun parcel(owner: User, status: ParcelStatus) = Parcel(
+        deliveryCompany = "CJ",
+        invoiceNumber = "inv-${owner.id}-$status",
+        alias = "택배",
+        owner = owner,
+        status = status,
+    )
+
+    // 필터가 넘긴 객체와 트랜잭션 안에서 잠가 읽은 객체는 서로 다르다.
+    private fun lockedCopyOf(user: User): User = user(requireNotNull(user.id), user.email, user.provider, user.role)
+        .also { `when`(userRepository.findByIdForUpdate(requireNotNull(user.id))).thenReturn(it) }
+
+    private fun lockedAdmins(vararg admins: User): List<User> = admins
+        .map { user(requireNotNull(it.id), it.email, it.provider, it.role) }
+        .also { `when`(userRepository.findAllActiveByRoleForUpdate(Role.ADMIN)).thenReturn(it) }
 
     @Test
-    fun `탈퇴하면 본인 기록을 지우고 다시 읽은 계정을 익명화한다`() {
-        val managed = managedCopyOf(student)
+    fun `탈퇴하면 본인 행을 잠그고 택배를 잠가 확인한 뒤 본인 기록을 지우고 잠근 계정을 익명화한다`() {
+        val locked = lockedCopyOf(student)
+        `when`(parcelRepository.findAllByOwnerForUpdate(locked)).thenReturn(listOf(parcel(locked, ParcelStatus.PENDING)))
 
         service.withdraw(student)
 
         val order = inOrder(*deletingRepositories, parcelRepository, userRepository)
-        order.verify(refreshTokenRepository).deleteAllOf(student)
-        order.verify(deviceTokenRepository).deleteAllOf(student)
-        order.verify(notificationSettingRepository).deleteAllOf(student)
-        order.verify(notificationRepository).deleteAllOf(student)
-        order.verify(reportRepository).deleteAllOf(student)
-        order.verify(parcelRepository).deleteAllOf(student)
-        order.verify(userRepository).findById(1L)
-        assertTrue(managed.isWithdrawn)
-        assertEquals("탈퇴한 사용자", managed.name)
+        order.verify(userRepository).findByIdForUpdate(1L)
+        order.verify(parcelRepository).findAllByOwnerForUpdate(locked)
+        order.verify(refreshTokenRepository).deleteAllOf(locked)
+        order.verify(deviceTokenRepository).deleteAllOf(locked)
+        order.verify(notificationSettingRepository).deleteAllOf(locked)
+        order.verify(notificationRepository).deleteAllOf(locked)
+        order.verify(reportRepository).deleteAllOf(locked)
+        order.verify(parcelRepository).deleteAllOf(locked)
+        assertTrue(locked.isWithdrawn)
+        assertEquals("탈퇴한 사용자", locked.name)
+        assertFalse(student.isWithdrawn)
+        verify(userRepository, never()).findAllActiveByRoleForUpdate(Role.ADMIN)
         verify(userRepository, never()).deleteById(1L)
     }
 
     @Test
-    fun `도착했지만 찾아가지 않은 택배가 있으면 탈퇴할 수 없다`() {
-        `when`(parcelRepository.existsByOwnerAndStatus(student, ParcelStatus.ARRIVED)).thenReturn(true)
+    fun `잠가 읽은 택배 중 도착했지만 찾아가지 않은 택배가 있으면 탈퇴할 수 없다`() {
+        val locked = lockedCopyOf(student)
+        `when`(parcelRepository.findAllByOwnerForUpdate(locked)).thenReturn(
+            listOf(parcel(locked, ParcelStatus.PENDING), parcel(locked, ParcelStatus.ARRIVED)),
+        )
 
         assertFailsWith<UserException.HasArrivedParcel> { service.withdraw(student) }
+
+        verifyNoInteractions(*deletingRepositories)
+        verify(parcelRepository, never()).deleteAllOf(locked)
+        assertFalse(locked.isWithdrawn)
+    }
+
+    @Test
+    fun `이미 탈퇴 처리된 계정이면 찾을 수 없다`() {
+        lockedCopyOf(student).withdraw(LocalDateTime.now())
+
+        assertFailsWith<UserException.NotFound> { service.withdraw(student) }
 
         verifyNoInteractions(*deletingRepositories)
     }
 
     @Test
     fun `탈퇴하지 않은 다른 관리자가 없으면 마지막 관리자는 탈퇴할 수 없다`() {
-        `when`(userRepository.existsByRoleAndIdNotAndWithdrawnAtIsNull(Role.ADMIN, 10L)).thenReturn(false)
+        lockedAdmins(admin)
 
         assertFailsWith<UserException.LastAdmin> { service.withdraw(admin) }
+
+        verifyNoInteractions(*deletingRepositories)
+        verify(userRepository, never()).findByIdForUpdate(10L)
+    }
+
+    @Test
+    fun `다른 관리자가 있으면 관리자도 탈퇴할 수 있고 잠근 관리자 행을 익명화한다`() {
+        val (lockedAdmin, lockedOther) = lockedAdmins(admin, otherAdmin)
+
+        service.withdraw(admin)
+
+        assertTrue(lockedAdmin.isWithdrawn)
+        assertFalse(lockedOther.isWithdrawn)
+        verify(parcelRepository).deleteAllOf(lockedAdmin)
+        // 관리자는 본인 행을 따로 먼저 잠그지 않는다(교차 잠금 방지).
+        verify(userRepository, never()).findByIdForUpdate(10L)
+    }
+
+    @Test
+    fun `잠근 활성 관리자 목록에 본인이 없으면 이미 탈퇴한 계정으로 보고 찾을 수 없다`() {
+        lockedAdmins(otherAdmin)
+        lockedCopyOf(admin).withdraw(LocalDateTime.now())
+
+        assertFailsWith<UserException.NotFound> { service.withdraw(admin) }
 
         verifyNoInteractions(*deletingRepositories)
     }
 
     @Test
-    fun `다른 관리자가 있으면 관리자도 탈퇴할 수 있다`() {
-        `when`(userRepository.existsByRoleAndIdNotAndWithdrawnAtIsNull(Role.ADMIN, 10L)).thenReturn(true)
-        val managed = managedCopyOf(admin)
+    fun `요청 사이에 관리자로 승격된 계정은 관리자 기준으로 판정한다`() {
+        lockedCopyOf(student).role = Role.ADMIN
+        lockedAdmins(user(1L, "student@gsm.hs.kr", AuthProvider.DATAGSM, Role.ADMIN))
 
-        service.withdraw(admin)
+        assertFailsWith<UserException.LastAdmin> { service.withdraw(student) }
 
-        assertTrue(managed.isWithdrawn)
+        verifyNoInteractions(*deletingRepositories)
     }
 
     @Test
     fun `초대 코드를 발급하는 첫 관리자 계정은 다른 관리자가 있어도 탈퇴할 수 없다`() {
-        `when`(userRepository.existsByRoleAndIdNotAndWithdrawnAtIsNull(Role.ADMIN, 11L)).thenReturn(true)
+        lockedAdmins(admin, bootstrapAdmin)
 
         assertFailsWith<UserException.InviteCodeIssuer> { service.withdraw(bootstrapAdmin) }
 

@@ -39,39 +39,60 @@ class UserWithdrawalService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * 탈퇴 판정과 삭제가 같은 최신 상태를 보도록 users 행과 본인 택배 행을 FOR UPDATE로 잠근 뒤 진행한다.
+     * 일반 SELECT는 트랜잭션 스냅샷을 읽어 그 사이 커밋된 관리자 탈퇴·택배 도착을 놓칠 수 있다.
+     */
     @Transactional
     fun withdraw(user: User) {
-        val userId = user.id!!
-        requireWithdrawable(user, userId)
-
-        // 외래 키를 거스르지 않도록 택배를 가리키는 알림·신고를 택배보다 먼저 지운다.
-        refreshTokenRepository.deleteAllOf(user)
-        deviceTokenRepository.deleteAllOf(user)
-        notificationSettingRepository.deleteAllOf(user)
-        notificationRepository.deleteAllOf(user)
-        reportRepository.deleteAllOf(user)
-        parcelRepository.deleteAllOf(user)
-
-        // 필터가 읽어 온 user는 트랜잭션 밖에서 읽은 객체라, 변경 감지가 되도록 다시 읽어 익명화한다.
-        val managed = userRepository.findById(userId).orElseThrow { UserException.NotFound() }
-        managed.withdraw(LocalDateTime.now())
-
-        log.info("[회원 탈퇴] userId: {} | role: {}", userId, managed.role)
-    }
-
-    private fun requireWithdrawable(user: User, userId: Long) {
-        if (user.role == Role.ADMIN) {
-            // 초대 코드는 첫 관리자만 발급할 수 있고, 부트스트랩은 관리자가 0명일 때만 열리므로 이 계정이 빠지면 새 관리자를 들일 길이 없다.
-            if (user.provider != AuthProvider.LOCAL && adminBootstrap.isBootstrapEmail(user.email)) {
-                throw UserException.InviteCodeIssuer()
-            }
-            if (!userRepository.existsByRoleAndIdNotAndWithdrawnAtIsNull(Role.ADMIN, userId)) {
-                throw UserException.LastAdmin()
-            }
-        }
-        // 학교에 실물로 보관 중인 택배의 주인 정보가 사라지지 않도록 막는다.
-        if (parcelRepository.existsByOwnerAndStatus(user, ParcelStatus.ARRIVED)) {
+        val locked = lockWithdrawingUser(user)
+        // 학교에 실물로 보관 중인 택배의 주인 정보가 사라지지 않도록 막는다. 잠근 행이라 방금 도착 처리된 택배도 보인다.
+        if (parcelRepository.findAllByOwnerForUpdate(locked).any { it.status == ParcelStatus.ARRIVED }) {
             throw UserException.HasArrivedParcel()
         }
+
+        // 외래 키를 거스르지 않도록 택배를 가리키는 알림·신고를 택배보다 먼저 지운다.
+        refreshTokenRepository.deleteAllOf(locked)
+        deviceTokenRepository.deleteAllOf(locked)
+        notificationSettingRepository.deleteAllOf(locked)
+        notificationRepository.deleteAllOf(locked)
+        reportRepository.deleteAllOf(locked)
+        parcelRepository.deleteAllOf(locked)
+
+        locked.withdraw(LocalDateTime.now())
+
+        log.info("[회원 탈퇴] userId: {} | role: {}", locked.id, locked.role)
+    }
+
+    /**
+     * 탈퇴할 계정 행을 잠가 반환한다. 필터가 넘긴 user는 트랜잭션 밖에서 읽은 객체라, 잠근 행(영속 상태)으로 판정·익명화한다.
+     *
+     * 관리자는 본인 행만 먼저 잠그면 두 관리자가 각자 자기 행을 쥔 채 서로의 행을 기다려 교착된다.
+     * 그래서 활성 관리자 행 전체를 id 순서로 한 번에 잠그고, 그 잠근 결과로 다른 활성 관리자가 남는지 판단한다.
+     */
+    private fun lockWithdrawingUser(user: User): User {
+        val userId = requireNotNull(user.id)
+        if (user.role != Role.ADMIN) {
+            val locked = lockActive(userId)
+            // 요청 사이에 관리자로 승격됐다면 관리자 기준으로 다시 판정한다.
+            if (locked.role != Role.ADMIN) return locked
+        }
+        val activeAdmins = userRepository.findAllActiveByRoleForUpdate(Role.ADMIN)
+        // 목록에 없으면 이미 탈퇴했거나(NotFound) 관리자가 아니게 된 계정이라 일반 계정으로 처리한다.
+        val locked = activeAdmins.firstOrNull { it.id == userId } ?: return lockActive(userId)
+        // 초대 코드는 첫 관리자만 발급할 수 있고, 부트스트랩은 관리자가 0명일 때만 열리므로 이 계정이 빠지면 새 관리자를 들일 길이 없다.
+        if (locked.provider != AuthProvider.LOCAL && adminBootstrap.isBootstrapEmail(locked.email)) {
+            throw UserException.InviteCodeIssuer()
+        }
+        if (activeAdmins.none { it.id != userId }) {
+            throw UserException.LastAdmin()
+        }
+        return locked
+    }
+
+    private fun lockActive(userId: Long): User {
+        val locked = userRepository.findByIdForUpdate(userId) ?: throw UserException.NotFound()
+        if (locked.isWithdrawn) throw UserException.NotFound()
+        return locked
     }
 }
