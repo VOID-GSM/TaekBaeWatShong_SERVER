@@ -52,7 +52,7 @@ class OpenApiConfig {
                 ),
                 Tag().name(ApiTags.REPORT).description("택배 분실 신고 API. 진행 상태는 RECEIVED(접수) / IN_PROGRESS(처리 중) / DONE(완료)."),
                 Tag().name(ApiTags.NOTIFICATION).description(
-                    "택배 알림 조회·읽음 처리와 푸시용 디바이스 토큰 등록 API. 알림은 택배 상태가 바뀔 때 서버가 자동으로 만든다.",
+                    "택배 알림 조회·읽음 처리, 푸시용 디바이스 토큰 등록, 계정별 푸시 수신 설정 API. 알림은 택배 상태가 바뀔 때 서버가 자동으로 만든다.",
                 ),
                 Tag().name(ApiTags.CHAT).description(
                     "1:1 채팅 API. 택배기사(ADMIN) ↔ 학생/선생님은 항상 가능하고, 학생 ↔ 선생님은 양쪽 모두 DataGSM 계정일 때만 가능하다.",
