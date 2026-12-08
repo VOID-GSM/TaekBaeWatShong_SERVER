@@ -82,7 +82,7 @@ class ChatController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "채팅할 수 없는 상대",
+            description = "채팅할 수 없는 상대, 또는 차단 중인 상대와 새 채팅방을 만들려는 경우(기존 방은 그대로 반환)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -252,7 +252,7 @@ class ChatController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "참여하지 않은 채팅방이거나 더는 채팅할 수 없는 상대",
+            description = "참여하지 않은 채팅방이거나 더는 채팅할 수 없는 상대, 또는 누가 차단했든 차단 중인 상대",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),

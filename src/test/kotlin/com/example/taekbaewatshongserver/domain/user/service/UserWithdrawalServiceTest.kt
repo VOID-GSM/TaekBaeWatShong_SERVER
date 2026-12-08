@@ -3,6 +3,8 @@ package com.example.taekbaewatshongserver.domain.user.service
 import com.example.taekbaewatshongserver.domain.auth.repository.RefreshTokenRepository
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
+import com.example.taekbaewatshongserver.domain.chat.repository.ChatBlockRepository
+import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageReportRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.DeviceTokenRepository
@@ -48,6 +50,8 @@ class UserWithdrawalServiceTest {
     private val reportRepository = mock(ReportRepository::class.java)
     private val chatRoomRepository = mock(ChatRoomRepository::class.java)
     private val chatMessageRepository = mock(ChatMessageRepository::class.java)
+    private val chatBlockRepository = mock(ChatBlockRepository::class.java)
+    private val chatMessageReportRepository = mock(ChatMessageReportRepository::class.java)
 
     private val service = UserWithdrawalService(
         userRepository = userRepository,
@@ -59,6 +63,8 @@ class UserWithdrawalServiceTest {
         reportRepository = reportRepository,
         chatRoomRepository = chatRoomRepository,
         chatMessageRepository = chatMessageRepository,
+        chatBlockRepository = chatBlockRepository,
+        chatMessageReportRepository = chatMessageReportRepository,
         adminBootstrap = AdminBootstrap("teamvoid0107@gmail.com"),
     )
 
@@ -68,6 +74,7 @@ class UserWithdrawalServiceTest {
         deviceTokenRepository,
         refreshTokenRepository,
         reportRepository,
+        chatBlockRepository,
     )
 
     private fun user(id: Long, email: String, provider: AuthProvider, role: Role) = User(
@@ -127,6 +134,7 @@ class UserWithdrawalServiceTest {
         order.verify(notificationRepository).deleteAllOf(locked)
         order.verify(reportRepository).deleteAllOf(locked)
         order.verify(parcelRepository).deleteAllOf(locked)
+        order.verify(chatBlockRepository).deleteAllOf(locked)
         assertTrue(locked.isWithdrawn)
         assertEquals("탈퇴한 사용자", locked.name)
         assertFalse(student.isWithdrawn)
@@ -219,12 +227,13 @@ class UserWithdrawalServiceTest {
 
         service.withdraw(student)
 
-        val order = inOrder(chatRoomRepository, userRepository, reportRepository, chatMessageRepository)
+        val order = inOrder(chatRoomRepository, userRepository, reportRepository, chatMessageReportRepository, chatMessageRepository)
         // 같은 방의 동시 탈퇴를 직렬화하려고 채팅방을 users 행보다 먼저 잠근다.
         order.verify(chatRoomRepository).findAllByIdInForUpdate(listOf(100L, 101L))
         order.verify(userRepository).findByIdForUpdate(1L)
         order.verify(userRepository).findAllByIdInForShare(setOf(2L, 3L))
         order.verify(reportRepository).unlinkChatRooms(setOf(101L))
+        order.verify(chatMessageReportRepository).deleteAllByRoomIdIn(setOf(101L))
         order.verify(chatMessageRepository).deleteAllByRoomIdIn(setOf(101L))
         order.verify(chatRoomRepository).deleteAllByIdIn(setOf(101L))
         assertTrue(locked.isWithdrawn)

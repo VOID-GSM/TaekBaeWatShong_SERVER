@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
+import java.time.LocalDateTime
 
 interface ChatMessageRepository : JpaRepository<ChatMessage, Long> {
 
@@ -19,6 +20,17 @@ interface ChatMessageRepository : JpaRepository<ChatMessage, Long> {
     fun findByRoomAndIdLessThanOrderByIdDesc(room: ChatRoom, id: Long, pageable: Pageable): List<ChatMessage>
 
     fun countByRoomAndSenderNotAndIsReadFalse(room: ChatRoom, sender: User): Long
+
+    @EntityGraph(attributePaths = ["room", "room.participantLow", "room.participantHigh", "sender"])
+    fun findWithRoomById(id: Long): ChatMessage?
+
+    /**
+     * 더티 체킹은 모든 컬럼을 다시 쓰므로, 숨기는 사이 커밋된 읽음 처리를 되돌리지 않도록 숨김 컬럼만 바꾼다.
+     * 영속성 컨텍스트의 메시지는 이전 상태라 비운다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ChatMessage m set m.hiddenAt = :now where m.id = :id and m.hiddenAt is null")
+    fun hideById(@Param("id") id: Long, @Param("now") now: LocalDateTime): Int
 
     @Query(
         """

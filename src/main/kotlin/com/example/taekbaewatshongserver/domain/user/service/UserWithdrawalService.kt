@@ -2,6 +2,8 @@ package com.example.taekbaewatshongserver.domain.user.service
 
 import com.example.taekbaewatshongserver.domain.auth.repository.RefreshTokenRepository
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
+import com.example.taekbaewatshongserver.domain.chat.repository.ChatBlockRepository
+import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageReportRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.DeviceTokenRepository
@@ -24,7 +26,8 @@ import java.time.LocalDateTime
 /**
  * 회원 탈퇴.
  *
- * 본인만 쓰는 기록(택배, 알림, 알림 설정, 디바이스 토큰, refresh token, 분실 신고)은 지운다.
+ * 본인만 쓰는 기록(택배, 알림, 알림 설정, 디바이스 토큰, refresh token, 분실 신고, 채팅 차단)은 지운다.
+ * 본인이 한 채팅 신고는 운영 기록으로 남긴다.
  * 채팅방·메시지는 상대의 대화 기록이라 상대가 탈퇴할 때까지 남기고, 상대가 이미 탈퇴한 방은 메시지와 함께 지운다.
  * 운영 기록(택배기사 QR 스캔, 초대 코드 발급·사용)은 남기고, 계정 행의 개인정보를 지워 "탈퇴한 사용자"로 익명화한다.
  */
@@ -40,6 +43,8 @@ class UserWithdrawalService(
     private val reportRepository: ReportRepository,
     private val chatRoomRepository: ChatRoomRepository,
     private val chatMessageRepository: ChatMessageRepository,
+    private val chatBlockRepository: ChatBlockRepository,
+    private val chatMessageReportRepository: ChatMessageReportRepository,
     private val adminBootstrap: AdminBootstrap,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -67,6 +72,7 @@ class UserWithdrawalService(
         notificationRepository.deleteAllOf(locked)
         reportRepository.deleteAllOf(locked)
         parcelRepository.deleteAllOf(locked)
+        chatBlockRepository.deleteAllOf(locked)
         deleteChatRoomsWithWithdrawnPartner(rooms, locked)
 
         locked.withdraw(LocalDateTime.now())
@@ -122,8 +128,9 @@ class UserWithdrawalService(
         val roomIds = partnerIdByRoomId.filterValues { it in withdrawnPartnerIds }.keys
         if (roomIds.isEmpty()) return
 
-        // 외래 키를 거스르지 않도록 채팅방을 가리키는 신고 연결과 메시지를 방보다 먼저 정리한다.
+        // 외래 키를 거스르지 않도록 채팅방을 가리키는 분실 신고 연결, 메시지 신고, 메시지를 방보다 먼저 정리한다.
         reportRepository.unlinkChatRooms(roomIds)
+        chatMessageReportRepository.deleteAllByRoomIdIn(roomIds)
         chatMessageRepository.deleteAllByRoomIdIn(roomIds)
         chatRoomRepository.deleteAllByIdIn(roomIds)
         log.info("[회원 탈퇴] 상대도 탈퇴한 채팅방 삭제 | userId: {} | roomIds: {}", locked.id, roomIds)

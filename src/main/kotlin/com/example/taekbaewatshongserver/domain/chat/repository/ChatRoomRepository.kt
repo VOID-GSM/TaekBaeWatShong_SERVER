@@ -55,4 +55,13 @@ interface ChatRoomRepository : JpaRepository<ChatRoom, Long> {
         @Param("lastMessage") lastMessage: String,
         @Param("lastMessageAt") lastMessageAt: LocalDateTime,
     ): Int
+
+    /** 숨긴 메시지가 아직 방의 마지막 메시지일 때만 미리보기를 바꾼다. 그 사이 새 메시지가 왔으면 0이다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update ChatRoom r set r.lastMessage = :preview where r.id = :roomId and r.lastMessageAt = :messageCreatedAt")
+    fun replacePreviewIfLast(
+        @Param("roomId") roomId: Long,
+        @Param("preview") preview: String,
+        @Param("messageCreatedAt") messageCreatedAt: LocalDateTime,
+    ): Int
 }
