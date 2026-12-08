@@ -73,7 +73,7 @@ class ParcelController(
     }
 
     @Operation(
-        summary = "전체 택배 조회 (관리자)",
+        summary = "전체 택배 조회 (학생생활안전부 관리자)",
         description = """
             모든 사용자의 택배를 등록 최신순으로 조회한다.
 
@@ -90,11 +90,11 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @GetMapping
     fun getAllParcels(
         @Parameter(description = "택배 상태 필터 (생략 시 전체)", example = "ARRIVED")
@@ -134,7 +134,7 @@ class ParcelController(
     }
 
     @Operation(
-        summary = "택배 도착 처리 (관리자)",
+        summary = "택배 도착 처리 (학생생활안전부 관리자)",
         description = """
             운송장 바코드를 스캔해 택배를 ARRIVED(도착 완료) 상태로 바꾸고 도착 시각을 기록한다.
 
@@ -147,7 +147,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "도착 처리 성공. 변경된 택배 정보를 반환한다."),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
         ApiResponse(
@@ -171,7 +171,7 @@ class ParcelController(
             ],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @PatchMapping("/complete")
     fun completeParcelScan(
         @RequestBody request: ParcelCompleteRequest,
@@ -181,7 +181,7 @@ class ParcelController(
     }
 
     @Operation(
-        summary = "구역별 보관 택배 조회 (관리자)",
+        summary = "구역별 보관 택배 조회 (학생생활안전부 관리자)",
         description = """
             보관 중인(ARRIVED) 택배를 보관 구역별로 묶어 조회한다.
 
@@ -198,11 +198,11 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @GetMapping("/zone")
     fun getParcelsByZone(
         @Parameter(description = "조회할 보관 구역 (생략 시 전체 구역 + 미배정)", example = "A")
@@ -254,7 +254,7 @@ class ParcelController(
     }
 
     @Operation(
-        summary = "보관 구역 배정 (관리자)",
+        summary = "보관 구역 배정 (학생생활안전부 관리자)",
         description = """
             택배의 보관 구역을 배정하거나 다른 구역으로 옮긴다. 택배 상태와 관계없이 변경할 수 있다.
 
@@ -265,7 +265,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "배정 성공"),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
         ApiResponse(
@@ -279,7 +279,7 @@ class ParcelController(
             ],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @PatchMapping("/{parcelId}/zone")
     fun assignZone(
         @Parameter(description = "택배 ID", example = "1")

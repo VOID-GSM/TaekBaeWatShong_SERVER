@@ -11,7 +11,6 @@ import com.example.taekbaewatshongserver.domain.report.dto.response.*
 import com.example.taekbaewatshongserver.domain.report.entity.Report
 import com.example.taekbaewatshongserver.domain.report.entity.ReportProgress
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
-import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ReportException
 import org.springframework.dao.DataIntegrityViolationException
@@ -67,7 +66,7 @@ class ReportService(
         val report = reportRepository.findById(reportId)
             .orElseThrow { ReportException.NotFound() }
 
-        if (user.role != Role.ADMIN && report.reporter.id != user.id) {
+        if (!user.isStaffAdmin && report.reporter.id != user.id) {
             throw AccessDeniedException("본인의 분실 신고만 조회할 수 있습니다.")
         }
 

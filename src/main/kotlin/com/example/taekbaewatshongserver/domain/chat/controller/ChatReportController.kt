@@ -98,7 +98,7 @@ class ChatReportController(
     }
 
     @Operation(
-        summary = "채팅 신고 목록 조회 (관리자)",
+        summary = "채팅 신고 목록 조회 (학생생활안전부 관리자)",
         description = """
             접수된 채팅 신고를 최근에 접수된 순으로 조회한다. 신고된 메시지는 숨긴 뒤에도 원래 내용으로 내려간다.
         """,
@@ -112,11 +112,11 @@ class ChatReportController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @GetMapping("/reports")
     fun getReports(
         @Parameter(description = "처리 상태 필터 (생략 시 전체)", example = "RECEIVED")
@@ -128,13 +128,13 @@ class ChatReportController(
     }
 
     @Operation(
-        summary = "채팅 신고 상세 조회 (관리자)",
+        summary = "채팅 신고 상세 조회 (학생생활안전부 관리자)",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "조회 성공"),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
         ApiResponse(
@@ -148,7 +148,7 @@ class ChatReportController(
             ],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @GetMapping("/reports/{reportId}")
     fun getReport(
         @Parameter(description = "채팅 신고 ID", example = "1")
@@ -160,7 +160,7 @@ class ChatReportController(
     }
 
     @Operation(
-        summary = "채팅 신고 처리 (관리자)",
+        summary = "채팅 신고 처리 (학생생활안전부 관리자)",
         description = """
             신고의 처리 상태를 바꾸고, 필요하면 신고된 메시지를 숨긴다. 상태는 다시 바꿀 수 있다.
 
@@ -184,7 +184,7 @@ class ChatReportController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
         ApiResponse(
@@ -198,7 +198,7 @@ class ChatReportController(
             ],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @PatchMapping("/reports/{reportId}")
     fun process(
         @AuthenticationPrincipal admin: User,
