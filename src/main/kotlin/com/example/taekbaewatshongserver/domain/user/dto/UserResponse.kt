@@ -13,6 +13,12 @@ data class UserResponse(
     val name: String,
     @field:Schema(description = "역할. STUDENT(학생) / TEACHER(선생님) / ADMIN(관리자·택배기사)", example = "STUDENT", allowableValues = ["STUDENT", "TEACHER", "ADMIN"])
     val role: String,
+    @field:Schema(
+        description = "관리자 유형. DRIVER(택배기사) / STAFF(학생생활안전부). ADMIN이 아니거나 유형이 정해지지 않은 관리자는 null",
+        example = "STAFF",
+        allowableValues = ["DRIVER", "STAFF"],
+    )
+    val adminType: String? = null,
 ) {
     companion object {
         fun from(user: User): UserResponse = UserResponse(
@@ -20,6 +26,7 @@ data class UserResponse(
             email = user.email,
             name = user.name,
             role = user.role.name,
+            adminType = user.adminType?.name,
         )
     }
 }
