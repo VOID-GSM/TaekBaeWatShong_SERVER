@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.admin.dto.request
 
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import io.swagger.v3.oas.annotations.media.Schema
 
 @Schema(description = "관리자 초대 코드 발급 요청")
@@ -13,4 +14,10 @@ data class AdminInviteCodeIssueRequest(
         requiredMode = Schema.RequiredMode.NOT_REQUIRED,
     )
     val maxUses: Int? = null,
+    @field:Schema(
+        description = "이 코드로 등록할 관리자 유형. DRIVER(택배기사) / STAFF(학생생활안전부). 학생·선생님의 1:1 채팅 상대는 STAFF 관리자만 될 수 있다.",
+        example = "STAFF",
+        requiredMode = Schema.RequiredMode.REQUIRED,
+    )
+    val adminType: AdminType? = null,
 )

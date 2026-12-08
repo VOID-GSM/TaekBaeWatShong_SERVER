@@ -5,8 +5,8 @@ import com.example.taekbaewatshongserver.domain.admin.entity.AdminInviteCode
 import com.example.taekbaewatshongserver.domain.admin.entity.AdminInviteCodeUsage
 import com.example.taekbaewatshongserver.domain.admin.repository.AdminInviteCodeRepository
 import com.example.taekbaewatshongserver.domain.admin.repository.AdminInviteCodeUsageRepository
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
-import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.AdminInviteCodeException
@@ -37,13 +37,16 @@ class AdminInviteCodeService(
     private val hashKey = SecretKeySpec(hashSecret.toByteArray(Charsets.UTF_8), HASH_ALGORITHM)
 
     @Transactional
-    fun issue(issuer: User, maxUses: Int): AdminInviteCodeIssueResponse {
+    fun issue(issuer: User, maxUses: Int, adminType: AdminType?): AdminInviteCodeIssueResponse {
         // 이메일 가입(LOCAL)은 이메일 소유를 확인하지 않으므로, 같은 주소의 LOCAL 계정은 첫 관리자로 보지 않는다.
         if (issuer.provider == AuthProvider.LOCAL || !adminBootstrap.isBootstrapEmail(issuer.email)) {
             throw AdminInviteCodeException.IssuerNotAllowed()
         }
         if (maxUses !in MIN_MAX_USES..MAX_USES_LIMIT) {
             throw AdminInviteCodeException.InvalidMaxUses()
+        }
+        if (adminType == null) {
+            throw AdminInviteCodeException.AdminTypeRequired()
         }
 
         val displayCode = generateCode()
@@ -54,6 +57,7 @@ class AdminInviteCodeService(
                 createdBy = issuer,
                 expiresAt = now.plus(VALIDITY),
                 maxUses = maxUses,
+                adminType = adminType,
                 createdAt = now,
             ),
         )
@@ -75,9 +79,6 @@ class AdminInviteCodeService(
     fun consume(rawCode: String, user: User): User {
         val codeHash = hash(requireValidFormat(rawCode))
 
-        user.role = Role.ADMIN
-        val saved = userRepository.save(user)
-
         val now = LocalDateTime.now()
         if (adminInviteCodeRepository.markUsed(codeHash, now) != 1) {
             throw AdminInviteCodeException.Invalid()
@@ -85,6 +86,9 @@ class AdminInviteCodeService(
 
         val inviteCode = adminInviteCodeRepository.findByCodeHash(codeHash)
             ?: throw AdminInviteCodeException.Invalid()
+
+        user.promoteToAdmin(inviteCode.adminType)
+        val saved = userRepository.save(user)
         adminInviteCodeUsageRepository.save(AdminInviteCodeUsage(inviteCode = inviteCode, usedBy = saved, usedAt = now))
         return saved
     }

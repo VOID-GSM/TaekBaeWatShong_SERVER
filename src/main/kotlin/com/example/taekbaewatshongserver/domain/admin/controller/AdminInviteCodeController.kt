@@ -37,7 +37,9 @@ class AdminInviteCodeController(
 
             - 첫 관리자 계정만 발급할 수 있다. 다른 관리자(ADMIN)가 호출하면 403이다.
             - 코드 하나를 발급할 때 정한 인원(기본 1명, 최대 20명)까지 쓸 수 있고, 24시간 뒤 만료된다.
-            - 요청 본문은 선택이다. 본문이 없거나 `maxUses`가 없으면 1명이다. 유효 기간은 바꿀 수 없다.
+            - `adminType`(DRIVER 택배기사 / STAFF 학생생활안전부)은 필수다. 이 코드로 등록한 관리자는 이 유형이 된다.
+            - 학생·선생님의 1:1 채팅 상대는 STAFF 관리자만 될 수 있다. DRIVER 관리자는 채팅을 쓸 수 없다.
+            - `maxUses`가 없으면 1명이다. 유효 기간은 바꿀 수 없다.
             - 호출할 때마다 새 코드가 만들어진다. 이전에 발급한 코드는 그대로 유효하다.
             - 코드 원문은 이 응답에서만 볼 수 있다. 서버에는 해시만 저장되므로 다시 조회할 수 없다.
             - 받은 사람은 관리자 소셜 로그인(`GET /auth/admin/login?inviteCode=`) 또는 관리자 이메일 가입(`POST /auth/email/admin/signup`의 `inviteCode`)에 이 코드를 넣는다. 하이픈·공백·대소문자는 무시된다.
@@ -48,11 +50,14 @@ class AdminInviteCodeController(
         ApiResponse(responseCode = "201", description = "발급 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "`maxUses`가 1~20 범위를 벗어남",
+            description = "`maxUses`가 1~20 범위를 벗어남 / `adminType`이 없음",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "초대 인원은 1명 이상 20명 이하로 지정해주세요."}""")],
+                    examples = [
+                        ExampleObject(name = "인원 범위 오류", value = """{"message": "초대 인원은 1명 이상 20명 이하로 지정해주세요."}"""),
+                        ExampleObject(name = "관리자 유형 없음", value = """{"message": "관리자 유형(adminType)을 DRIVER(택배기사) 또는 STAFF(학생생활안전부)로 지정해주세요."}"""),
+                    ],
                 ),
             ],
         ),
@@ -75,7 +80,11 @@ class AdminInviteCodeController(
         @AuthenticationPrincipal user: User,
         @RequestBody(required = false) request: AdminInviteCodeIssueRequest?,
     ): ResponseEntity<AdminInviteCodeIssueResponse> {
-        val response = adminInviteCodeService.issue(user, request?.maxUses ?: AdminInviteCodeService.DEFAULT_MAX_USES)
+        val response = adminInviteCodeService.issue(
+            user,
+            request?.maxUses ?: AdminInviteCodeService.DEFAULT_MAX_USES,
+            request?.adminType,
+        )
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
     }
 }

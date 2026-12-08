@@ -4,6 +4,7 @@ import com.example.taekbaewatshongserver.domain.admin.entity.AdminInviteCode
 import com.example.taekbaewatshongserver.domain.admin.entity.AdminInviteCodeUsage
 import com.example.taekbaewatshongserver.domain.admin.repository.AdminInviteCodeRepository
 import com.example.taekbaewatshongserver.domain.admin.repository.AdminInviteCodeUsageRepository
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
@@ -24,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -50,12 +52,18 @@ class AdminInviteCodeServiceTest {
     private val code = "K7Q2M9XA"
     private val codeHash = service.hash(code)
 
-    private fun inviteCodeOf(expiresAt: LocalDateTime, maxUses: Int = 1, usedCount: Int = 0) = AdminInviteCode(
+    private fun inviteCodeOf(
+        expiresAt: LocalDateTime,
+        maxUses: Int = 1,
+        usedCount: Int = 0,
+        adminType: AdminType? = AdminType.STAFF,
+    ) = AdminInviteCode(
         id = 1L,
         codeHash = codeHash,
         createdBy = admin,
         expiresAt = expiresAt,
         maxUses = maxUses,
+        adminType = adminType,
         usedCount = usedCount,
     )
 
@@ -122,7 +130,7 @@ class AdminInviteCodeServiceTest {
         `when`(adminInviteCodeRepository.save(anyInviteCode())).thenAnswer { it.getArgument<AdminInviteCode>(0) }
         val before = LocalDateTime.now()
 
-        val response = service.issue(bootstrapAdmin, 5)
+        val response = service.issue(bootstrapAdmin, 5, AdminType.STAFF)
 
         val captor = ArgumentCaptor.forClass(AdminInviteCode::class.java)
         verify(adminInviteCodeRepository).save(captor.capture())
@@ -130,8 +138,10 @@ class AdminInviteCodeServiceTest {
         assertEquals(service.hash(service.normalize(response.code)), saved.codeHash)
         assertSame(bootstrapAdmin, saved.createdBy)
         assertEquals(5, saved.maxUses)
+        assertEquals(AdminType.STAFF, saved.adminType)
         assertEquals(0, saved.usedCount)
         assertEquals(5, response.maxUses)
+        assertEquals(AdminType.STAFF, response.adminType)
         assertEquals(saved.expiresAt, response.expiresAt)
         assertEquals(Duration.ofHours(24), Duration.between(saved.createdAt, saved.expiresAt))
         assertTrue(!saved.createdAt.isBefore(before))
@@ -139,8 +149,8 @@ class AdminInviteCodeServiceTest {
 
     @Test
     fun `첫 관리자 계정이 아닌 ADMIN은 발급할 수 없다`() {
-        assertFailsWith<AdminInviteCodeException.IssuerNotAllowed> { service.issue(admin, 1) }
-        assertFailsWith<AdminInviteCodeException.IssuerNotAllowed> { service.issue(admin, 0) }
+        assertFailsWith<AdminInviteCodeException.IssuerNotAllowed> { service.issue(admin, 1, AdminType.DRIVER) }
+        assertFailsWith<AdminInviteCodeException.IssuerNotAllowed> { service.issue(admin, 0, AdminType.DRIVER) }
         verify(adminInviteCodeRepository, never()).save(ArgumentMatchers.any(AdminInviteCode::class.java))
     }
 
@@ -149,15 +159,15 @@ class AdminInviteCodeServiceTest {
         `when`(adminInviteCodeRepository.save(anyInviteCode())).thenAnswer { it.getArgument<AdminInviteCode>(0) }
         val padded = User(id = 12L, email = " teamvoid0107@GMAIL.com ", name = "VOID", provider = AuthProvider.DATAGSM, role = Role.ADMIN)
 
-        assertEquals(1, service.issue(bootstrapAdmin, 1).maxUses)
-        assertEquals(1, service.issue(padded, 1).maxUses)
+        assertEquals(1, service.issue(bootstrapAdmin, 1, AdminType.DRIVER).maxUses)
+        assertEquals(1, service.issue(padded, 1, AdminType.DRIVER).maxUses)
     }
 
     @Test
     fun `첫 관리자 이메일이라도 이메일 가입(LOCAL) 계정은 발급할 수 없다`() {
         val localBootstrap = User(id = 13L, email = "teamvoid0107@gmail.com", name = "VOID", provider = AuthProvider.LOCAL, role = Role.ADMIN)
 
-        assertFailsWith<AdminInviteCodeException.IssuerNotAllowed> { service.issue(localBootstrap, 1) }
+        assertFailsWith<AdminInviteCodeException.IssuerNotAllowed> { service.issue(localBootstrap, 1, AdminType.DRIVER) }
         verify(adminInviteCodeRepository, never()).save(ArgumentMatchers.any(AdminInviteCode::class.java))
     }
 
@@ -165,16 +175,22 @@ class AdminInviteCodeServiceTest {
     fun `인원 제한은 1명부터 20명까지 허용한다`() {
         `when`(adminInviteCodeRepository.save(anyInviteCode())).thenAnswer { it.getArgument<AdminInviteCode>(0) }
 
-        assertEquals(AdminInviteCodeService.DEFAULT_MAX_USES, service.issue(bootstrapAdmin, AdminInviteCodeService.DEFAULT_MAX_USES).maxUses)
+        assertEquals(AdminInviteCodeService.DEFAULT_MAX_USES, service.issue(bootstrapAdmin, AdminInviteCodeService.DEFAULT_MAX_USES, AdminType.DRIVER).maxUses)
         assertEquals(1, AdminInviteCodeService.DEFAULT_MAX_USES)
-        assertEquals(20, service.issue(bootstrapAdmin, AdminInviteCodeService.MAX_USES_LIMIT).maxUses)
+        assertEquals(20, service.issue(bootstrapAdmin, AdminInviteCodeService.MAX_USES_LIMIT, AdminType.DRIVER).maxUses)
     }
 
     @Test
     fun `인원 제한이 범위를 벗어나면 저장하지 않고 InvalidMaxUses를 던진다`() {
         listOf(0, -1, 21).forEach { maxUses ->
-            assertFailsWith<AdminInviteCodeException.InvalidMaxUses>(maxUses.toString()) { service.issue(bootstrapAdmin, maxUses) }
+            assertFailsWith<AdminInviteCodeException.InvalidMaxUses>(maxUses.toString()) { service.issue(bootstrapAdmin, maxUses, AdminType.DRIVER) }
         }
+        verify(adminInviteCodeRepository, never()).save(ArgumentMatchers.any(AdminInviteCode::class.java))
+    }
+
+    @Test
+    fun `관리자 유형 없이 발급하면 저장하지 않고 AdminTypeRequired를 던진다`() {
+        assertFailsWith<AdminInviteCodeException.AdminTypeRequired> { service.issue(bootstrapAdmin, 1, null) }
         verify(adminInviteCodeRepository, never()).save(ArgumentMatchers.any(AdminInviteCode::class.java))
     }
 
@@ -232,6 +248,7 @@ class AdminInviteCodeServiceTest {
 
         assertSame(persisted, actual)
         assertEquals(Role.ADMIN, student.role)
+        assertEquals(AdminType.STAFF, student.adminType)
         val captor = ArgumentCaptor.forClass(AdminInviteCodeUsage::class.java)
         verify(adminInviteCodeUsageRepository, times(1)).save(captor.capture())
         assertSame(inviteCode, captor.value.inviteCode)
@@ -261,5 +278,42 @@ class AdminInviteCodeServiceTest {
 
         assertFailsWith<AdminInviteCodeException.Invalid> { service.consume(code, student) }
         verify(adminInviteCodeUsageRepository, never()).save(anyUsage())
+    }
+
+    @Test
+    fun `택배기사 코드로 소비하면 관리자 유형이 DRIVER가 된다`() {
+        val driver = User(id = 3L, email = "driver@gsm.hs.kr", name = "김택배", provider = AuthProvider.GOOGLE, role = Role.STUDENT)
+        `when`(userRepository.save(sameUser(driver))).thenReturn(driver)
+        `when`(adminInviteCodeRepository.markUsed(eqString(codeHash), anyTime())).thenReturn(1)
+        `when`(adminInviteCodeRepository.findByCodeHash(codeHash))
+            .thenReturn(inviteCodeOf(LocalDateTime.now().plusHours(1), adminType = AdminType.DRIVER))
+
+        service.consume(code, driver)
+
+        assertEquals(Role.ADMIN, driver.role)
+        assertEquals(AdminType.DRIVER, driver.adminType)
+    }
+
+    @Test
+    fun `유형 구분 전에 발급된 코드로 소비하면 관리자 유형이 null로 남는다`() {
+        val legacy = User(id = 4L, email = "legacy@gsm.hs.kr", name = "이관리", provider = AuthProvider.GOOGLE, role = Role.STUDENT)
+        `when`(userRepository.save(sameUser(legacy))).thenReturn(legacy)
+        `when`(adminInviteCodeRepository.markUsed(eqString(codeHash), anyTime())).thenReturn(1)
+        `when`(adminInviteCodeRepository.findByCodeHash(codeHash))
+            .thenReturn(inviteCodeOf(LocalDateTime.now().plusHours(1), adminType = null))
+
+        service.consume(code, legacy)
+
+        assertEquals(Role.ADMIN, legacy.role)
+        assertNull(legacy.adminType)
+    }
+
+    @Test
+    fun `조건부 UPDATE가 0행이면 사용자를 승격하지 않는다`() {
+        `when`(adminInviteCodeRepository.markUsed(eqString(codeHash), anyTime())).thenReturn(0)
+
+        assertFailsWith<AdminInviteCodeException.Invalid> { service.consume(code, student) }
+        assertEquals(Role.STUDENT, student.role)
+        verify(userRepository, never()).save(ArgumentMatchers.any(User::class.java))
     }
 }
