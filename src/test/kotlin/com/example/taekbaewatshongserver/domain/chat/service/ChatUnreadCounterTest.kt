@@ -38,7 +38,7 @@ class ChatUnreadCounterTest {
     fun `전체 안 읽은 수는 방별 안 읽은 수와 같은 쿼리로 집계한 합계다`() {
         `when`(chatRoomRepository.findAllByParticipant(reader)).thenReturn(
             listOf(
-                ChatRoom(id = 5L, type = ChatRoomType.DRIVER, participantLow = staff, participantHigh = reader),
+                ChatRoom(id = 5L, type = ChatRoomType.STAFF, participantLow = staff, participantHigh = reader),
                 ChatRoom(id = 6L, type = ChatRoomType.CLIENT, participantLow = reader, participantHigh = teacher),
                 ChatRoom(id = 7L, type = ChatRoomType.CLIENT, participantLow = reader, participantHigh = teacher),
             ),
@@ -62,8 +62,8 @@ class ChatUnreadCounterTest {
     fun `전체 안 읽은 수에서 택배기사와 연결된 방은 뺀다`() {
         `when`(chatRoomRepository.findAllByParticipant(reader)).thenReturn(
             listOf(
-                ChatRoom(id = 5L, type = ChatRoomType.DRIVER, participantLow = staff, participantHigh = reader),
-                ChatRoom(id = 8L, type = ChatRoomType.DRIVER, participantLow = reader, participantHigh = driver),
+                ChatRoom(id = 5L, type = ChatRoomType.STAFF, participantLow = staff, participantHigh = reader),
+                ChatRoom(id = 8L, type = ChatRoomType.STAFF, participantLow = reader, participantHigh = driver),
             ),
         )
         `when`(chatMessageRepository.countUnreadByRoomIds(listOf(5L), 2L)).thenReturn(listOf(unread(5L, 2L)))

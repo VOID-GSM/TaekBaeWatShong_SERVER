@@ -63,7 +63,7 @@ class ReportServiceTest {
 
     private fun roomOf(id: Long, user: User, partner: User) = ChatRoom(
         id = id,
-        type = ChatRoomType.DRIVER,
+        type = ChatRoomType.STAFF,
         participantLow = ChatRoom.orderPair(user, partner).first,
         participantHigh = ChatRoom.orderPair(user, partner).second,
     )

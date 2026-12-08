@@ -70,7 +70,7 @@ object ChatPolicy {
         if (!admin.isStaffAdmin) {
             throw ChatException.NotAllowed("학생·선생님과의 1:1 채팅은 학생생활안전부 관리자만 할 수 있습니다.")
         }
-        return ChatRoomType.DRIVER
+        return ChatRoomType.STAFF
     }
 
     private fun clientPartnerCondition(user: User, counterpartRole: Role): ChatPartnerCondition = ChatPartnerCondition(

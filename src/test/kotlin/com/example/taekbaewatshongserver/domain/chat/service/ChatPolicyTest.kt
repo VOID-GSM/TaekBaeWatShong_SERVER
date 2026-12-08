@@ -37,8 +37,8 @@ class ChatPolicyTest {
         val staff = staff()
         val student = user(Role.STUDENT)
 
-        assertEquals(ChatRoomType.DRIVER, ChatPolicy.resolveRoomType(staff, student))
-        assertEquals(ChatRoomType.DRIVER, ChatPolicy.resolveRoomType(student, staff))
+        assertEquals(ChatRoomType.STAFF, ChatPolicy.resolveRoomType(staff, student))
+        assertEquals(ChatRoomType.STAFF, ChatPolicy.resolveRoomType(student, staff))
     }
 
     @Test
@@ -46,8 +46,8 @@ class ChatPolicyTest {
         val staff = staff()
         val teacher = user(Role.TEACHER)
 
-        assertEquals(ChatRoomType.DRIVER, ChatPolicy.resolveRoomType(staff, teacher))
-        assertEquals(ChatRoomType.DRIVER, ChatPolicy.resolveRoomType(teacher, staff))
+        assertEquals(ChatRoomType.STAFF, ChatPolicy.resolveRoomType(staff, teacher))
+        assertEquals(ChatRoomType.STAFF, ChatPolicy.resolveRoomType(teacher, staff))
     }
 
     @Test
@@ -55,7 +55,7 @@ class ChatPolicyTest {
         val staff = staff()
         val student = user(Role.STUDENT, AuthProvider.GOOGLE)
 
-        assertEquals(ChatRoomType.DRIVER, ChatPolicy.resolveRoomType(student, staff))
+        assertEquals(ChatRoomType.STAFF, ChatPolicy.resolveRoomType(student, staff))
     }
 
     @Test
