@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.global.security.oauth
 
 import com.example.taekbaewatshongserver.domain.admin.service.AdminInviteCodeService
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
@@ -102,10 +103,10 @@ class CustomOAuth2UserService(
             rejectLocalAccount(existing)
             if (existing != null) {
                 applyUserInfo(existing, userInfo)
-                existing.role = Role.ADMIN
+                existing.promoteToAdmin(BOOTSTRAP_ADMIN_TYPE)
                 return userRepository.save(existing)
             }
-            return userRepository.save(newAdminUser(userInfo, provider))
+            return userRepository.save(newAdminUser(userInfo, provider, BOOTSTRAP_ADMIN_TYPE))
         }
 
         if (inviteCode != null) {
@@ -133,12 +134,14 @@ class CustomOAuth2UserService(
         }
     }
 
-    private fun newAdminUser(userInfo: OAuth2UserInfo, provider: AuthProvider) = User(
+    // 초대 코드 경로는 consume이 코드에 지정된 유형을 채우므로 adminType을 넘기지 않는다.
+    private fun newAdminUser(userInfo: OAuth2UserInfo, provider: AuthProvider, adminType: AdminType? = null) = User(
         email = userInfo.email,
         name = userInfo.name,
         provider = provider,
         providerId = userInfo.id,
         role = Role.ADMIN,
+        adminType = adminType,
     )
 
     private fun resolveSignupRole(session: HttpSession, userInfo: OAuth2UserInfo): Role {
@@ -190,4 +193,9 @@ class CustomOAuth2UserService(
     }
 
     private fun currentSession(): HttpSession = (RequestContextHolder.currentRequestAttributes() as ServletRequestAttributes).request.session
+
+    companion object {
+        // 첫 관리자는 학생생활안전부 계정이므로 학생·선생님 문의 채팅을 받는 STAFF로 등록한다.
+        val BOOTSTRAP_ADMIN_TYPE = AdminType.STAFF
+    }
 }

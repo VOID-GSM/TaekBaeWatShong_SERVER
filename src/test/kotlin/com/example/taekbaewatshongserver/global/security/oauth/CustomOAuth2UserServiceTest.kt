@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.global.security.oauth
 
 import com.example.taekbaewatshongserver.domain.admin.service.AdminInviteCodeService
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
@@ -112,6 +113,7 @@ class CustomOAuth2UserServiceTest {
         val result = service.resolveAdminUser(googleUserInfo("  TEAMVOID0107@gmail.COM "), AuthProvider.GOOGLE, null)
 
         assertEquals(Role.ADMIN, result.role)
+        assertEquals(AdminType.STAFF, result.adminType)
         assertEquals(listOf(result), savedUsers)
         assertTrue(consumeCalls.isEmpty())
     }
@@ -124,6 +126,7 @@ class CustomOAuth2UserServiceTest {
 
         assertSame(student, result)
         assertEquals(Role.ADMIN, result.role)
+        assertEquals(AdminType.STAFF, result.adminType)
         assertTrue(consumeCalls.isEmpty())
     }
 
@@ -139,6 +142,7 @@ class CustomOAuth2UserServiceTest {
         assertNull(candidate.id)
         assertSame(candidate, result)
         assertEquals(Role.ADMIN, result.role)
+        assertNull(candidate.adminType, "초대 코드 경로의 관리자 유형은 consume이 코드에서 채운다")
         assertTrue(savedUsers.isEmpty(), "새 계정 저장은 consume 트랜잭션 안에서만 일어나야 한다")
     }
 
