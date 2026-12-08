@@ -19,6 +19,10 @@ sealed class AdminInviteCodeException(
         message: String = "초대 인원은 1명 이상 20명 이하로 지정해주세요.",
     ) : AdminInviteCodeException(HttpStatus.BAD_REQUEST, message)
 
+    class AdminTypeRequired(
+        message: String = "관리자 유형(adminType)을 DRIVER(택배기사) 또는 STAFF(학생생활안전부)로 지정해주세요.",
+    ) : AdminInviteCodeException(HttpStatus.BAD_REQUEST, message)
+
     class IssuerNotAllowed(
         message: String = "초대 코드는 첫 관리자 계정만 발급할 수 있습니다.",
     ) : AdminInviteCodeException(HttpStatus.FORBIDDEN, message)

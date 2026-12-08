@@ -44,6 +44,10 @@ interface UserRepository : JpaRepository<User, Long> {
               and u.provider = com.example.taekbaewatshongserver.domain.user.entity.AuthProvider.DATAGSM
             )
           )
+          and (
+            u.role <> com.example.taekbaewatshongserver.domain.user.entity.Role.ADMIN
+            or u.adminType = com.example.taekbaewatshongserver.domain.user.entity.AdminType.STAFF
+          )
           and (u.name like :pattern or u.studentNumber like :pattern)
         order by u.name asc, u.id asc
         """,

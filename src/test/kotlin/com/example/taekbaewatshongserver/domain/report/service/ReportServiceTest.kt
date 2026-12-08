@@ -11,6 +11,7 @@ import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.report.entity.Report
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
@@ -23,6 +24,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.springframework.security.access.AccessDeniedException
 import java.time.LocalDateTime
 import java.util.Optional
 import kotlin.test.assertEquals
@@ -41,8 +43,8 @@ class ReportServiceTest {
         studentNumber = "2401",
     )
     private val teacher = User(id = 2L, email = "teacher@gsm.hs.kr", name = "김선생", provider = AuthProvider.DATAGSM, role = Role.TEACHER)
-    private val admin = User(id = 10L, email = "admin@gsm.hs.kr", name = "관리자", provider = AuthProvider.LOCAL, role = Role.ADMIN)
-    private val otherAdmin = User(id = 11L, email = "admin2@gsm.hs.kr", name = "관리자2", provider = AuthProvider.LOCAL, role = Role.ADMIN)
+    private val admin = User(id = 10L, email = "admin@gsm.hs.kr", name = "관리자", provider = AuthProvider.LOCAL, role = Role.ADMIN, adminType = AdminType.STAFF)
+    private val otherAdmin = User(id = 11L, email = "admin2@gsm.hs.kr", name = "관리자2", provider = AuthProvider.LOCAL, role = Role.ADMIN, adminType = AdminType.STAFF)
 
     private val reportRepository: ReportRepository = mock(ReportRepository::class.java)
     private val parcelRepository: ParcelRepository = mock(ParcelRepository::class.java)
@@ -61,7 +63,7 @@ class ReportServiceTest {
 
     private fun roomOf(id: Long, user: User, partner: User) = ChatRoom(
         id = id,
-        type = ChatRoomType.DRIVER,
+        type = ChatRoomType.STAFF,
         participantLow = ChatRoom.orderPair(user, partner).first,
         participantHigh = ChatRoom.orderPair(user, partner).second,
     )
@@ -186,5 +188,13 @@ class ReportServiceTest {
         `when`(reportRepository.findById(7L)).thenReturn(Optional.empty())
 
         assertThrows<ReportException.NotFound> { service.startChat(admin, 7L) }
+    }
+
+    @Test
+    fun `택배기사 관리자는 남의 분실 신고를 조회할 수 없다`() {
+        val driver = User(id = 12L, email = "driver@gsm.hs.kr", name = "김택배", provider = AuthProvider.LOCAL, role = Role.ADMIN, adminType = AdminType.DRIVER)
+        `when`(reportRepository.findById(7L)).thenReturn(Optional.of(reportOf(student)))
+
+        assertThrows<AccessDeniedException> { service.getReport(driver, 7L) }
     }
 }

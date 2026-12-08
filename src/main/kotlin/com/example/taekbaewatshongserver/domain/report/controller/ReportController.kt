@@ -101,7 +101,7 @@ class ReportController(
         description = """
             분실 신고 한 건을 조회한다.
 
-            - 신고자 본인 또는 관리자(ADMIN)만 조회할 수 있다.
+            - 신고자 본인 또는 학생생활안전부 관리자(ADMIN + adminType STAFF)만 조회할 수 있다.
         """,
     )
     @ApiResponses(
@@ -134,7 +134,7 @@ class ReportController(
     }
 
     @Operation(
-        summary = "전체 분실 신고 조회 (관리자)",
+        summary = "전체 분실 신고 조회 (학생생활안전부 관리자)",
         description = """
             모든 사용자의 분실 신고를 접수 최신순으로 조회한다. `progress`로 진행 상태를 거를 수 있다.
 
@@ -152,11 +152,11 @@ class ReportController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @GetMapping
     fun getAllReports(
         @Parameter(description = "진행 상태 필터 (생략 시 전체)", example = "RECEIVED")
@@ -168,7 +168,7 @@ class ReportController(
     }
 
     @Operation(
-        summary = "분실 신고 진행 상태 변경 (관리자)",
+        summary = "분실 신고 진행 상태 변경 (학생생활안전부 관리자)",
         description = """
             분실 신고의 진행 상태를 바꾼다. 상태 순서에 제한은 없어 DONE에서 다시 IN_PROGRESS로 되돌릴 수도 있다.
 
@@ -184,7 +184,7 @@ class ReportController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
         ApiResponse(
@@ -198,7 +198,7 @@ class ReportController(
             ],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @PatchMapping("/{reportId}/progress")
     fun updateProgress(
         @Parameter(description = "분실 신고 ID", example = "1")
@@ -211,7 +211,7 @@ class ReportController(
     }
 
     @Operation(
-        summary = "분실 신고로 1:1 채팅 시작 (관리자)",
+        summary = "분실 신고로 1:1 채팅 시작 (학생생활안전부 관리자)",
         description = """
             분실 신고자와의 1:1 채팅방을 열고 신고에 연결한다. 연결된 채팅방 ID는 신고 목록·상세·내 신고의 `chatRoomId`로 내려간다.
 
@@ -254,7 +254,7 @@ class ReportController(
             ],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @PostMapping("/{reportId}/chat")
     fun startChat(
         @AuthenticationPrincipal user: User,

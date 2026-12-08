@@ -26,7 +26,7 @@ class ChatSocketPublisherTest {
 
     private val driver = User(id = 1L, email = "driver@gsm.hs.kr", name = "김택배", provider = AuthProvider.LOCAL, role = Role.ADMIN)
     private val student = User(id = 2L, email = "student@gsm.hs.kr", name = "이학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
-    private val room = ChatRoom(id = 5L, type = ChatRoomType.DRIVER, participantLow = driver, participantHigh = student)
+    private val room = ChatRoom(id = 5L, type = ChatRoomType.STAFF, participantLow = driver, participantHigh = student)
 
     private val chatUnreadCounter: ChatUnreadCounter = mock(ChatUnreadCounter::class.java)
     private val messagingTemplate: SimpMessagingTemplate = mock(SimpMessagingTemplate::class.java)

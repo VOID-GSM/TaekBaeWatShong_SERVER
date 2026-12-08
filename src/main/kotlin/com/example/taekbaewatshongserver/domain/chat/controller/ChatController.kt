@@ -33,8 +33,9 @@ class ChatController(
         description = """
             로그인한 사용자가 1:1 채팅을 시작할 수 있는 상대를 이름순으로 조회한다. 본인은 제외된다.
 
-            - 택배기사(ADMIN): 모든 학생·선생님
-            - 학생·선생님: 모든 택배기사(ADMIN). 본인이 DataGSM 계정이면 DataGSM 계정인 선생님(학생이면)·학생(선생님이면)도 포함
+            - 학생생활안전부 관리자(ADMIN, `adminType` STAFF): 모든 학생·선생님
+            - 택배기사(ADMIN, `adminType` DRIVER)·유형이 정해지지 않은 관리자: 채팅 상대가 없다(빈 목록)
+            - 학생·선생님: 학생생활안전부 관리자(ADMIN, `adminType` STAFF)만. 택배기사는 나오지 않는다. 본인이 DataGSM 계정이면 DataGSM 계정인 선생님(학생이면)·학생(선생님이면)도 포함
             - `keyword`는 이름 또는 학번에 포함된 문자열로 검색한다.
         """,
     )
@@ -89,6 +90,10 @@ class ChatController(
                     examples = [
                         ExampleObject(name = "채팅 불가 상대", value = """{"message": "해당 상대와는 1:1 채팅을 할 수 없습니다."}"""),
                         ExampleObject(
+                            name = "학생생활안전부 관리자가 아님",
+                            value = """{"message": "학생·선생님과의 1:1 채팅은 학생생활안전부 관리자만 할 수 있습니다."}""",
+                        ),
+                        ExampleObject(
                             name = "DataGSM 계정 아님",
                             value = """{"message": "학생·선생님 간 1:1 채팅은 양쪽 모두 DataGSM 계정으로 로그인해야 가능합니다."}""",
                         ),
@@ -122,7 +127,8 @@ class ChatController(
         description = """
             로그인한 사용자가 참여한 채팅방을 최근 메시지 순으로 조회한다. 메시지가 없는 방은 생성 시각 기준으로 정렬된다.
 
-            - `totalUnreadCount`는 모든 방의 안 읽은 메시지 수 합계다.
+            - `totalUnreadCount`는 목록에 나온 방의 안 읽은 메시지 수 합계다.
+            - 지금 규칙으로는 채팅할 수 없는 상대와의 방(관리자 유형 구분 전에 택배기사와 연결된 방 등)은 목록에서 빠진다.
         """,
     )
     @ApiResponses(
@@ -144,7 +150,7 @@ class ChatController(
         ApiResponse(responseCode = "200", description = "조회 성공"),
         ApiResponse(
             responseCode = "403",
-            description = "참여하지 않은 채팅방",
+            description = "참여하지 않은 채팅방, 또는 지금 규칙으로는 채팅할 수 없는 상대와의 방(택배기사와 연결된 방 등)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -188,7 +194,7 @@ class ChatController(
         ApiResponse(responseCode = "200", description = "조회 성공"),
         ApiResponse(
             responseCode = "403",
-            description = "참여하지 않은 채팅방",
+            description = "참여하지 않은 채팅방, 또는 지금 규칙으로는 채팅할 수 없는 상대와의 방(택배기사와 연결된 방 등)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -252,7 +258,7 @@ class ChatController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "참여하지 않은 채팅방이거나 더는 채팅할 수 없는 상대, 또는 누가 차단했든 차단 중인 상대",
+            description = "참여하지 않은 채팅방이거나 더는 채팅할 수 없는 상대(택배기사와 연결된 방 등), 또는 누가 차단했든 차단 중인 상대",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -296,7 +302,7 @@ class ChatController(
         ApiResponse(responseCode = "200", description = "읽음 처리 성공"),
         ApiResponse(
             responseCode = "403",
-            description = "참여하지 않은 채팅방",
+            description = "참여하지 않은 채팅방, 또는 지금 규칙으로는 채팅할 수 없는 상대와의 방(택배기사와 연결된 방 등)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),

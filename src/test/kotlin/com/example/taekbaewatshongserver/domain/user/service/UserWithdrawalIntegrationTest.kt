@@ -16,6 +16,7 @@ import com.example.taekbaewatshongserver.domain.notification.entity.Notification
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.report.entity.Report
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
@@ -188,10 +189,10 @@ class UserWithdrawalIntegrationTest @Autowired constructor(
             val admin = newUser(Role.ADMIN, AuthProvider.GOOGLE)
             val otherAdmin = newUser(Role.ADMIN, AuthProvider.GOOGLE)
 
-            val issued = AdminInviteCode(codeHash = hash64(), createdBy = admin, expiresAt = LocalDateTime.now().plusDays(1), maxUses = 1)
+            val issued = AdminInviteCode(codeHash = hash64(), createdBy = admin, expiresAt = LocalDateTime.now().plusDays(1), maxUses = 1, adminType = AdminType.STAFF)
             entityManager.persist(issued)
             entityManager.persist(AdminInviteCodeUsage(inviteCode = issued, usedBy = otherAdmin))
-            val received = AdminInviteCode(codeHash = hash64(), createdBy = otherAdmin, expiresAt = LocalDateTime.now().plusDays(1), maxUses = 1)
+            val received = AdminInviteCode(codeHash = hash64(), createdBy = otherAdmin, expiresAt = LocalDateTime.now().plusDays(1), maxUses = 1, adminType = AdminType.STAFF)
             entityManager.persist(received)
             entityManager.persist(AdminInviteCodeUsage(inviteCode = received, usedBy = admin))
 

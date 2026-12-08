@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.chat.dto.response
 
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import io.swagger.v3.oas.annotations.media.Schema
@@ -10,8 +11,10 @@ data class ChatPartnerResponse(
     val id: Long,
     @field:Schema(description = "이름", example = "김택배")
     val name: String,
-    @field:Schema(description = "역할. STUDENT(학생) / TEACHER(선생님) / ADMIN(택배기사)", example = "ADMIN")
+    @field:Schema(description = "역할. STUDENT(학생) / TEACHER(선생님) / ADMIN(관리자). 학생·선생님에게 보이는 ADMIN은 항상 학생생활안전부 관리자다.", example = "ADMIN")
     val role: Role,
+    @field:Schema(description = "관리자 유형. role이 ADMIN이면 STAFF(학생생활안전부), 아니면 null", example = "STAFF")
+    val adminType: AdminType? = null,
     @field:Schema(description = "학번 (학생이 아니거나 없으면 null)")
     val studentNumber: String? = null,
     @field:Schema(description = "탈퇴한 사용자인지 여부. true이면 이름이 \"탈퇴한 사용자\"로 오고 메시지를 보낼 수 없다.", example = "false")
@@ -22,6 +25,7 @@ data class ChatPartnerResponse(
             id = requireNotNull(user.id),
             name = user.name,
             role = user.role,
+            adminType = user.adminType,
             studentNumber = user.studentNumber,
             withdrawn = user.isWithdrawn,
         )

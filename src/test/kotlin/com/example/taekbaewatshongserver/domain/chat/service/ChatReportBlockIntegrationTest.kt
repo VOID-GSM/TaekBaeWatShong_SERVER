@@ -9,6 +9,7 @@ import com.example.taekbaewatshongserver.domain.chat.dto.request.ChatRoomCreateR
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatMessage
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatReportReason
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatReportStatus
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
@@ -57,6 +58,7 @@ class ChatReportBlockIntegrationTest @Autowired constructor(
             provider = provider,
             providerId = "pid-$runId-$sequence",
             role = role,
+            adminType = if (role == Role.ADMIN) AdminType.STAFF else null,
         ).also {
             entityManager.persist(it)
             userIds += requireNotNull(it.id)
@@ -109,7 +111,7 @@ class ChatReportBlockIntegrationTest @Autowired constructor(
     }
 
     @Test
-    fun `택배기사가 낀 조합이나 자기 자신은 차단할 수 없다`() {
+    fun `관리자가 낀 조합이나 자기 자신은 차단할 수 없다`() {
         val student = newUser(Role.STUDENT)
         val admin = newUser(Role.ADMIN, AuthProvider.GOOGLE)
 

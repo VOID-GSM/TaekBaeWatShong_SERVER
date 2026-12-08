@@ -10,7 +10,7 @@ import java.time.LocalDateTime
 data class ChatRoomResponse(
     @field:Schema(description = "채팅방 ID", example = "1")
     val id: Long,
-    @field:Schema(description = "채팅방 종류. DRIVER(택배기사 ↔ 학생·선생님) / CLIENT(학생 ↔ 선생님)", example = "DRIVER")
+    @field:Schema(description = "채팅방 종류. STAFF(학생생활안전부 관리자 ↔ 학생·선생님) / CLIENT(학생 ↔ 선생님)", example = "STAFF")
     val type: ChatRoomType,
     @field:Schema(description = "대화 상대")
     val partner: ChatPartnerResponse,
