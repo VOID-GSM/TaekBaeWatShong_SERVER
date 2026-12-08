@@ -1,12 +1,12 @@
 package com.example.taekbaewatshongserver.global.security.jwt
 
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
+import com.example.taekbaewatshongserver.global.security.UserAuthorities
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpMethod
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
-import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher
 import org.springframework.security.web.util.matcher.RequestMatcher
@@ -40,7 +40,7 @@ class JwtAuthenticationFilter(
                 val authentication = UsernamePasswordAuthenticationToken(
                     user,
                     null,
-                    listOf(SimpleGrantedAuthority("ROLE_${user.role}")),
+                    UserAuthorities.of(user),
                 )
                 SecurityContextHolder.getContext().authentication = authentication
             }
