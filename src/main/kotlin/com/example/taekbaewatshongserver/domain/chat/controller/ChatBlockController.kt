@@ -30,7 +30,7 @@ class ChatBlockController(
     @Operation(
         summary = "사용자 차단",
         description = """
-            채팅 상대를 차단한다. 학생↔선생님 채팅 상대끼리만 차단할 수 있고, 택배기사(ADMIN)가 낀 조합은 차단할 수 없다.
+            채팅 상대를 차단한다. 학생↔선생님 채팅 상대끼리만 차단할 수 있고, 관리자(ADMIN)가 낀 조합은 차단할 수 없다.
 
             - 차단은 양방향으로 막는다. 누가 차단했든 두 사람은 서로 메시지를 보내거나 새 채팅방을 만들 수 없다(403). 기존 대화 기록은 남는다.
             - 채팅방 응답의 `blocked`(누가 차단했든 차단 중), `blockedByMe`(내가 차단함)로 상태를 표시한다.
@@ -52,7 +52,7 @@ class ChatBlockController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "차단할 수 없는 상대 (택배기사가 낀 조합, 학생·선생님 간 채팅이 불가한 조합, 탈퇴한 사용자)",
+            description = "차단할 수 없는 상대 (관리자가 낀 조합, 학생·선생님 간 채팅이 불가한 조합, 탈퇴한 사용자)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
