@@ -33,6 +33,9 @@ class ChatService(
 
     fun getPartners(user: User, keyword: String?, page: Int?, size: Int?): ChatPartnerListResponse {
         val condition = ChatPolicy.partnerCondition(user)
+        if (condition.isEmpty) {
+            return ChatPartnerListResponse(partners = emptyList(), hasNext = false)
+        }
         val pageable = PageRequest.of((page ?: 0).coerceAtLeast(0), (size ?: DEFAULT_SIZE).coerceIn(1, MAX_SIZE))
 
         val partners = userRepository.findChatPartners(
@@ -78,6 +81,7 @@ class ChatService(
 
     fun getMyRooms(user: User): ChatRoomListResponse {
         val rooms = chatRoomRepository.findAllByParticipant(user)
+            .filter { ChatPolicy.canAccessRoomWith(user, it.partnerOf(user)) }
 
         if (rooms.isEmpty()) {
             return ChatRoomListResponse(totalUnreadCount = 0, rooms = emptyList())
@@ -166,6 +170,9 @@ class ChatService(
 
         if (!room.contains(user)) {
             throw ChatException.NotParticipant()
+        }
+        if (!ChatPolicy.canAccessRoomWith(user, room.partnerOf(user))) {
+            throw ChatException.NotAllowed()
         }
 
         return room
