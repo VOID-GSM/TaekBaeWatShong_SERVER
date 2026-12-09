@@ -1,5 +1,7 @@
 package com.example.taekbaewatshongserver.domain.parcel.service
 
+import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelClaimRequest
+import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelRegisterRequest
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
@@ -10,7 +12,9 @@ import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.mockito.ArgumentCaptor
+import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -18,6 +22,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder
+import org.springframework.security.access.AccessDeniedException
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,9 +32,10 @@ class ParcelServiceTest {
 
     private val owner = User(id = 1L, email = "student@gsm.hs.kr", name = "이학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
     private val parcelRepository: ParcelRepository = mock(ParcelRepository::class.java)
+    private val apickTrackingService: ApickTrackingService = mock(ApickTrackingService::class.java)
     private val service = ParcelService(
         parcelRepository,
-        mock(ApickTrackingService::class.java),
+        apickTrackingService,
         mock(ApplicationEventPublisher::class.java),
     )
     private val objectMapper = Jackson2ObjectMapperBuilder.json().build<ObjectMapper>()
@@ -118,5 +124,37 @@ class ParcelServiceTest {
             arrivedAt = captor.capture() ?: LocalDateTime.MIN,
         )
         assertTrue(captor.value in before.minusHours(24)..after.minusHours(24))
+    }
+
+    @Test
+    fun `카메라로 읽은 운송장 번호에 공백이나 하이픈이 있어도 수령 처리한다`() {
+        val arrived = parcel(1L, ParcelStatus.ARRIVED, arrivedAt = LocalDateTime.now().minusHours(1))
+        `when`(parcelRepository.findByInvoiceNumber("INV1")).thenReturn(arrived)
+
+        val response = service.claimParcel(owner, ParcelClaimRequest(" IN-V1\n"))
+
+        assertEquals("CLAIMED", response.status)
+        assertEquals(ParcelStatus.CLAIMED, arrived.status)
+    }
+
+    @Test
+    fun `다른 사람의 택배는 바코드를 찍어도 수령 처리하지 않는다`() {
+        val other = User(id = 2L, email = "other@gsm.hs.kr", name = "김학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
+        val arrived = parcel(1L, ParcelStatus.ARRIVED, arrivedAt = LocalDateTime.now().minusHours(1))
+        `when`(parcelRepository.findByInvoiceNumber("INV1")).thenReturn(arrived)
+
+        assertThrows<AccessDeniedException> { service.claimParcel(other, ParcelClaimRequest("INV1")) }
+        assertEquals(ParcelStatus.ARRIVED, arrived.status)
+    }
+
+    @Test
+    fun `등록할 때도 운송장 번호의 공백과 하이픈을 지우고 저장한다`() {
+        `when`(apickTrackingService.validateInvoice("CJ대한통운", "123456789012")).thenReturn(true)
+        `when`(parcelRepository.save(any(Parcel::class.java))).thenAnswer { it.getArgument<Parcel>(0) }
+
+        val response = service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "1234-5678 9012"))
+
+        assertEquals("123456789012", response.invoiceNumber)
+        verify(parcelRepository).existsByInvoiceNumber("123456789012")
     }
 }
