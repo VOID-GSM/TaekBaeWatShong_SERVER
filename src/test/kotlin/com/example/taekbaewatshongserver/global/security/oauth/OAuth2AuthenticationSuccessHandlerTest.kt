@@ -51,14 +51,32 @@ class OAuth2AuthenticationSuccessHandlerTest {
     }
 
     @Test
-    fun `관리자 계정이면 관리자 앱 주소로 code를 보낸다`() {
+    fun `관리자 앱에서 로그인하면 관리자 앱 주소로 code를 보낸다`() {
         val response = MockHttpServletResponse()
 
-        handler.onAuthenticationSuccess(MockHttpServletRequest(), response, authentication(user(Role.ADMIN)))
+        handler.onAuthenticationSuccess(
+            MockHttpServletRequest(),
+            response,
+            authentication(user(Role.ADMIN), AuthController.LoginType.ADMIN),
+        )
 
         val location = assertNotNull(response.redirectedUrl)
         assertTrue(location.startsWith("taekbaewatshong-admin://oauth2/redirect?code="), location)
         assertSame(tokens, oneTimeAuthCodeStore.consume(code(location)))
+    }
+
+    @Test
+    fun `관리자 계정이라도 사용자 앱에서 로그인하면 사용자 앱 주소로 code를 보낸다`() {
+        val response = MockHttpServletResponse()
+
+        handler.onAuthenticationSuccess(
+            MockHttpServletRequest(),
+            response,
+            authentication(user(Role.ADMIN), AuthController.LoginType.CLIENT),
+        )
+
+        val location = assertNotNull(response.redirectedUrl)
+        assertTrue(location.startsWith("taekbaewatshong://oauth2/redirect?code="), location)
     }
 
     @Test
@@ -79,7 +97,10 @@ class OAuth2AuthenticationSuccessHandlerTest {
         role = role,
     )
 
-    private fun authentication(user: User) = TestingAuthenticationToken(UserPrincipal(user), null)
+    private fun authentication(
+        user: User,
+        loginType: AuthController.LoginType = AuthController.LoginType.CLIENT,
+    ) = TestingAuthenticationToken(UserPrincipal(user, loginType = loginType), null)
 
     private fun code(location: String): String = assertNotNull(UriComponentsBuilder.fromUriString(location).build().queryParams.getFirst("code"))
 }
