@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
@@ -332,7 +333,7 @@ class ParcelController(
     @PatchMapping("/claim")
     fun claimParcel(
         @AuthenticationPrincipal user: User,
-        @RequestBody request: ParcelClaimRequest,
+        @Valid @RequestBody request: ParcelClaimRequest,
     ): ResponseEntity<ParcelClaimResponse> {
         val response = parcelService.claimParcel(user, request)
         return ResponseEntity.ok(response)
