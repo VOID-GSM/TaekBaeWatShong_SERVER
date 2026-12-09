@@ -25,11 +25,13 @@ class ParcelService(
 
     @Transactional
     fun registerParcel(user: User, request: ParcelRegisterRequest): ParcelResponse {
-        if (parcelRepository.existsByInvoiceNumber(request.invoiceNumber)) {
+        val invoiceNumber = Parcel.normalizeInvoiceNumber(request.invoiceNumber)
+
+        if (parcelRepository.existsByInvoiceNumber(invoiceNumber)) {
             throw ParcelException.Conflict("이미 등록된 운송장 번호입니다.")
         }
 
-        if (!apickTrackingService.validateInvoice(request.deliveryCompany, request.invoiceNumber)) {
+        if (!apickTrackingService.validateInvoice(request.deliveryCompany, invoiceNumber)) {
             throw ParcelException.InvalidInvoice("유효하지 않은 운송장 번호이거나 조회할 수 없는 택배입니다.")
         }
 
@@ -37,7 +39,7 @@ class ParcelService(
 
         val parcel = Parcel(
             deliveryCompany = request.deliveryCompany,
-            invoiceNumber = request.invoiceNumber,
+            invoiceNumber = invoiceNumber,
             alias = alias,
             owner = user,
         )
@@ -90,8 +92,9 @@ class ParcelService(
 
     @Transactional
     fun completeParcelScan(request: ParcelCompleteRequest): ParcelResponse {
-        val parcel = parcelRepository.findByInvoiceNumber(request.invoiceNumber)
-            ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. (${request.invoiceNumber})")
+        val invoiceNumber = Parcel.normalizeInvoiceNumber(request.invoiceNumber)
+        val parcel = parcelRepository.findByInvoiceNumber(invoiceNumber)
+            ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)")
 
         parcel.markAsArrived(request.zone)
 
@@ -169,7 +172,7 @@ class ParcelService(
 
     @Transactional
     fun claimParcel(user: User, request: ParcelClaimRequest): ParcelClaimResponse {
-        val parcel = parcelRepository.findByInvoiceNumber(request.invoiceNumber)
+        val parcel = parcelRepository.findByInvoiceNumber(Parcel.normalizeInvoiceNumber(request.invoiceNumber))
             ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다.")
 
         if (parcel.owner.id != user.id) {
