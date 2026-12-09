@@ -63,4 +63,10 @@ class ParcelTest {
     fun `도착 시각이 현재보다 뒤면 경과 시간은 0이다`() {
         assertEquals(0L, parcel(ParcelStatus.ARRIVED, now.plusMinutes(1)).elapsedSeconds(now))
     }
+
+    @Test
+    fun `운송장 번호 정규화는 공백과 하이픈만 지운다`() {
+        assertEquals("604112345678", Parcel.normalizeInvoiceNumber(" 6041-1234 5678\t"))
+        assertEquals("AB12", Parcel.normalizeInvoiceNumber("AB12"))
+    }
 }
