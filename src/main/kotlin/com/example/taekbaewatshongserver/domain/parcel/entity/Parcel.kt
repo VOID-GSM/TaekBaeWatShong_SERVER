@@ -79,5 +79,8 @@ class Parcel(
 
     companion object {
         const val OVERDUE_HOURS = 24L
+
+        /** 카메라·스캐너로 읽은 값과 직접 입력한 값이 같은 택배를 가리키도록 공백과 하이픈을 지운다. */
+        fun normalizeInvoiceNumber(raw: String): String = raw.filterNot { it.isWhitespace() || it == '-' }
     }
 }
