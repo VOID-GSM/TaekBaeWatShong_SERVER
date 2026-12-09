@@ -36,6 +36,7 @@ class ParcelController(
         description = """
             로그인한 사용자가 받을 택배를 운송장 번호로 등록한다. 등록된 택배는 PENDING(도착 예정) 상태로 시작한다.
 
+            - 운송장 번호의 공백과 하이픈(–, － 같은 대시 문자 포함)은 지우고 저장한다. 응답의 `invoiceNumber`는 지운 뒤의 값이라 보낸 값과 다를 수 있다.
             - 택배사·운송장 번호는 외부 배송 조회 API(APICK)로 검증한다. 외부 API 장애 시에는 검증을 건너뛰고 등록한다.
             - `alias`를 비우면 사용자 이름이 별칭으로 저장된다.
             - 등록하면 본인에게 `REGISTERED` 알림이 생성된다.
@@ -45,11 +46,14 @@ class ParcelController(
         ApiResponse(responseCode = "201", description = "등록 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 유효하지 않거나 배송 조회가 되지 않는 택배",
+            description = "운송장 번호가 비어 있거나(공백·하이픈뿐인 경우 포함), 유효하지 않거나 배송 조회가 되지 않는 택배",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "유효하지 않은 운송장 번호이거나 조회할 수 없는 택배입니다."}""")],
+                    examples = [
+                        ExampleObject(name = "빈 운송장 번호", value = """{"message": "운송장 번호를 입력해 주세요."}"""),
+                        ExampleObject(name = "조회 실패", value = """{"message": "유효하지 않은 운송장 번호이거나 조회할 수 없는 택배입니다."}"""),
+                    ],
                 ),
             ],
         ),
@@ -139,6 +143,7 @@ class ParcelController(
         description = """
             운송장 바코드를 스캔해 택배를 ARRIVED(도착 완료) 상태로 바꾸고 도착 시각을 기록한다.
 
+            - 운송장 번호의 공백과 하이픈(대시 문자 포함)은 지우고 비교한다.
             - PENDING 상태의 택배만 처리할 수 있다.
             - `zone`을 함께 보내면 보관 구역도 바로 배정한다. 생략하면 구역은 비어 있는 채로 남는다.
             - 처리하면 택배 주인에게 `ARRIVED` 알림이 생성된다.
@@ -146,6 +151,16 @@ class ParcelController(
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "도착 처리 성공. 변경된 택배 정보를 반환한다."),
+        ApiResponse(
+            responseCode = "400",
+            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함)",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "운송장 번호를 입력해 주세요."}""")],
+                ),
+            ],
+        ),
         ApiResponse(
             responseCode = "403",
             description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
@@ -298,7 +313,7 @@ class ParcelController(
             택배 주인이 보관함에서 택배를 가져갔음을 처리한다. 상태가 CLAIMED(수령 완료)로 바뀌고 수령 시각이 기록된다.
 
             - 앱이 핸드폰 카메라로 운송장 바코드를 읽고, 읽은 값을 `invoiceNumber`로 보낸다. 서버는 이미지를 받지 않는다.
-            - 공백과 하이픈은 지우고 비교한다. `1234-5678-9012`와 `123456789012`는 같은 택배다.
+            - 공백과 하이픈(대시 문자 포함)은 지우고 비교한다. `1234-5678-9012`와 `123456789012`는 같은 택배다.
             - 본인이 등록한 택배만 처리할 수 있다.
             - ARRIVED 상태의 택배만 처리할 수 있다.
             - 처리하면 본인에게 `CLAIMED` 알림이 생성된다.
@@ -308,7 +323,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "수령 처리 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "`invoiceNumber`가 비어 있음",
+            description = "`invoiceNumber`가 비어 있음 (공백·하이픈뿐인 경우 포함)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
