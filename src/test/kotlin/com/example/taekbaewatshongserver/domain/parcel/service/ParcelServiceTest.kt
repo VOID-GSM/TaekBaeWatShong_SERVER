@@ -9,12 +9,14 @@ import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelReposito
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
+import com.example.taekbaewatshongserver.global.exception.ParcelException
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -156,5 +158,20 @@ class ParcelServiceTest {
 
         assertEquals("123456789012", response.invoiceNumber)
         verify(parcelRepository).existsByInvoiceNumber("123456789012")
+    }
+
+    @Test
+    fun `하이픈만 있는 운송장 번호는 외부 검증 전에 거부하고 저장하지 않는다`() {
+        assertThrows<ParcelException.InvalidInvoice> { service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "- -")) }
+
+        verify(apickTrackingService, never()).validateInvoice(anyString(), anyString())
+        verify(parcelRepository, never()).save(any(Parcel::class.java))
+    }
+
+    @Test
+    fun `하이픈만 찍힌 바코드로 수령하면 404가 아니라 400 예외를 던진다`() {
+        assertThrows<ParcelException.InvalidInvoice> { service.claimParcel(owner, ParcelClaimRequest("-")) }
+
+        verify(parcelRepository, never()).findByInvoiceNumber(anyString())
     }
 }
