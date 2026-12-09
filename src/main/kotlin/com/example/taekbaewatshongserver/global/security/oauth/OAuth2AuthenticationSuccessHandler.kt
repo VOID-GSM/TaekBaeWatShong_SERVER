@@ -1,7 +1,6 @@
 package com.example.taekbaewatshongserver.global.security.oauth
 
 import com.example.taekbaewatshongserver.domain.auth.service.RefreshTokenService
-import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.global.security.UserPrincipal
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -27,7 +26,8 @@ class OAuth2AuthenticationSuccessHandler(
         val principal = authentication.principal as UserPrincipal
         val tokens = refreshTokenService.issueOnLogin(principal.user)
         val code = oneTimeAuthCodeStore.issue(tokens)
-        val redirectUri = if (principal.user.role == Role.ADMIN) adminRedirectUri else clientRedirectUri
+        // 계정 권한이 아니라 로그인을 시작한 앱으로 돌려보낸다. 관리자 계정이 사용자 앱에서 로그인해도 사용자 앱으로 돌아가야 한다.
+        val redirectUri = if (principal.loginType == AuthController.LoginType.ADMIN) adminRedirectUri else clientRedirectUri
 
         val targetUrl = UriComponentsBuilder.fromUriString(redirectUri)
             .queryParam("code", code)

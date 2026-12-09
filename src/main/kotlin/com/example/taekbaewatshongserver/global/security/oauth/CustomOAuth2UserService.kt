@@ -64,7 +64,8 @@ class CustomOAuth2UserService(
                 "/auth/login?role=STUDENT|TEACHER 또는 /auth/admin/login 으로 로그인해주세요",
             )
 
-        val user = when (AuthController.LoginType.valueOf(loginType)) {
+        val type = AuthController.LoginType.valueOf(loginType)
+        val user = when (type) {
             AuthController.LoginType.ADMIN -> resolveAdminUser(userInfo, provider, inviteCode)
             AuthController.LoginType.CLIENT -> {
                 val existing = userRepository.findByEmail(userInfo.email)
@@ -87,7 +88,7 @@ class CustomOAuth2UserService(
         }
 
         session.removeAttribute(AuthController.LOGIN_TYPE_SESSION_KEY)
-        return UserPrincipal(user, oAuth2User.attributes)
+        return UserPrincipal(user, oAuth2User.attributes, type)
     }
 
     internal fun resolveAdminUser(userInfo: OAuth2UserInfo, provider: AuthProvider, inviteCode: String?): User {
