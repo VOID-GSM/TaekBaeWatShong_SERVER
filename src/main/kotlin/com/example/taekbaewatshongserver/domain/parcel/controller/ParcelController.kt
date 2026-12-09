@@ -297,6 +297,8 @@ class ParcelController(
         description = """
             택배 주인이 보관함에서 택배를 가져갔음을 처리한다. 상태가 CLAIMED(수령 완료)로 바뀌고 수령 시각이 기록된다.
 
+            - 앱이 핸드폰 카메라로 운송장 바코드를 읽고, 읽은 값을 `invoiceNumber`로 보낸다. 서버는 이미지를 받지 않는다.
+            - 공백과 하이픈은 지우고 비교한다. `1234-5678-9012`와 `123456789012`는 같은 택배다.
             - 본인이 등록한 택배만 처리할 수 있다.
             - ARRIVED 상태의 택배만 처리할 수 있다.
             - 처리하면 본인에게 `CLAIMED` 알림이 생성된다.
@@ -304,6 +306,16 @@ class ParcelController(
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "수령 처리 성공"),
+        ApiResponse(
+            responseCode = "400",
+            description = "`invoiceNumber`가 비어 있음",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "운송장 번호를 입력해 주세요."}""")],
+                ),
+            ],
+        ),
         ApiResponse(
             responseCode = "403",
             description = "본인의 택배가 아님",
