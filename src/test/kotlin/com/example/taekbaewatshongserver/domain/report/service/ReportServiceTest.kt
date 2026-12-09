@@ -9,6 +9,7 @@ import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomReposito
 import com.example.taekbaewatshongserver.domain.chat.service.ChatService
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
+import com.example.taekbaewatshongserver.domain.report.dto.request.ReportCreateRequest
 import com.example.taekbaewatshongserver.domain.report.entity.Report
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
@@ -196,5 +197,19 @@ class ReportServiceTest {
         `when`(reportRepository.findById(7L)).thenReturn(Optional.of(reportOf(student)))
 
         assertThrows<AccessDeniedException> { service.getReport(driver, 7L) }
+    }
+
+    @Test
+    fun `분실 신고도 공백·하이픈을 지운 운송장 번호로 택배를 찾는다`() {
+        val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = "123456789012", alias = "운동화", owner = student)
+        `when`(parcelRepository.findByInvoiceNumber("123456789012")).thenReturn(parcel)
+        `when`(reportRepository.save(ArgumentMatchers.any(Report::class.java))).thenAnswer { it.getArgument<Report>(0) }
+
+        val response = service.createReport(
+            student,
+            ReportCreateRequest(" 1234-5678-9012 ", LocalDateTime.of(2026, 11, 8, 18, 0), "보관함에 택배가 없습니다."),
+        )
+
+        assertEquals("123456789012", response.invoiceNumber)
     }
 }

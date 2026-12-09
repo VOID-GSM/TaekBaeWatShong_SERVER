@@ -3,7 +3,9 @@ package com.example.taekbaewatshongserver.domain.parcel.entity
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
+import com.example.taekbaewatshongserver.global.exception.ParcelException
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -62,5 +64,26 @@ class ParcelTest {
     @Test
     fun `도착 시각이 현재보다 뒤면 경과 시간은 0이다`() {
         assertEquals(0L, parcel(ParcelStatus.ARRIVED, now.plusMinutes(1)).elapsedSeconds(now))
+    }
+
+    @Test
+    fun `운송장 번호 정규화는 공백과 하이픈만 지운다`() {
+        assertEquals("604112345678", Parcel.normalizeInvoiceNumber(" 6041-1234 5678\t"))
+        assertEquals("AB12", Parcel.normalizeInvoiceNumber("AB12"))
+    }
+
+    @Test
+    fun `운송장 번호 정규화는 유니코드 대시 문자도 지운다`() {
+        listOf("1234–5678–9012", "1234‐5678‐9012", "1234−5678−9012", "1234－5678－9012", "1234—5678—9012").forEach {
+            assertEquals("123456789012", Parcel.normalizeInvoiceNumber(it))
+        }
+    }
+
+    @Test
+    fun `정규화하고 남는 값이 없으면 400 예외를 던진다`() {
+        listOf("", "   ", "-", "- -", "–－").forEach {
+            val e = assertThrows<ParcelException.InvalidInvoice> { Parcel.normalizeInvoiceNumber(it) }
+            assertEquals("운송장 번호를 입력해 주세요.", e.message)
+        }
     }
 }
