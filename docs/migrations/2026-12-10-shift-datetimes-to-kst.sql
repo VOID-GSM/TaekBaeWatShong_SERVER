@@ -14,14 +14,19 @@
 --   1. 채팅을 하나 보내 두고 보낸 시각(KST)을 적어 둔 뒤, 앱 서버에서 서비스 중지:
 --      systemctl --user stop taekbaewatshong
 --      (중지하지 않으면 실행 중에 옛 시간대로 쓰인 행이 섞인다)
+--      이어서 옛 jar를 다른 이름으로 옮겨 CI 자동 롤백을 막는다:
+--      mv /home/ubuntu/taekbaewatshong/app.jar /home/ubuntu/taekbaewatshong/app.jar.before-kst
+--      (CI는 새 버전이 120초 안에 뜨지 않으면 배포 직전의 app.jar로 자동 롤백한다. 롤백용 app.jar.prev는
+--       배포할 때 그 시점의 app.jar를 복사해 새로 만들므로 app.jar.prev를 지워서는 막을 수 없고,
+--       app.jar가 없어야 "롤백할 직전 jar가 없습니다"로 멈춘다)
 --   2. 이 스크립트의 1~3 실행. 3의 결과가 1에서 적어 둔 시각과 같을 때만 직접 COMMIT;
 --      (COMMIT은 주석으로 막혀 있어서, 커밋하지 않고 연결을 닫으면 롤백된다)
 --   3. PR을 머지해 새 버전을 배포 (CI가 서비스를 다시 띄운다)
---      배포가 실패해도 옛 app.jar를 다시 띄우지 않는다. 보정한 데이터 위에 옛 시간대 행이 쌓여 구분할 수 없게 된다.
+--      배포가 실패해도 옛 jar(app.jar.before-kst)를 다시 띄우지 않는다. 보정한 데이터 위에 옛 시간대 행이 쌓여 구분할 수 없게 된다.
 --      수정 배포를 기다리거나, 옛 jar를 띄워야 하면 먼저 보정을 되돌린다:
 --      2단계의 각 UPDATE를 CONVERT_TZ(컬럼, '+09:00', @old_tz)로 바꿔 실행한다.
 --      고정 오프셋이면 정확히 원래 값으로 돌아간다. 서머타임 이름이면 서머타임이 끝날 때 겹치는 1시간은 구분되지 않는다.
---   4. 채팅을 하나 보내 chat_messages.created_at이 실제 KST 시각과 같은지 확인
+--   4. 채팅을 하나 보내 chat_messages.created_at이 실제 KST 시각과 같은지 확인. 확인되면 app.jar.before-kst를 지운다.
 --   5. 이슈 #70에 실행 기록을 남긴다: 실행 시각, @old_tz 값, 실행 직전 chat_messages의 MAX(id)
 --      다시 실행했는지 데이터만으로는 알 수 없으므로, 실행 전에 이 기록부터 확인한다.
 --
