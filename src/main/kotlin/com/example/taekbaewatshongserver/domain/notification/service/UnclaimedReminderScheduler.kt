@@ -4,6 +4,7 @@ import com.example.taekbaewatshongserver.domain.notification.entity.Notification
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
+import com.example.taekbaewatshongserver.global.config.ServerTimeZone
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.dao.DataIntegrityViolationException
@@ -30,7 +31,7 @@ class UnclaimedReminderScheduler(
         private val DEFAULT_REMINDER_DAYS = listOf(1, 3, 5)
     }
 
-    @Scheduled(cron = "\${notification.unclaimed-reminder.cron:0 0 8 * * *}")
+    @Scheduled(cron = "\${notification.unclaimed-reminder.cron:0 0 8 * * *}", zone = ServerTimeZone.ID)
     fun sendUnclaimedReminders() {
         val arrivedParcels = parcelRepository.findAllByStatusOrderByCreatedAtDesc(ParcelStatus.ARRIVED)
 
