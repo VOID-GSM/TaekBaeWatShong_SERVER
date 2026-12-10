@@ -16,6 +16,7 @@ How to build the entity → repository → service stack on this server. Read `s
 | Add a nullable column | Adds it. Safe. |
 | Add a `nullable = false` column to a table with rows | Fails at startup, or adds an implicit default silently, depending on MySQL mode. **Not safe.** |
 | Rename a property | Adds a new column, leaves the old one populated and orphaned. Data appears lost. |
+| Rename or remove an enum constant (`EnumType.STRING`) | Nothing — stored rows keep the old name, and every query that loads one throws, surfacing as a 500 (#69). Hibernate 6 may have created the column as a native MySQL `enum(...)`, so a new value must also be added to the column before it can be written. **Not safe.** |
 | Change a column type or widen a constraint | Usually ignored. The schema and the mapping silently diverge. |
 | Remove a property | Leaves the column in place, still `NOT NULL` if it was. Inserts then fail. |
 | Add a `unique = true` constraint | Fails if existing rows violate it. |
