@@ -11,9 +11,11 @@
 --
 -- 실행 순서
 --   0. 옛 시간대 확인 (아래)
---   1. 앱 서버에서 서비스 중지: systemctl --user stop taekbaewatshong
+--   1. 채팅을 하나 보내 두고 보낸 시각(KST)을 적어 둔 뒤, 앱 서버에서 서비스 중지:
+--      systemctl --user stop taekbaewatshong
 --      (중지하지 않으면 실행 중에 옛 시간대로 쓰인 행이 섞인다)
---   2. 이 스크립트의 1~3 실행
+--   2. 이 스크립트의 1~3 실행. 3의 결과가 1에서 적어 둔 시각과 같을 때만 직접 COMMIT;
+--      (COMMIT은 주석으로 막혀 있어서, 커밋하지 않고 연결을 닫으면 롤백된다)
 --   3. PR을 머지해 새 버전을 배포 (CI가 서비스를 다시 띄운다)
 --   4. 채팅을 하나 보내 chat_messages.created_at이 실제 KST 시각과 같은지 확인
 --
@@ -31,7 +33,7 @@
 --   이름을 쓰려면 MySQL 시간대 테이블이 로드돼 있어야 하며, 아래 확인 쿼리가 NULL이면 로드되지 않은 것이다.
 SET @old_tz = '+00:00';
 
--- 1. 변환 확인 (NULL이 나오면 여기서 중단)
+-- 1. 변환 확인 (NULL이 나오면 이후를 실행하지 않는다. 파일을 통째로 실행했다면 COMMIT하지 않고 연결을 닫는다)
 SELECT CONVERT_TZ('2026-12-01 00:00:00', @old_tz, '+09:00') AS converted;
 
 SELECT id, created_at, CONVERT_TZ(created_at, @old_tz, '+09:00') AS converted
@@ -97,11 +99,11 @@ UPDATE users
 SET withdrawn_at = CONVERT_TZ(withdrawn_at, @old_tz, '+09:00');
 
 -- 3. 확인 후 커밋
---    NOT NULL 컬럼이 NULL이 되지 않았는지 본다. 하나라도 0이 아니면 ROLLBACK.
-SELECT
-    (SELECT COUNT(*) FROM chat_messages WHERE created_at IS NULL) AS chat_messages_null,
-    (SELECT COUNT(*) FROM parcels WHERE created_at IS NULL) AS parcels_null,
-    (SELECT COUNT(*) FROM refresh_tokens WHERE expires_at IS NULL) AS refresh_tokens_null,
-    (SELECT COUNT(*) FROM notifications WHERE created_at IS NULL) AS notifications_null;
+--    마지막으로 보낸 채팅의 실제 KST 시각과 같은지 본다. 같으면 직접 COMMIT; 다르면 ROLLBACK;
+--    파일을 통째로 실행해도 자동으로 커밋되지 않도록 COMMIT은 주석으로 둔다.
+SELECT id, created_at
+FROM chat_messages
+ORDER BY id DESC
+LIMIT 5;
 
-COMMIT;
+-- COMMIT;
