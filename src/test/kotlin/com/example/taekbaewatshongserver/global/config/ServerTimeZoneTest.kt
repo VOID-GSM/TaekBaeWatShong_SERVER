@@ -10,8 +10,17 @@ import kotlin.test.assertEquals
 class ServerTimeZoneTest {
 
     @Test
-    fun `서버 기준 시간대는 KST다`() {
-        assertEquals(ZoneId.of("Asia/Seoul"), ZoneId.of(ServerTimeZone.ID))
+    fun `서버 OS 시간대가 달라도 기본 시간대를 KST로 바꾼다`() {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(ZoneId.of("UTC")))
+
+            ServerTimeZone.applyAsDefault()
+
+            assertEquals("Asia/Seoul", TimeZone.getDefault().id)
+        } finally {
+            TimeZone.setDefault(original)
+        }
     }
 
     @Test
