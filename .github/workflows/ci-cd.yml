@@ -206,7 +206,7 @@ jobs:
           WorkingDirectory=$(dirname "$ENV_FILE")
           Environment=SERVER_PORT=$APP_PORT
           EnvironmentFile=$ENV_FILE
-          ExecStart=$JAVA_BIN -jar $APP_DIR/app.jar
+          ExecStart=$JAVA_BIN -Duser.timezone=Asia/Seoul -jar $APP_DIR/app.jar
           Restart=on-failure
           RestartSec=5
           SuccessExitStatus=143
