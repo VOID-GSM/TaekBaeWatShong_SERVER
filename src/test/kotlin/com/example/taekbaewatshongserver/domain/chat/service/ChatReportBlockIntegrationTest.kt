@@ -9,12 +9,16 @@ import com.example.taekbaewatshongserver.domain.chat.dto.request.ChatRoomCreateR
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatMessage
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatReportReason
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatReportStatus
+import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
+import com.example.taekbaewatshongserver.domain.chatbot.entity.ChatbotHandoffTarget
+import com.example.taekbaewatshongserver.domain.chatbot.service.ChatbotAssigneeSelector
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.service.UserWithdrawalService
 import com.example.taekbaewatshongserver.global.exception.ChatException
+import com.example.taekbaewatshongserver.global.exception.ChatbotException
 import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -27,6 +31,7 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -41,6 +46,7 @@ class ChatReportBlockIntegrationTest @Autowired constructor(
     private val chatReportService: ChatReportService,
     private val chatReportController: ChatReportController,
     private val userWithdrawalService: UserWithdrawalService,
+    private val chatbotAssigneeSelector: ChatbotAssigneeSelector,
     private val entityManager: EntityManager,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -51,7 +57,7 @@ class ChatReportBlockIntegrationTest @Autowired constructor(
     @Suppress("UNCHECKED_CAST")
     private fun <T> tx(block: () -> T): T = transactionTemplate.execute { block() } as T
 
-    private fun newUser(role: Role, provider: AuthProvider = AuthProvider.DATAGSM): User = tx {
+    private fun newUser(role: Role, provider: AuthProvider = AuthProvider.DATAGSM, studentCouncil: Boolean? = null): User = tx {
         User(
             email = "user-$runId-${sequence++}@gsm.hs.kr",
             name = "사용자",
@@ -59,6 +65,7 @@ class ChatReportBlockIntegrationTest @Autowired constructor(
             providerId = "pid-$runId-$sequence",
             role = role,
             adminType = if (role == Role.ADMIN) AdminType.STAFF else null,
+            studentCouncil = studentCouncil,
         ).also {
             entityManager.persist(it)
             userIds += requireNotNull(it.id)
@@ -118,6 +125,44 @@ class ChatReportBlockIntegrationTest @Autowired constructor(
         assertFailsWith<ChatException.NotBlockable> { chatBlockService.block(student, ChatBlockRequest(userId = requireNotNull(admin.id))) }
         assertFailsWith<ChatException.NotBlockable> { chatBlockService.block(admin, ChatBlockRequest(userId = requireNotNull(student.id))) }
         assertFailsWith<ChatException.SelfBlock> { chatBlockService.block(student, ChatBlockRequest(userId = requireNotNull(student.id))) }
+    }
+
+    @Test
+    fun `학생회 상담 상대는 양쪽 모두 차단할 수 있고 차단 중에는 그 방에서 메시지를 보내지 못하고 학생회 연계로도 다시 연결되지 않는다`() {
+        val student = newUser(Role.STUDENT)
+        val council = newUser(Role.STUDENT, studentCouncil = true)
+        val room = chatService.createOrGetHandoffRoom(student, council, ChatRoomType.COUNCIL).room
+        send(student, room.id, "택배가 안 보여요")
+        // 차단 전에는 이미 방이 있는 이 학생회 학생에게 다시 연결된다.
+        assertEquals(council.id, chatbotAssigneeSelector.select(student, ChatbotHandoffTarget.STUDENT_COUNCIL).id)
+
+        assertTrue(chatBlockService.block(student, ChatBlockRequest(userId = requireNotNull(council.id))).created)
+
+        assertFailsWith<ChatException.Blocked> { send(student, room.id, "다시 보내요") }
+        assertFailsWith<ChatException.Blocked> { send(council, room.id, "확인했어요") }
+        assertTrue(chatService.getRoom(student, room.id).blockedByMe)
+        val reselected = try {
+            chatbotAssigneeSelector.select(student, ChatbotHandoffTarget.STUDENT_COUNCIL).id
+        } catch (e: ChatbotException.NoAssignee) {
+            null
+        }
+        assertNotEquals(council.id, reselected)
+
+        chatBlockService.unblock(student, requireNotNull(council.id))
+        // 학생회 학생 쪽에서도 상담 상대를 차단할 수 있다.
+        assertTrue(chatBlockService.block(council, ChatBlockRequest(userId = requireNotNull(student.id))).created)
+        assertFailsWith<ChatException.Blocked> { send(student, room.id, "다시 보내요") }
+    }
+
+    @Test
+    fun `방이 없어도 학생은 지금 학생회인 학생을 차단할 수 있지만 학생회와 관계없는 학생끼리는 차단할 수 없다`() {
+        val student = newUser(Role.STUDENT, AuthProvider.GOOGLE)
+        val council = newUser(Role.STUDENT, studentCouncil = true)
+        val other = newUser(Role.STUDENT)
+
+        assertTrue(chatBlockService.block(student, ChatBlockRequest(userId = requireNotNull(council.id))).created)
+        assertTrue(chatBlockService.block(council, ChatBlockRequest(userId = requireNotNull(other.id))).created)
+        assertFailsWith<ChatException.NotBlockable> { chatBlockService.block(student, ChatBlockRequest(userId = requireNotNull(other.id))) }
     }
 
     @Test

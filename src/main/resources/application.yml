@@ -9,6 +9,9 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
+    # 켜져 있으면(Boot 기본값) 요청이 끝날 때까지 DB 커넥션을 쥔다. 챗봇은 LLM 응답을 수십 초 기다리므로 커넥션 풀이 바닥난다.
+    # 꺼져 있으므로 지연 로딩 연관은 서비스 트랜잭션 안에서만 읽어야 한다.
+    open-in-view: false
     hibernate:
       ddl-auto: update
     show-sql: true
@@ -71,6 +74,34 @@ notification:
       url: ${EXPO_PUSH_URL:https://exp.host/--/api/v2/push/send}
       # Expo 대시보드에서 "Enhanced security for push notifications"를 켠 경우에만 필요
       access-token: ${EXPO_ACCESS_TOKEN:}
+
+chatbot:
+  llm:
+    # 비어 있으면 챗봇이 LLM을 부르지 않고 담당자 연결 안내로만 동작한다(앱 기동은 실패하지 않음).
+    api-key: ${OPENROUTER_API_KEY:}
+    # 기본값 안의 ':'는 첫 ':' 뒤 전체가 기본값이라 그대로 들어간다. tools(function calling)를 지원하는 모델이어야 한다.
+    model: "${CHATBOT_MODEL:nvidia/nemotron-3.5-super-vl:free}"
+    base-url: ${CHATBOT_LLM_BASE_URL:https://openrouter.ai/api/v1}
+    connect-timeout: ${CHATBOT_LLM_CONNECT_TIMEOUT:3s}
+    read-timeout: ${CHATBOT_LLM_READ_TIMEOUT:15s}
+    temperature: 0.3
+    max-tokens: 2000
+    # 추론 모델이 생각하는 데 max-tokens를 다 쓰면 답이 비어 온다. 비우면 보내지 않는다(모델 기본값).
+    reasoning-effort: ${CHATBOT_REASONING_EFFORT:low}
+    rate-limit-cooldown: ${CHATBOT_RATE_LIMIT_COOLDOWN:60s}
+  # 학생 한 명의 하루 질문 수. 질문 하나에 LLM 요청이 최대 max-llm-calls-per-message회(+5xx 재시도 1회) 나간다.
+  daily-limit-per-user: ${CHATBOT_DAILY_LIMIT_PER_USER:10}
+  # 서비스 전체가 하루(UTC 00:00 초기화)에 OpenRouter로 보내는 요청 수. 실패한 요청과 재시도도 센다.
+  # 무료 모델 한도(계정 전체 하루 약 50회, 실패도 포함)보다 조금 작게 둔다. 다 쓰면 LLM을 부르지 않고 RATE_LIMITED 대체 답변이다.
+  daily-global-llm-call-limit: ${CHATBOT_DAILY_GLOBAL_LLM_CALL_LIMIT:45}
+  history-window: 10
+  max-llm-calls-per-message: 3
+  # 시간이 지나 버려진 호출까지 포함한 서버 전체의 동시 LLM 호출 수
+  max-concurrent-llm-calls: ${CHATBOT_MAX_CONCURRENT_LLM_CALLS:20}
+  # 질문 하나에 LLM을 기다리는 전체 시간의 상한
+  reply-timeout: ${CHATBOT_REPLY_TIMEOUT:25s}
+  handoff:
+    balance-window-days: 30
 
 server:
   # 리버스 프록시(HTTPS 종료) 뒤에서 X-Forwarded-Proto/Host를 신뢰해 {baseUrl}과 리다이렉트를 https로 만든다.

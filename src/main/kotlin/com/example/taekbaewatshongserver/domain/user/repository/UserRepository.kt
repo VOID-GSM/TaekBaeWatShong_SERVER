@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.user.repository
 
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import jakarta.persistence.LockModeType
@@ -17,6 +18,12 @@ interface UserRepository : JpaRepository<User, Long> {
     fun existsByIdAndWithdrawnAtIsNull(id: Long): Boolean
 
     fun existsByRoleAndWithdrawnAtIsNull(role: Role): Boolean
+
+    // 챗봇 연계 후보(학생부): 탈퇴하지 않은 관리자 중 유형이 일치하는 사람
+    fun findAllByRoleAndAdminTypeAndWithdrawnAtIsNullOrderByIdAsc(role: Role, adminType: AdminType): List<User>
+
+    // 챗봇 연계 후보(학생회): 탈퇴하지 않은 학생회 학생
+    fun findAllByRoleAndStudentCouncilTrueAndWithdrawnAtIsNullOrderByIdAsc(role: Role): List<User>
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")

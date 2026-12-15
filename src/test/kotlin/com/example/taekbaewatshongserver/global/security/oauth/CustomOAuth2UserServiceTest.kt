@@ -20,12 +20,14 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest
 import org.springframework.security.oauth2.core.AuthorizationGrantType
 import org.springframework.security.oauth2.core.OAuth2AccessToken
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
+import org.springframework.security.oauth2.core.user.OAuth2User
 import org.springframework.web.client.RestOperations
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -355,6 +357,106 @@ class CustomOAuth2UserServiceTest {
         assertTrue(savedUsers.isEmpty())
     }
 
+    @Test
+    fun `DataGSM 학생회 학생이 처음 로그인하면 학생회 플래그가 켜진 채로 가입된다`() {
+        val principal = clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "STUDENT_COUNCIL"))
+
+        val user = (principal as UserPrincipal).user
+        assertEquals(Role.STUDENT, user.role)
+        assertEquals(true, user.studentCouncil)
+        assertTrue(user.isStudentCouncil)
+    }
+
+    @Test
+    fun `DataGSM 일반 학생이 처음 로그인하면 학생회 플래그가 꺼진 채로 가입된다`() {
+        val principal = clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "GENERAL_STUDENT"))
+
+        assertEquals(false, (principal as UserPrincipal).user.studentCouncil)
+    }
+
+    @Test
+    fun `학생회 임기가 끝난 학생이 DataGSM으로 다시 로그인하면 플래그가 꺼진다`() {
+        val student = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.DATAGSM).apply { studentCouncil = true }
+
+        clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "GENERAL_STUDENT"))
+
+        assertEquals(false, student.studentCouncil)
+        assertFalse(student.isStudentCouncil)
+    }
+
+    @Test
+    fun `일반 학생이 학생회가 된 뒤 DataGSM으로 다시 로그인하면 플래그가 켜진다`() {
+        val student = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.DATAGSM)
+
+        clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "STUDENT_COUNCIL"))
+
+        assertEquals(true, student.studentCouncil)
+    }
+
+    @Test
+    fun `이메일로 먼저 가입된 LOCAL 계정은 학생회 학생이 DataGSM으로 로그인해도 플래그가 켜지지 않는다`() {
+        val local = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.LOCAL)
+
+        clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "STUDENT_COUNCIL"))
+
+        assertEquals(false, local.studentCouncil)
+        assertFalse(local.isStudentCouncil)
+    }
+
+    @Test
+    fun `DataGSM 응답의 student 객체에 role이 없으면 기존 학생회 플래그를 끈다`() {
+        val student = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.DATAGSM).apply { studentCouncil = true }
+
+        clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = null))
+
+        assertEquals(false, student.studentCouncil)
+    }
+
+    @Test
+    fun `DataGSM 선생님 계정은 학생회가 아니다`() {
+        val principal = clientLogin(dataGsmAttributes(status = "ACTIVE", objectType = "TEACHER", studentRole = null))
+
+        val user = (principal as UserPrincipal).user
+        assertEquals(Role.TEACHER, user.role)
+        assertEquals(false, user.studentCouncil)
+        assertFalse(user.isStudentCouncil)
+    }
+
+    @Test
+    fun `구글 로그인은 기존 학생회 플래그를 바꾸지 않는다`() {
+        val student = existingUser("student@gsm.hs.kr", Role.STUDENT).apply { studentCouncil = true }
+
+        clientLogin(mapOf("sub" to "1", "email" to "student@gsm.hs.kr", "name" to "홍길동"), registrationId = AuthController.PROVIDER_GOOGLE)
+
+        assertEquals(true, student.studentCouncil)
+    }
+
+    @Test
+    fun `구글로 새로 가입한 학생은 학생회 플래그가 비어 있다`() {
+        val principal = clientLogin(
+            mapOf("sub" to "1", "email" to "new@gmail.com", "name" to "홍길동"),
+            registrationId = AuthController.PROVIDER_GOOGLE,
+            signupRole = Role.STUDENT,
+        )
+
+        val user = (principal as UserPrincipal).user
+        assertNull(user.studentCouncil)
+        assertFalse(user.isStudentCouncil)
+    }
+
+    private fun clientLogin(
+        attributes: Map<String, Any>,
+        registrationId: String = AuthController.PROVIDER_DATAGSM,
+        signupRole: Role? = null,
+    ): OAuth2User {
+        val request = MockHttpServletRequest()
+        request.session!!.setAttribute(AuthController.LOGIN_TYPE_SESSION_KEY, AuthController.LoginType.CLIENT.name)
+        signupRole?.let { request.session!!.setAttribute(AuthController.SIGNUP_ROLE_SESSION_KEY, it.name) }
+        RequestContextHolder.setRequestAttributes(ServletRequestAttributes(request))
+        service.setRestOperations(userInfoEndpointReturning(attributes))
+        return service.loadUser(userRequest(registrationId, if (registrationId == AuthController.PROVIDER_GOOGLE) "sub" else "id"))
+    }
+
     private fun existingUser(email: String, role: Role, provider: AuthProvider = AuthProvider.GOOGLE): User = User(
         id = (usersByEmail.size + 1).toLong(),
         email = email,
@@ -371,27 +473,39 @@ class CustomOAuth2UserServiceTest {
 
     private fun dataGsmUserInfo(status: String) = DataGsmOAuth2UserInfo(dataGsmAttributes(status))
 
-    private fun dataGsmAttributes(status: String): Map<String, Any> = mapOf(
-        "id" to "1",
-        "email" to "student@gsm.hs.kr",
-        "status" to status,
-        "objectType" to "STUDENT",
-        "student" to mapOf("name" to "홍길동"),
-    )
+    private fun dataGsmAttributes(
+        status: String,
+        objectType: String = "STUDENT",
+        studentRole: String? = null,
+    ): Map<String, Any> {
+        val person = buildMap<String, Any> {
+            put("name", "홍길동")
+            studentRole?.let { put("role", it) }
+        }
+        return mapOf(
+            "id" to "1",
+            "email" to "student@gsm.hs.kr",
+            "status" to status,
+            "objectType" to objectType,
+            (if (objectType == "TEACHER") "teacher" else "student") to person,
+        )
+    }
 
     private fun userInfoEndpointReturning(attributes: Map<String, Any>): RestOperations = mock(RestOperations::class.java) { invocation ->
         if (invocation.method.name == "exchange") ResponseEntity.ok(attributes) else null
     }
 
-    private fun dataGsmUserRequest(): OAuth2UserRequest {
-        val registration = ClientRegistration.withRegistrationId(AuthController.PROVIDER_DATAGSM)
+    private fun dataGsmUserRequest(): OAuth2UserRequest = userRequest(AuthController.PROVIDER_DATAGSM, "id")
+
+    private fun userRequest(registrationId: String, userNameAttribute: String): OAuth2UserRequest {
+        val registration = ClientRegistration.withRegistrationId(registrationId)
             .clientId("client")
             .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-            .redirectUri("http://localhost/login/oauth2/code/datagsm")
+            .redirectUri("http://localhost/login/oauth2/code/$registrationId")
             .authorizationUri("http://localhost/authorize")
             .tokenUri("http://localhost/token")
             .userInfoUri("http://localhost/userinfo")
-            .userNameAttributeName("id")
+            .userNameAttributeName(userNameAttribute)
             .build()
         val accessToken = OAuth2AccessToken(
             OAuth2AccessToken.TokenType.BEARER,

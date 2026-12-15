@@ -85,6 +85,10 @@ com.example.taekbaewatshongserver
 | `ADMIN_OAUTH2_REDIRECT_URI` | `http://localhost:3001/oauth2/redirect` | 관리자 앱 로그인 후 리다이렉트 주소 |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3001` | CORS·WebSocket 허용 Origin (쉼표로 구분) |
 | `APICK_API_KEY` | (비어 있음) | Apick 배송 조회 API 키. **비어 있으면 운송장 검증을 건너뛰고 모든 운송장을 통과시킵니다.** |
+| `OPENROUTER_API_KEY` | (비어 있음) | 챗봇이 쓰는 OpenRouter API 키. **비어 있으면 챗봇이 답변 대신 담당자 연결만 안내합니다.** |
+| `CHATBOT_MODEL` | `nvidia/nemotron-3.5-super-vl:free` | 챗봇 모델. function calling을 지원해야 합니다 |
+| `CHATBOT_DAILY_LIMIT_PER_USER` | `10` | 학생 한 명이 하루에 챗봇 답변을 받을 수 있는 질문 수 |
+| `CHATBOT_DAILY_GLOBAL_LLM_CALL_LIMIT` | `45` | 서비스 전체가 하루(UTC 자정 초기화)에 OpenRouter로 보내는 요청 수. 실패한 요청과 재시도도 셉니다. 다 쓰면 챗봇이 담당자 연결만 안내합니다. 서버 메모리에서 세므로 재시작하면 0부터 다시 셉니다 |
 | `UNCLAIMED_REMINDER_CRON` | `0 0 8 * * *` | 미수령 재알림 실행 시각 (매일 오전 8시) |
 | `UNCLAIMED_REMINDER_DAYS` | `1,3,5` | 도착 후 며칠째에 재알림을 보낼지 |
 

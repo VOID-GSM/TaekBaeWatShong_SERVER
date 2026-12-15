@@ -44,12 +44,18 @@ class User(
     // ADMIN일 때만 값이 있다. 유형 구분 전에 등록된 관리자는 null이며 수동으로 분류해야 한다.
     @Enumerated(EnumType.STRING)
     var adminType: AdminType? = null,
+
+    // DataGSM 로그인할 때마다 student.role == "STUDENT_COUNCIL"로 다시 맞춘다. 기존 행이 있는 테이블이라 nullable로 두고 null은 false로 본다.
+    var studentCouncil: Boolean? = null,
 ) {
     val isWithdrawn: Boolean
         get() = withdrawnAt != null
 
     val isStaffAdmin: Boolean
         get() = role == Role.ADMIN && adminType == AdminType.STAFF
+
+    val isStudentCouncil: Boolean
+        get() = role == Role.STUDENT && studentCouncil == true
 
     fun promoteToAdmin(adminType: AdminType?) {
         this.role = Role.ADMIN
@@ -66,6 +72,7 @@ class User(
         this.password = null
         this.providerId = null
         this.studentNumber = null
+        this.studentCouncil = null
         this.withdrawnAt = now
     }
 

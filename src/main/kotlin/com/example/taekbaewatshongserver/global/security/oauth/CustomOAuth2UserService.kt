@@ -81,6 +81,7 @@ class CustomOAuth2UserService(
                             providerId = userInfo.id,
                             role = resolveSignupRole(session, userInfo),
                             studentNumber = (userInfo as? DataGsmOAuth2UserInfo)?.studentNumber,
+                            studentCouncil = (userInfo as? DataGsmOAuth2UserInfo)?.isStudentCouncil,
                         ),
                     )
                 }
@@ -179,8 +180,11 @@ class CustomOAuth2UserService(
         if (userInfo !is DataGsmOAuth2UserInfo || userInfo.hasKnownName) {
             user.name = userInfo.name
         }
+        // 학생회 여부는 DataGSM만 알려 준다. 다른 제공자 로그인은 기존 값을 건드리지 않고, DataGSM 로그인 때마다 다시 맞춰 임기가 끝나면 꺼진다.
         if (userInfo is DataGsmOAuth2UserInfo) {
             user.studentNumber = userInfo.studentNumber
+            // 이메일 가입은 이메일 소유를 확인하지 않는다. 남이 먼저 만든 LOCAL 계정을 학생회로 표시하면 그 비밀번호를 아는 사람이 다른 학생의 상담을 받게 된다.
+            user.studentCouncil = user.provider != AuthProvider.LOCAL && userInfo.isStudentCouncil
         }
     }
 

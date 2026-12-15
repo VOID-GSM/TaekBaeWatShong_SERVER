@@ -6,6 +6,8 @@ import com.example.taekbaewatshongserver.domain.chat.repository.ChatBlockReposit
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageReportRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
+import com.example.taekbaewatshongserver.domain.chatbot.repository.ChatbotMessageRepository
+import com.example.taekbaewatshongserver.domain.chatbot.repository.ChatbotSessionRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.DeviceTokenRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationSettingRepository
@@ -26,7 +28,8 @@ import java.time.LocalDateTime
 /**
  * 회원 탈퇴.
  *
- * 본인만 쓰는 기록(택배, 알림, 알림 설정, 디바이스 토큰, refresh token, 분실 신고, 채팅 차단)은 지운다.
+ * 본인만 쓰는 기록(택배, 알림, 알림 설정, 디바이스 토큰, refresh token, 분실 신고, 채팅 차단, 챗봇 상담)은 지운다.
+ * 탈퇴자가 담당자로 연결된 남의 챗봇 상담은 그 학생의 기록이라 남긴다.
  * 본인이 한 채팅 신고는 운영 기록으로 남긴다.
  * 채팅방·메시지는 상대의 대화 기록이라 상대가 탈퇴할 때까지 남기고, 상대가 이미 탈퇴한 방은 메시지와 함께 지운다.
  * 운영 기록(택배기사 QR 스캔, 초대 코드 발급·사용)은 남기고, 계정 행의 개인정보를 지워 "탈퇴한 사용자"로 익명화한다.
@@ -45,6 +48,8 @@ class UserWithdrawalService(
     private val chatMessageRepository: ChatMessageRepository,
     private val chatBlockRepository: ChatBlockRepository,
     private val chatMessageReportRepository: ChatMessageReportRepository,
+    private val chatbotMessageRepository: ChatbotMessageRepository,
+    private val chatbotSessionRepository: ChatbotSessionRepository,
     private val adminBootstrap: AdminBootstrap,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -53,11 +58,15 @@ class UserWithdrawalService(
      * 탈퇴 판정과 삭제가 같은 최신 상태를 보도록 users 행과 본인 택배 행을 FOR UPDATE로 잠근 뒤 진행한다.
      * 일반 SELECT는 트랜잭션 스냅샷을 읽어 그 사이 커밋된 관리자 탈퇴·택배 도착을 놓칠 수 있다.
      *
+     * 잠금 순서는 챗봇 상담 → 채팅방 → users다. 챗봇 연계가 상담을 잠근 채 별도 트랜잭션으로 채팅방을 만들며 users를 확인하므로,
+     * users를 먼저 잠그면 서로 기다리는데 두 커넥션에 걸쳐 있어 MySQL이 교착으로 감지하지 못한다.
+     *
      * 채팅방은 users 행보다 먼저 잠근다. 같은 방의 두 참여자가 동시에 탈퇴하면 나중 트랜잭션이 방 잠금에서 기다렸다가
      * 먼저 탈퇴한 쪽이 커밋된 뒤 진행하므로, 서로 "상대가 아직 활성"으로 보고 둘 다 방을 남기는 일이 없다.
      */
     @Transactional
     fun withdraw(user: User) {
+        lockChatbotSessions(user)
         val rooms = lockChatRooms(user)
         val locked = lockWithdrawingUser(user)
         // 학교에 실물로 보관 중인 택배의 주인 정보가 사라지지 않도록 막는다. 잠근 행이라 방금 도착 처리된 택배도 보인다.
@@ -73,6 +82,9 @@ class UserWithdrawalService(
         reportRepository.deleteAllOf(locked)
         parcelRepository.deleteAllOf(locked)
         chatBlockRepository.deleteAllOf(locked)
+        // 외래 키를 거스르지 않도록 챗봇 메시지를 상담보다 먼저 지운다.
+        chatbotMessageRepository.deleteAllOf(locked)
+        chatbotSessionRepository.deleteAllOf(locked)
         deleteChatRoomsWithWithdrawnPartner(rooms, locked)
 
         locked.withdraw(LocalDateTime.now())
@@ -104,6 +116,13 @@ class UserWithdrawalService(
             throw UserException.LastAdmin()
         }
         return locked
+    }
+
+    private fun lockChatbotSessions(user: User) {
+        val sessionIds = chatbotSessionRepository.findIdsByUser(user)
+        if (sessionIds.isNotEmpty()) {
+            chatbotSessionRepository.findAllByIdInForUpdate(sessionIds)
+        }
     }
 
     private fun lockChatRooms(user: User): List<ChatRoom> {
