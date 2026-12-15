@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.chat.service
 
+import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
@@ -181,5 +182,109 @@ class ChatPolicyTest {
         val student = user(Role.STUDENT).apply { withdraw(LocalDateTime.of(2026, 12, 7, 12, 0)) }
 
         assertTrue(ChatPolicy.canAccessRoomWith(staff, student))
+    }
+
+    private fun council(): User = user(Role.STUDENT).apply { studentCouncil = true }
+
+    private fun councilRoom(student: User, council: User): ChatRoom = ChatRoom.of(ChatRoomType.COUNCIL, student, council)
+
+    @Test
+    fun `학생회 방은 학생과 학생회 학생 사이에서만 만들 수 있다`() {
+        val student = user(Role.STUDENT)
+        val council = council()
+
+        assertEquals(ChatRoomType.COUNCIL, ChatPolicy.resolveCouncilRoomType(student, council))
+        assertFailsWith<ChatException.NotAllowed> { ChatPolicy.resolveCouncilRoomType(student, user(Role.STUDENT)) }
+        assertFailsWith<ChatException.NotAllowed> { ChatPolicy.resolveCouncilRoomType(user(Role.TEACHER), council) }
+        assertFailsWith<ChatException.SelfChat> { ChatPolicy.resolveCouncilRoomType(council, council) }
+        council.withdrawnAt = LocalDateTime.now()
+        assertFailsWith<ChatException.PartnerWithdrawn> { ChatPolicy.resolveCouncilRoomType(student, council) }
+    }
+
+    @Test
+    fun `학생회 학생도 일반 규칙으로는 학생과 채팅할 수 없고 상대 검색에도 안 나온다`() {
+        val student = user(Role.STUDENT)
+        val council = council()
+
+        assertFalse(ChatPolicy.isAllowed(student, council))
+        assertFalse(ChatPolicy.canAccessRoomWith(student, council))
+        assertFalse(Role.STUDENT in ChatPolicy.partnerCondition(student).roles)
+    }
+
+    @Test
+    fun `학생회 활동이 끝나도 방은 볼 수 있지만 둘 다 학생회가 아니면 보낼 수 없다`() {
+        val student = user(Role.STUDENT)
+        val council = council()
+        val room = councilRoom(student, council)
+
+        assertTrue(ChatPolicy.canAccessRoom(student, room))
+        ChatPolicy.requireCanSend(student, room)
+        ChatPolicy.requireCanSend(council, room)
+
+        council.studentCouncil = false
+
+        assertTrue(ChatPolicy.canAccessRoom(student, room))
+        assertTrue(ChatPolicy.canAccessRoom(council, room))
+        assertFailsWith<ChatException.NotAllowed> { ChatPolicy.requireCanSend(student, room) }
+    }
+
+    @Test
+    fun `학생회 방 상대가 탈퇴하면 볼 수는 있지만 보낼 수 없다`() {
+        val student = user(Role.STUDENT)
+        val council = council()
+        val room = councilRoom(student, council)
+        council.withdrawnAt = LocalDateTime.now()
+
+        assertTrue(ChatPolicy.canAccessRoom(student, room))
+        assertFailsWith<ChatException.PartnerWithdrawn> { ChatPolicy.requireCanSend(student, room) }
+    }
+
+    @Test
+    fun `학생회 방의 한쪽이 학생생활안전부 관리자가 되면 양쪽 모두 계속 보고 보낼 수 있다`() {
+        val student = user(Role.STUDENT)
+        val promoted = council()
+        val room = councilRoom(student, promoted)
+        promoted.promoteToAdmin(AdminType.STAFF)
+
+        listOf(student, promoted).forEach {
+            assertTrue(ChatPolicy.canAccessRoom(it, room))
+            ChatPolicy.requireCanSend(it, room)
+        }
+    }
+
+    @Test
+    fun `학생회 방의 한쪽이 택배기사나 유형 미지정 관리자가 되거나 둘 다 관리자가 되면 볼 수도 보낼 수도 없다`() {
+        listOf(AdminType.DRIVER, null).forEach { adminType ->
+            val student = user(Role.STUDENT)
+            val promoted = council()
+            val room = councilRoom(student, promoted)
+            promoted.promoteToAdmin(adminType)
+
+            listOf(student, promoted).forEach {
+                assertFalse(ChatPolicy.canAccessRoom(it, room))
+                assertFailsWith<ChatException.NotAllowed> { ChatPolicy.requireCanSend(it, room) }
+            }
+        }
+
+        val first = council()
+        val second = council()
+        val room = councilRoom(first, second)
+        listOf(first, second).forEach { it.promoteToAdmin(AdminType.STAFF) }
+        assertFalse(ChatPolicy.canAccessRoom(first, room))
+        assertFailsWith<ChatException.NotAllowed> { ChatPolicy.requireCanSend(first, room) }
+    }
+
+    @Test
+    fun `학생회 방이 아니면 기존 쌍 규칙으로 열람과 전송을 판단한다`() {
+        val staff = staff()
+        val student = user(Role.STUDENT)
+        val staffRoom = ChatRoom.of(ChatRoomType.STAFF, staff, student)
+
+        assertTrue(ChatPolicy.canAccessRoom(student, staffRoom))
+        ChatPolicy.requireCanSend(student, staffRoom)
+
+        staff.adminType = AdminType.DRIVER
+        assertFalse(ChatPolicy.canAccessRoom(student, staffRoom))
+        assertFailsWith<ChatException.NotAllowed> { ChatPolicy.requireCanSend(student, staffRoom) }
     }
 }

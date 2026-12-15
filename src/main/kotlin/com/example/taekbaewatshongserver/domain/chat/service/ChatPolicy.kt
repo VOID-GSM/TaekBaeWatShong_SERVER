@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.chat.service
 
+import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
@@ -13,6 +14,7 @@ import com.example.taekbaewatshongserver.global.exception.ChatException
  * - 학생 ↔ 선생님: 양쪽 모두 DataGSM 계정으로 로그인한 경우에만 허용
  * - 택배기사(ADMIN + DRIVER)와 유형이 정해지지 않은 관리자는 아무와도 채팅할 수 없다
  * - 그 밖의 조합(관리자끼리, 학생끼리, 선생님끼리)은 모두 불가
+ * - 예외: 학생 ↔ 학생회 학생(COUNCIL) 방은 챗봇 연계로만 만들어지며, 두 사람이 모두 학생인 동안만 따로 판단한다([canAccessRoom], [requireCanSend])
  */
 object ChatPolicy {
 
@@ -45,6 +47,46 @@ object ChatPolicy {
         true
     } catch (e: ChatException) {
         false
+    }
+
+    /** 챗봇 연계로 학생 ↔ 학생회 학생 방을 만들 수 있는지 판단한다. 채팅 상대 검색·직접 방 생성에는 쓰지 않는다. */
+    fun resolveCouncilRoomType(student: User, council: User): ChatRoomType {
+        if (student.id != null && student.id == council.id) {
+            throw ChatException.SelfChat()
+        }
+        if (council.isWithdrawn) {
+            throw ChatException.PartnerWithdrawn()
+        }
+        if (student.role != Role.STUDENT || !council.isStudentCouncil) {
+            throw ChatException.NotAllowed("학생회 상담은 학생과 학생회 학생 사이에서만 가능합니다.")
+        }
+        return ChatRoomType.COUNCIL
+    }
+
+    /**
+     * 이미 있는 방을 볼 수 있는지 판단한다. 목록·조회·메시지 조회·읽음 처리·안 읽은 수에 쓴다.
+     *
+     * 학생끼리인 학생회 방은 학생회 플래그를 보지 않는다. 활동이 끝나도 두 학생 모두 기록을 계속 본다.
+     * 한쪽이 학생이 아니게 되면 방 종류와 관계없이 일반 쌍 규칙을 쓴다.
+     */
+    fun canAccessRoom(user: User, room: ChatRoom): Boolean {
+        val partner = room.partnerOf(user)
+        return room.appliesCouncilRules || canAccessRoomWith(user, partner)
+    }
+
+    /** 이 방에 지금 메시지를 보낼 수 있는지 확인한다. 안 되면 [ChatException]을 던진다. */
+    fun requireCanSend(user: User, room: ChatRoom) {
+        val partner = room.partnerOf(user)
+        if (!room.appliesCouncilRules) {
+            resolveRoomType(user, partner)
+            return
+        }
+        if (partner.isWithdrawn) {
+            throw ChatException.PartnerWithdrawn()
+        }
+        if (!user.isStudentCouncil && !partner.isStudentCouncil) {
+            throw ChatException.NotAllowed("학생회 활동이 끝난 상대와의 상담방이라 더는 메시지를 보낼 수 없습니다. 챗봇에서 다시 연결해주세요.")
+        }
     }
 
     /** [isAllowed]와 같은 규칙을 채팅 상대 조회 쿼리 조건으로 표현한다. */
