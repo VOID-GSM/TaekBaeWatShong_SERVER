@@ -36,8 +36,7 @@ class ChatbotAssigneeSelector(
 ) {
 
     fun select(student: User, target: ChatbotHandoffTarget, now: LocalDateTime = LocalDateTime.now()): User {
-        val candidates = candidatesOf(student, target)
-            .filterNot { chatBlockService.isBlockedBetween(student, it) }
+        val candidates = availableAssignees(student, target)
         if (candidates.isEmpty()) {
             throw ChatbotException.NoAssignee("지금 연결할 수 있는 ${target.description} 담당자가 없습니다. 다른 연결 대상을 선택해주세요.")
         }
@@ -51,6 +50,14 @@ class ChatbotAssigneeSelector(
         return candidates.minWith(compareBy<User> { counts[it.id] ?: 0L }.thenBy { requireNotNull(it.id) })
     }
 
+    /** 이 학생이 연결할 수 있는 담당자(id 오름차순). 본인과 차단 관계인 사람은 뺀다. */
+    fun availableAssignees(student: User, target: ChatbotHandoffTarget): List<User> = candidatesOf(student, target)
+        .filterNot { chatBlockService.isBlockedBetween(student, it) }
+
+    /** 학생이 직접 고른 담당자. 목록을 본 뒤 탈퇴·차단 등으로 후보에서 빠졌거나 후보가 아닌 ID면 NoAssignee다. */
+    fun choose(student: User, target: ChatbotHandoffTarget, assigneeId: Long): User = availableAssignees(student, target).find { it.id == assigneeId }
+        ?: throw ChatbotException.NoAssignee("선택한 ${target.description} 담당자에게 지금 연결할 수 없습니다. 다른 담당자를 선택해주세요.")
+
     private fun candidatesOf(student: User, target: ChatbotHandoffTarget): List<User> = when (target) {
         ChatbotHandoffTarget.STUDENT_AFFAIRS -> staffAdmins().filterNot(::isVoidTeam)
         ChatbotHandoffTarget.VOID_TEAM -> staffAdmins().filter(::isVoidTeam)
@@ -62,7 +69,7 @@ class ChatbotAssigneeSelector(
     private fun staffAdmins(): List<User> = userRepository.findAllByRoleAndAdminTypeAndWithdrawnAtIsNullOrderByIdAsc(Role.ADMIN, AdminType.STAFF)
 
     // 팀 계정도 STAFF 관리자라 유형만으로는 학생부 선생님과 구분되지 않는다. 부트스트랩 이메일로 구분한다.
-    // 운영 규칙: STAFF 관리자 초대 코드는 학생생활안전부 선생님에게만 주고, 팀보이드 계정은 부트스트랩 계정 하나다.
+    // 운영 규칙: STAFF 관리자 초대 코드는 학생생활안전부 선생님에게만 주고, VOID 계정은 부트스트랩 계정 하나다.
     // 그래서 "부트스트랩이 아닌 STAFF = 학생부"로 본다. STAFF 코드를 다른 사람에게도 주게 되면
     // 이메일로 추론하지 말고 계정마다 연계 그룹을 저장해야 한다.
     private fun isVoidTeam(admin: User): Boolean = adminBootstrap.isBootstrapEmail(admin.email)
