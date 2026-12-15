@@ -29,9 +29,9 @@ data class ChatbotMessageResponse(
 ) {
     @Schema(description = "담당자 연결 권유")
     data class HandoffSuggestion(
-        @field:Schema(description = "챗봇이 고른 연결 대상. 대체 답변이면 null(학생이 고른다)", example = "STUDENT_AFFAIRS")
+        @field:Schema(description = "챗봇이 고른 연결 대상. 대체 답변이면 보통 null(학생이 고른다)이지만, 같은 질문에서 챗봇이 연결을 권한 뒤 실패했으면 그 대상이 온다", example = "STUDENT_AFFAIRS")
         val target: ChatbotHandoffTarget? = null,
-        @field:Schema(description = "챗봇이 쓴 상담 요약 (최대 900자). 대체 답변이면 null", example = "택배가 도착 완료로 나오는데 보관 구역에 없다고 합니다.")
+        @field:Schema(description = "챗봇이 쓴 상담 요약 (최대 900자). 대체 답변이면 보통 null이지만, 같은 질문에서 챗봇이 연결을 권한 뒤 실패했으면 그 요약이 온다", example = "택배가 도착 완료로 나오는데 보관 구역에 없다고 합니다.")
         val summary: String? = null,
     )
 

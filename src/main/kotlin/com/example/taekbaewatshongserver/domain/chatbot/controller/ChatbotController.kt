@@ -132,7 +132,7 @@ class ChatbotController(
             - 질문 앞뒤 공백은 제거되어 저장된다.
             - 학생 한 명은 한 번에 질문 하나만 보낼 수 있다. 이전 질문의 답변을 받기 전에 또 보내면 409이고, 그 질문은 저장되지 않는다.
             - 챗봇은 로그인한 학생 본인의 택배·분실 신고만 조회해서 답한다.
-            - **챗봇이 답하지 못해도 실패가 아니라 201이다.** 이때 `reply.fallbackReason`에 이유가 있고, `reply.content`는 고정 안내 문구, `reply.handoffSuggestion`은 `{ "target": null, "summary": null }`이다. 앱은 담당자 연결 버튼을 보여준다.
+            - **챗봇이 답하지 못해도 실패가 아니라 201이다.** 이때 `reply.fallbackReason`에 이유가 있고, `reply.content`는 고정 안내 문구이고 `reply.handoffSuggestion`은 항상 값이 있다(앱은 담당자 연결 버튼을 보여준다). 보통 `{ "target": null, "summary": null }`이지만, 같은 질문을 처리하던 중 챗봇이 이미 연결을 권한 뒤 실패했으면 그때 고른 `target`과 `summary`가 그대로 온다.
 
             | `reply.fallbackReason` | 상황 |
             |---|---|

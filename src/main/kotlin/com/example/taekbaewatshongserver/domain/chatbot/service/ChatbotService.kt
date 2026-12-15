@@ -69,6 +69,7 @@ class ChatbotService(
         var handoff: HandoffProposal? = null
         var retried = false
 
+        // 대체 답변은 항상 연결을 권한다. 이 질문에서 request_handoff가 이미 기록됐으면 그 대상·요약을 유지하고, 아니면 둘 다 null이다.
         fun fallback(reason: ChatbotFallbackReason): ReplyOutcome {
             log.warn("[챗봇] 대체 답변 | sessionId: {} | reason: {}", ready.sessionId, reason)
             return ReplyOutcome(
