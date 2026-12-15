@@ -76,6 +76,7 @@ com.example.taekbaewatshongserver
 |---|---|
 | DB | `DB_URL`(JDBC URL), `DB_USERNAME`, `DB_PASSWORD` |
 | 인증 | `JWT_SECRET`(32바이트 이상), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DATAGSM_CLIENT_ID`, `DATAGSM_CLIENT_SECRET` |
+| Apple 관리자 로그인 | `APPLE_CLIENT_ID`(Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`(.p8 파일에서 `-----BEGIN/END PRIVATE KEY-----` 줄과 줄바꿈을 모두 뺀 한 줄. 배포 서버의 systemd가 `\n`을 깨뜨리므로 `\n`은 쓰지 않습니다) — 하나라도 없거나 키 형식이 틀리면 기동이 실패합니다 |
 
 **선택** (기본값이 있습니다)
 
@@ -83,6 +84,8 @@ com.example.taekbaewatshongserver
 |---|---|---|
 | `OAUTH2_REDIRECT_URI` | `http://localhost:3000/oauth2/redirect` | 사용자 앱 로그인 후 리다이렉트 주소 |
 | `ADMIN_OAUTH2_REDIRECT_URI` | `http://localhost:3001/oauth2/redirect` | 관리자 앱 로그인 후 리다이렉트 주소 |
+| `SESSION_COOKIE_SAME_SITE` | `none` | 로그인 중에만 쓰는 세션 쿠키(JSESSIONID)의 SameSite. Apple 콜백(다른 사이트에서 오는 POST)에 쿠키가 실리려면 `none`이어야 합니다 |
+| `SESSION_COOKIE_SECURE` | `true` | 세션 쿠키 Secure 속성. SameSite=None은 Secure가 필수라 HTTPS(또는 localhost)에서만 동작합니다 |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3001` | CORS·WebSocket 허용 Origin (쉼표로 구분) |
 | `APICK_API_KEY` | (비어 있음) | Apick 배송 조회 API 키. **비어 있으면 운송장 검증을 건너뛰고 모든 운송장을 통과시킵니다.** |
 | `OPENROUTER_API_KEY` | (비어 있음) | 챗봇이 쓰는 OpenRouter API 키. **비어 있으면 챗봇이 답변 대신 담당자 연결만 안내합니다.** |
