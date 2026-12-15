@@ -8,9 +8,11 @@ import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
+import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.ChatException
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
@@ -30,6 +32,7 @@ class ChatService(
     private val chatUnreadCounter: ChatUnreadCounter,
     private val chatSocketPublisher: ChatSocketPublisher,
     private val chatBlockService: ChatBlockService,
+    private val adminBootstrap: AdminBootstrap,
 ) {
 
     fun getPartners(user: User, keyword: String?, page: Int?, size: Int?): ChatPartnerListResponse {
@@ -48,7 +51,7 @@ class ChatService(
         )
 
         return ChatPartnerListResponse(
-            partners = partners.content.map { ChatPartnerResponse.from(it) },
+            partners = partners.content.map { ChatPartnerResponse.from(it, voidTeam = isVoidTeam(it)) },
             hasNext = partners.hasNext(),
         )
     }
@@ -98,6 +101,7 @@ class ChatService(
                     viewer = user,
                     unreadCount = unreadCounts[it.id] ?: 0,
                     blockState = blockStates[it.partnerOf(user).id] ?: ChatBlockState.NONE,
+                    partnerIsVoidTeam = isVoidTeam(it.partnerOf(user)),
                 )
             },
         )
@@ -196,7 +200,7 @@ class ChatService(
             return ChatRoomCreateResult(roomResponseOf(existingRoom, user), created = false)
         }
 
-        return ChatRoomCreateResult(ChatRoomResponse.of(savedRoom, user), created = true)
+        return ChatRoomCreateResult(roomResponseOf(savedRoom, user), created = true)
     }
 
     private fun roomResponseOf(room: ChatRoom, user: User): ChatRoomResponse = ChatRoomResponse.of(
@@ -204,5 +208,9 @@ class ChatService(
         viewer = user,
         unreadCount = chatUnreadCounter.ofRoom(room, user),
         blockState = chatBlockService.stateBetween(user, room.partnerOf(user)),
+        partnerIsVoidTeam = isVoidTeam(room.partnerOf(user)),
     )
+
+    // VOID 팀 계정도 STAFF 관리자라 유형만으로는 학생생활안전부 선생님과 구분되지 않는다(ChatbotAssigneeSelector와 같은 기준).
+    private fun isVoidTeam(partner: User): Boolean = partner.role == Role.ADMIN && adminBootstrap.isBootstrapEmail(partner.email)
 }
