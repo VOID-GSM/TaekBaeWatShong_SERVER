@@ -15,6 +15,7 @@ import com.example.taekbaewatshongserver.global.exception.ChatException
  * - 택배기사(ADMIN + DRIVER)와 유형이 정해지지 않은 관리자는 아무와도 채팅할 수 없다
  * - 그 밖의 조합(관리자끼리, 학생끼리, 선생님끼리)은 모두 불가
  * - 예외: 학생 ↔ 학생회 학생(COUNCIL) 방은 챗봇 연계로만 만들어지며, 두 사람이 모두 학생인 동안만 따로 판단한다([canAccessRoom], [requireCanSend])
+ * - 차단 가능 여부는 [isBlockable]에서 따로 판단한다
  */
 object ChatPolicy {
 
@@ -86,6 +87,29 @@ object ChatPolicy {
         }
         if (!user.isStudentCouncil && !partner.isStudentCouncil) {
             throw ChatException.NotAllowed("학생회 활동이 끝난 상대와의 상담방이라 더는 메시지를 보낼 수 없습니다. 챗봇에서 다시 연결해주세요.")
+        }
+    }
+
+    /**
+     * [target]을 차단할 수 있는지 판단한다. 관리자(ADMIN)가 낀 조합은 택배·분실 신고 연락이 끊기지 않도록 차단할 수 없다.
+     *
+     * - 학생 ↔ 선생님 채팅 상대(CLIENT)
+     * - 학생 ↔ 학생: 학생회 규칙이 적용되는 학생회 상담방([sharedRoom])을 함께 쓰거나, 둘 중 한 명이 지금 학생회일 때.
+     *   차단하면 그 방에서 서로 메시지를 보낼 수 없고, 이후 학생회 연계에서도 서로 담당자로 고르지 않는다.
+     *
+     * [sharedRoom]은 두 사람 사이의 방이다(없으면 null).
+     */
+    fun isBlockable(user: User, target: User, sharedRoom: ChatRoom?): Boolean {
+        if ((user.id != null && user.id == target.id) || target.isWithdrawn) {
+            return false
+        }
+        if (user.role == Role.STUDENT && target.role == Role.STUDENT) {
+            return sharedRoom?.appliesCouncilRules == true || user.isStudentCouncil || target.isStudentCouncil
+        }
+        return try {
+            resolveRoomType(user, target) == ChatRoomType.CLIENT
+        } catch (e: ChatException) {
+            false
         }
     }
 

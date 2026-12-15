@@ -40,7 +40,7 @@ sealed class ChatException(
     ) : ChatException(HttpStatus.BAD_REQUEST, message)
 
     class NotBlockable(
-        message: String = "학생·선생님 간 채팅 상대만 차단할 수 있습니다.",
+        message: String = "학생·선생님 간 채팅 상대나 학생회 상담 상대만 차단할 수 있습니다.",
     ) : ChatException(HttpStatus.FORBIDDEN, message)
 
     class MessageNotFound(

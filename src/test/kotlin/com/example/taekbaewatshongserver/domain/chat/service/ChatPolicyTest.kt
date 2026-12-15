@@ -287,4 +287,66 @@ class ChatPolicyTest {
         assertFalse(ChatPolicy.canAccessRoom(student, staffRoom))
         assertFailsWith<ChatException.NotAllowed> { ChatPolicy.requireCanSend(student, staffRoom) }
     }
+
+    @Test
+    fun `학생과 선생님 채팅 상대는 차단할 수 있지만 관리자가 낀 조합은 차단할 수 없다`() {
+        val student = user(Role.STUDENT)
+        val teacher = user(Role.TEACHER)
+
+        assertTrue(ChatPolicy.isBlockable(student, teacher, sharedRoom = null))
+        assertTrue(ChatPolicy.isBlockable(teacher, student, sharedRoom = null))
+        listOf(staff(), driver(), unclassifiedAdmin()).forEach { admin ->
+            assertFalse(ChatPolicy.isBlockable(student, admin, sharedRoom = null))
+            assertFalse(ChatPolicy.isBlockable(admin, student, sharedRoom = null))
+        }
+        assertFalse(ChatPolicy.isBlockable(user(Role.STUDENT, AuthProvider.GOOGLE), teacher, sharedRoom = null))
+    }
+
+    @Test
+    fun `학생회 상담방을 함께 쓰는 학생끼리는 양쪽 모두 차단할 수 있다`() {
+        val student = user(Role.STUDENT)
+        val council = council()
+        val room = councilRoom(student, council)
+
+        assertTrue(ChatPolicy.isBlockable(student, council, room))
+        assertTrue(ChatPolicy.isBlockable(council, student, room))
+
+        // 학생회 활동이 끝나도 학생회 규칙이 적용되는 방이 남아 있으면 차단할 수 있다.
+        council.studentCouncil = false
+        assertTrue(ChatPolicy.isBlockable(student, council, room))
+        assertTrue(ChatPolicy.isBlockable(council, student, room))
+    }
+
+    @Test
+    fun `방이 없어도 학생과 지금 학생회인 학생은 서로 차단할 수 있다`() {
+        val student = user(Role.STUDENT, AuthProvider.GOOGLE)
+        val council = council()
+
+        assertTrue(ChatPolicy.isBlockable(student, council, sharedRoom = null))
+        assertTrue(ChatPolicy.isBlockable(council, student, sharedRoom = null))
+    }
+
+    @Test
+    fun `학생회와 관계없는 학생끼리, 자기 자신, 탈퇴한 사용자는 차단할 수 없다`() {
+        val first = user(Role.STUDENT)
+        val second = user(Role.STUDENT)
+        val council = council()
+
+        assertFalse(ChatPolicy.isBlockable(first, second, sharedRoom = null))
+        assertFalse(ChatPolicy.isBlockable(council, council, sharedRoom = null))
+
+        council.withdrawnAt = LocalDateTime.now()
+        assertFalse(ChatPolicy.isBlockable(first, council, sharedRoom = null))
+    }
+
+    @Test
+    fun `학생회 규칙이 적용되지 않는 학생회 방으로는 차단할 수 없다`() {
+        val student = user(Role.STUDENT)
+        val promoted = council()
+        val room = councilRoom(student, promoted)
+        promoted.promoteToAdmin(AdminType.STAFF)
+
+        assertFalse(ChatPolicy.isBlockable(student, promoted, room))
+        assertFalse(ChatPolicy.isBlockable(promoted, student, room))
+    }
 }
