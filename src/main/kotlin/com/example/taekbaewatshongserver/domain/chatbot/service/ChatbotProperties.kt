@@ -1,0 +1,43 @@
+package com.example.taekbaewatshongserver.domain.chatbot.service
+
+import org.springframework.boot.context.properties.ConfigurationProperties
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.context.annotation.Configuration
+import java.time.Duration
+
+@ConfigurationProperties(prefix = "chatbot")
+data class ChatbotProperties(
+    val llm: Llm = Llm(),
+    val dailyLimitPerUser: Int = 30,
+    val historyWindow: Int = 10,
+    val maxLlmCallsPerMessage: Int = 3,
+    val maxConcurrentLlmCalls: Int = 20,
+    val replyTimeout: Duration = Duration.ofSeconds(25),
+    val handoff: Handoff = Handoff(),
+) {
+    data class Llm(
+        // 비어 있으면 LLM을 부르지 않고 담당자 연결 안내로만 동작한다. 앱 기동은 막지 않는다.
+        val apiKey: String = "",
+        val model: String = "nvidia/nemotron-3.5-super-vl:free",
+        val baseUrl: String = "https://openrouter.ai/api/v1",
+        val connectTimeout: Duration = Duration.ofSeconds(3),
+        val readTimeout: Duration = Duration.ofSeconds(15),
+        val temperature: Double = 0.3,
+        // 추론 토큰도 여기에 들어간다. 너무 작으면 답이 중간에 잘린다.
+        val maxTokens: Int = 2000,
+        // 추론 모델은 답하기 전에 생각하는 토큰도 maxTokens에 들어가, 길게 생각하면 답이 비어 버린다. 비우면 보내지 않는다.
+        val reasoningEffort: String = "low",
+        val rateLimitCooldown: Duration = Duration.ofSeconds(60),
+    ) {
+        val isConfigured: Boolean
+            get() = apiKey.isNotBlank()
+    }
+
+    data class Handoff(
+        val balanceWindowDays: Long = 30,
+    )
+}
+
+@Configuration
+@EnableConfigurationProperties(ChatbotProperties::class)
+class ChatbotPropertiesConfig
