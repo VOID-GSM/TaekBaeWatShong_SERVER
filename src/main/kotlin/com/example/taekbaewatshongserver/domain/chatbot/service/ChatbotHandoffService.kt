@@ -3,6 +3,7 @@ package com.example.taekbaewatshongserver.domain.chatbot.service
 import com.example.taekbaewatshongserver.domain.chat.dto.request.ChatMessageSendRequest
 import com.example.taekbaewatshongserver.domain.chat.service.ChatService
 import com.example.taekbaewatshongserver.domain.chatbot.dto.request.ChatbotHandoffRequest
+import com.example.taekbaewatshongserver.domain.chatbot.dto.response.ChatbotAssigneeListResponse
 import com.example.taekbaewatshongserver.domain.chatbot.dto.response.ChatbotHandoffResponse
 import com.example.taekbaewatshongserver.domain.chatbot.entity.ChatbotHandoffTarget
 import com.example.taekbaewatshongserver.domain.chatbot.entity.ChatbotMessage
@@ -37,6 +38,11 @@ class ChatbotHandoffService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    fun getAssignees(user: User, target: ChatbotHandoffTarget): ChatbotAssigneeListResponse {
+        requireCouncilAllowed(user, target)
+        return ChatbotAssigneeListResponse.from(chatbotAssigneeSelector.availableAssignees(user, target))
+    }
+
     // ChatService.createOrGetHandoffRoom이 이 트랜잭션에 합류하므로, 동시 생성 경합 후 재조회를 위해 같은 격리 수준을 쓴다.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     fun handoff(user: User, sessionId: Long, request: ChatbotHandoffRequest): ChatbotHandoffResponse {
@@ -53,12 +59,11 @@ class ChatbotHandoffService(
             ChatbotSessionStatus.ACTIVE -> Unit
         }
 
-        if (request.target == ChatbotHandoffTarget.STUDENT_COUNCIL && user.provider != AuthProvider.DATAGSM) {
-            throw ChatbotException.CouncilHandoffNotAllowed()
-        }
+        requireCouncilAllowed(user, request.target)
 
         val now = LocalDateTime.now()
-        val assignee = chatbotAssigneeSelector.select(user, request.target, now)
+        val assignee = request.assigneeId?.let { chatbotAssigneeSelector.choose(user, request.target, it) }
+            ?: chatbotAssigneeSelector.select(user, request.target, now)
         val result = chatService.createOrGetHandoffRoom(user, assignee, ChatbotAssigneeSelector.roomTypeOf(request.target))
 
         val summary = summaryOf(session, request.summary)
@@ -75,6 +80,12 @@ class ChatbotHandoffService(
         )
 
         return ChatbotHandoffResponse.of(session, result.room, alreadyHandedOff = false)
+    }
+
+    private fun requireCouncilAllowed(user: User, target: ChatbotHandoffTarget) {
+        if (target == ChatbotHandoffTarget.STUDENT_COUNCIL && user.provider != AuthProvider.DATAGSM) {
+            throw ChatbotException.CouncilHandoffNotAllowed()
+        }
     }
 
     private fun alreadyHandedOff(user: User, session: ChatbotSession, target: ChatbotHandoffTarget): ChatbotHandoffResponse {

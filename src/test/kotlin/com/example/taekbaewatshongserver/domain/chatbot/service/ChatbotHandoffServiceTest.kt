@@ -7,6 +7,7 @@ import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
 import com.example.taekbaewatshongserver.domain.chat.service.ChatService
 import com.example.taekbaewatshongserver.domain.chatbot.dto.request.ChatbotHandoffRequest
+import com.example.taekbaewatshongserver.domain.chatbot.dto.response.ChatbotAssigneeResponse
 import com.example.taekbaewatshongserver.domain.chatbot.entity.ChatbotHandoffTarget
 import com.example.taekbaewatshongserver.domain.chatbot.entity.ChatbotMessage
 import com.example.taekbaewatshongserver.domain.chatbot.entity.ChatbotMessageRole
@@ -78,6 +79,32 @@ class ChatbotHandoffServiceTest {
         assertFalse(response.session.handoffAvailable)
         assertEquals(staff, session.assignee)
         assertTrue(session.handedOffAt != null)
+    }
+
+    @Test
+    fun `담당자를 고르면 그 담당자와 연결한다`() {
+        val session = session()
+        `when`(assigneeSelector.choose(student, ChatbotHandoffTarget.STUDENT_AFFAIRS, 2L)).thenReturn(staff)
+        `when`(chatService.createOrGetHandoffRoom(student, staff, ChatRoomType.STAFF)).thenReturn(ChatRoomCreateResult(roomResponse, created = true))
+
+        service.handoff(student, 10L, ChatbotHandoffRequest(ChatbotHandoffTarget.STUDENT_AFFAIRS, "요약", assigneeId = 2L))
+
+        assertEquals(staff, session.assignee)
+        verify(assigneeSelector).choose(student, ChatbotHandoffTarget.STUDENT_AFFAIRS, 2L)
+        verifyNoMoreInteractions(assigneeSelector)
+    }
+
+    @Test
+    fun `담당자 목록은 ID와 이름만 주고, DataGSM 계정이 아니면 학생회를 볼 수 없다`() {
+        `when`(assigneeSelector.availableAssignees(student, ChatbotHandoffTarget.STUDENT_AFFAIRS)).thenReturn(listOf(staff))
+
+        assertEquals(
+            listOf(ChatbotAssigneeResponse(id = 2L, name = "김선생")),
+            service.getAssignees(student, ChatbotHandoffTarget.STUDENT_AFFAIRS).assignees,
+        )
+        assertFailsWith<ChatbotException.CouncilHandoffNotAllowed> {
+            service.getAssignees(googleStudent, ChatbotHandoffTarget.STUDENT_COUNCIL)
+        }
     }
 
     @Test
