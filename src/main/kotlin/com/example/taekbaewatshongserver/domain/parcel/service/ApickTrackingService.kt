@@ -58,14 +58,5 @@ class ApickTrackingService(
         }
     }
 
-    private fun convertCompanyToCode(companyName: String): String = when (companyName.replace(" ", "")) {
-        "CJ대한통운", "CJ" -> "cjlogistics"
-        "우체국택배", "우체국" -> "epost"
-        "한진택배", "한진" -> "hanjin"
-        "롯데택배", "롯데" -> "lotte"
-        "로젠택배", "로젠" -> "logen"
-        "GS25편의점", "GS25" -> "cvsnet"
-        "CU편의점", "CU" -> "cupost"
-        else -> companyName
-    }
+    private fun convertCompanyToCode(companyName: String): String = KnownDeliveryCompany.find(companyName)?.apickCode ?: companyName
 }
