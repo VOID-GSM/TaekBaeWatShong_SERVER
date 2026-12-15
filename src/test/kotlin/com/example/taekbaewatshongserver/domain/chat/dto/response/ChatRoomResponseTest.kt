@@ -37,6 +37,9 @@ class ChatRoomResponseTest {
         val byStaff = ChatRoomResponse.of(room, staff)
 
         assertEquals("2101", byStaff.partner.studentNumber)
+        // VOID 계정도 STAFF 관리자라 별도 값으로만 구분된다.
+        assertEquals(false, ChatRoomResponse.of(room, student).partner.voidTeam)
+        assertEquals(true, ChatRoomResponse.of(room, student, partnerIsVoidTeam = true).partner.voidTeam)
     }
 
     @Test

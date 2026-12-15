@@ -19,15 +19,18 @@ data class ChatPartnerResponse(
     val studentNumber: String? = null,
     @field:Schema(description = "탈퇴한 사용자인지 여부. true이면 이름이 \"탈퇴한 사용자\"로 오고 메시지를 보낼 수 없다.", example = "false")
     val withdrawn: Boolean = false,
+    @field:Schema(description = "VOID(서비스 개발팀) 계정인지 여부. 이 계정도 role ADMIN·adminType STAFF라서, 앱은 이 값으로 학생생활안전부 선생님과 구분해 보여 준다.", example = "false")
+    val voidTeam: Boolean = false,
 ) {
     companion object {
-        fun from(user: User, hideStudentNumber: Boolean = false): ChatPartnerResponse = ChatPartnerResponse(
+        fun from(user: User, hideStudentNumber: Boolean = false, voidTeam: Boolean = false): ChatPartnerResponse = ChatPartnerResponse(
             id = requireNotNull(user.id),
             name = user.name,
             role = user.role,
             adminType = user.adminType,
             studentNumber = if (hideStudentNumber) null else user.studentNumber,
             withdrawn = user.isWithdrawn,
+            voidTeam = voidTeam,
         )
     }
 }
