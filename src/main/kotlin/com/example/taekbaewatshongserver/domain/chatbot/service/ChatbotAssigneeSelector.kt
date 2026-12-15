@@ -62,6 +62,9 @@ class ChatbotAssigneeSelector(
     private fun staffAdmins(): List<User> = userRepository.findAllByRoleAndAdminTypeAndWithdrawnAtIsNullOrderByIdAsc(Role.ADMIN, AdminType.STAFF)
 
     // 팀 계정도 STAFF 관리자라 유형만으로는 학생부 선생님과 구분되지 않는다. 부트스트랩 이메일로 구분한다.
+    // 운영 규칙: STAFF 관리자 초대 코드는 학생생활안전부 선생님에게만 주고, 팀보이드 계정은 부트스트랩 계정 하나다.
+    // 그래서 "부트스트랩이 아닌 STAFF = 학생부"로 본다. STAFF 코드를 다른 사람에게도 주게 되면
+    // 이메일로 추론하지 말고 계정마다 연계 그룹을 저장해야 한다.
     private fun isVoidTeam(admin: User): Boolean = adminBootstrap.isBootstrapEmail(admin.email)
 
     private fun existingRoomPartner(student: User, candidates: List<User>, type: ChatRoomType): User? {
