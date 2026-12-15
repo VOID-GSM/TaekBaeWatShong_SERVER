@@ -17,7 +17,7 @@ data class ChatbotMessageResponse(
     val content: String,
     @field:Schema(
         description = "대체 답변인 이유. 챗봇이 답하지 못해 고정 문구로 답했을 때만 값이 있고, 학생 메시지와 정상 답변은 null. " +
-            "NOT_CONFIGURED(챗봇 미설정) / DAILY_LIMIT(오늘 질문 한도 초과) / RATE_LIMITED(외부 서비스 요청 한도) / TIMEOUT(시간 초과) / " +
+            "NOT_CONFIGURED(챗봇 미설정) / DAILY_LIMIT(오늘 질문 한도 초과) / RATE_LIMITED(외부 서비스 요청 한도 또는 서비스 전체 하루 호출 한도) / TIMEOUT(시간 초과) / " +
             "UPSTREAM_ERROR(외부 서비스 오류) / INVALID_RESPONSE(응답 형식 오류) / TOOL_LIMIT(답변을 끝내지 못함)",
         example = "TIMEOUT",
     )

@@ -42,14 +42,19 @@ class OpenRouterLlmClientTest {
     private val server = MockRestServiceServer.bindTo(builder).build()
     private val endpoint = "https://openrouter.test/api/v1/chat/completions"
 
-    private fun client(apiKey: String = "test-key") = OpenRouterLlmClient(
-        properties = ChatbotProperties(
+    private fun client(apiKey: String = "test-key", dailyGlobalLimit: Int = 45): OpenRouterLlmClient {
+        val properties = ChatbotProperties(
             llm = ChatbotProperties.Llm(apiKey = apiKey, model = "nvidia/nemotron-3.5-super-vl:free", baseUrl = "https://openrouter.test/api/v1/"),
-        ),
-        objectMapper = objectMapper,
-        restClient = builder.build(),
-        clock = clock,
-    )
+            dailyGlobalLlmCallLimit = dailyGlobalLimit,
+        )
+        return OpenRouterLlmClient(
+            properties = properties,
+            objectMapper = objectMapper,
+            restClient = builder.build(),
+            clock = clock,
+            dailyLlmCallBudget = ChatbotDailyLlmCallBudget(properties, clock),
+        )
+    }
 
     private val request = LlmRequest(
         messages = listOf(
@@ -105,13 +110,15 @@ class OpenRouterLlmClientTest {
 
     @Test
     fun `추론 강도를 비우면 reasoning을 보내지 않는다`() {
+        val properties = ChatbotProperties(
+            llm = ChatbotProperties.Llm(apiKey = "test-key", baseUrl = "https://openrouter.test/api/v1/", reasoningEffort = ""),
+        )
         val noReasoning = OpenRouterLlmClient(
-            properties = ChatbotProperties(
-                llm = ChatbotProperties.Llm(apiKey = "test-key", baseUrl = "https://openrouter.test/api/v1/", reasoningEffort = ""),
-            ),
+            properties = properties,
             objectMapper = objectMapper,
             restClient = builder.build(),
             clock = clock,
+            dailyLlmCallBudget = ChatbotDailyLlmCallBudget(properties, clock),
         )
         server.expect(requestTo(endpoint))
             .andExpect(jsonPath("$.reasoning").doesNotExist())
@@ -243,5 +250,50 @@ class OpenRouterLlmClientTest {
         val result = client().complete(request)
 
         assertEquals(LlmResult.Failure(ChatbotFallbackReason.UPSTREAM_ERROR, llmCalled = true), result)
+    }
+
+    @Test
+    fun `서비스 전체 하루 호출 한도를 다 쓰면 요청을 보내지 않고 RATE_LIMITED다`() {
+        server.expect(ExpectedCount.times(2), requestTo(endpoint))
+            .andRespond(withSuccess(contentResponse("답"), MediaType.APPLICATION_JSON))
+        val client = client(dailyGlobalLimit = 2)
+
+        repeat(2) { assertEquals(LlmResult.Success("답", emptyList()), client.complete(request)) }
+
+        assertEquals(LlmResult.Failure(ChatbotFallbackReason.RATE_LIMITED, llmCalled = false), client.complete(request))
+        server.verify()
+    }
+
+    @Test
+    fun `실패한 요청도 하루 호출 한도에 들어간다`() {
+        server.expect(ExpectedCount.once(), requestTo(endpoint)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE))
+        server.expect(ExpectedCount.once(), requestTo(endpoint)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS))
+        val client = client(dailyGlobalLimit = 2)
+
+        assertEquals(LlmResult.Failure(ChatbotFallbackReason.UPSTREAM_ERROR, llmCalled = true, retryable = true), client.complete(request))
+        assertEquals(LlmResult.Failure(ChatbotFallbackReason.RATE_LIMITED, llmCalled = true), client.complete(request))
+        server.verify()
+
+        // 쿨다운이 끝나도 오늘 한도(2회)를 다 썼으므로 보내지 않는다.
+        clock.now = clock.now.plus(Duration.ofMinutes(11))
+        assertEquals(LlmResult.Failure(ChatbotFallbackReason.RATE_LIMITED, llmCalled = false), client.complete(request))
+        server.verify()
+    }
+
+    @Test
+    fun `쿨다운 중이라 보내지 않은 요청은 하루 호출 한도에 들어가지 않는다`() {
+        server.expect(ExpectedCount.once(), requestTo(endpoint))
+            .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER, "30"))
+        server.expect(ExpectedCount.once(), requestTo(endpoint))
+            .andRespond(withSuccess(contentResponse("답"), MediaType.APPLICATION_JSON))
+        val client = client(dailyGlobalLimit = 2)
+
+        client.complete(request)
+        repeat(3) { assertEquals(LlmResult.Failure(ChatbotFallbackReason.RATE_LIMITED, llmCalled = false), client.complete(request)) }
+
+        clock.now = clock.now.plus(Duration.ofSeconds(31))
+        assertEquals(LlmResult.Success("답", emptyList()), client.complete(request))
+        assertEquals(LlmResult.Failure(ChatbotFallbackReason.RATE_LIMITED, llmCalled = false), client.complete(request))
+        server.verify()
     }
 }

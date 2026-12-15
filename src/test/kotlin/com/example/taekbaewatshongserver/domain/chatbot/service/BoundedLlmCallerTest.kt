@@ -38,7 +38,11 @@ class BoundedLlmCallerTest {
         maxConcurrentLlmCalls = maxConcurrent,
     )
 
-    private fun client(properties: ChatbotProperties) = OpenRouterLlmClient(properties, Jackson2ObjectMapperBuilder.json().build<ObjectMapper>())
+    private fun client(properties: ChatbotProperties) = OpenRouterLlmClient(
+        properties,
+        Jackson2ObjectMapperBuilder.json().build<ObjectMapper>(),
+        ChatbotDailyLlmCallBudget(properties),
+    )
 
     private fun respond(handler: (HttpExchange) -> Unit) {
         server.createContext("/chat/completions") { exchange ->

@@ -28,10 +28,21 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder
 import org.springframework.security.access.AccessDeniedException
+import org.springframework.test.web.client.ExpectedCount
+import org.springframework.test.web.client.MockRestServiceServer
+import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
+import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
+import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
+import org.springframework.web.client.RestClient
+import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneOffset
 import java.util.Optional
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -249,6 +260,44 @@ class ChatbotServiceTest {
 
         assertEquals(ChatbotFallbackReason.UPSTREAM_ERROR, ask().reply.fallbackReason)
         capturedRequests(1)
+    }
+
+    @Test
+    fun `다시 부른 요청도 서비스 전체 하루 호출 한도에 들어가고 한도를 다 쓰면 LLM을 부르지 않는다`() {
+        val properties = ChatbotProperties(
+            llm = ChatbotProperties.Llm(apiKey = "key", baseUrl = "https://openrouter.test/api/v1"),
+            dailyGlobalLlmCallLimit = 3,
+        )
+        val clock = Clock.fixed(Instant.parse("2026-12-15T09:00:00Z"), ZoneOffset.UTC)
+        val builder = RestClient.builder()
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val endpoint = "https://openrouter.test/api/v1/chat/completions"
+        server.expect(ExpectedCount.times(2), requestTo(endpoint)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE))
+        server.expect(ExpectedCount.once(), requestTo(endpoint)).andRespond(
+            withSuccess("""{"choices":[{"message":{"role":"assistant","content":"답"}}]}""", MediaType.APPLICATION_JSON),
+        )
+        val realClient = OpenRouterLlmClient(properties, objectMapper, builder.build(), clock, ChatbotDailyLlmCallBudget(properties, clock))
+        val service = ChatbotService(
+            chatbotSessionStore = ChatbotSessionStore(sessionRepository, messageRepository, properties),
+            boundedLlmCaller = BoundedLlmCaller(realClient, properties),
+            chatbotToolExecutor = ChatbotToolExecutor(parcelService, mock(ReportService::class.java), objectMapper),
+            chatbotInFlightGuard = ChatbotInFlightGuard(),
+            properties = properties,
+        )
+
+        // 첫 질문: 503 → 한 번 더 불러도 503. 요청 2회를 쓴다.
+        val first = ask(service = service).reply
+        assertEquals(ChatbotFallbackReason.UPSTREAM_ERROR, first.fallbackReason)
+        assertTrue(savedMessages.last().llmCalled)
+
+        // 두 번째 질문: 남은 1회로 답한다.
+        assertEquals("답", ask(service = service).reply.content)
+
+        // 세 번째 질문: 한도를 다 써서 요청을 보내지 않는다.
+        val third = ask(service = service).reply
+        assertEquals(ChatbotFallbackReason.RATE_LIMITED, third.fallbackReason)
+        assertFalse(savedMessages.last().llmCalled)
+        server.verify()
     }
 
     @Test

@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * 무료 모델의 하루 호출 한도는 서비스 전체가 함께 쓰므로 여기서는 재시도하지 않는다. 5xx만 retryable로 표시하고, 다시 부를지는 [ChatbotService]가 정한다.
  * 429를 받으면 쿨다운 동안 요청을 보내지 않는다 (메모리 상태라 서버 인스턴스마다 따로 센다).
+ * 실제로 요청을 보내기 직전에 [ChatbotDailyLlmCallBudget]에서 자리를 얻고, 서비스 전체의 하루 한도를 다 썼으면 보내지 않고 RATE_LIMITED다.
  * 요청·응답 본문은 학생 질문과 택배 정보가 들어 있어 로그에 남기지 않는다.
  */
 @Component
@@ -35,14 +36,16 @@ class OpenRouterLlmClient internal constructor(
     private val objectMapper: ObjectMapper,
     private val restClient: RestClient,
     private val clock: Clock,
+    private val dailyLlmCallBudget: ChatbotDailyLlmCallBudget,
 ) : LlmClient {
 
     @Autowired
-    constructor(properties: ChatbotProperties, objectMapper: ObjectMapper) : this(
+    constructor(properties: ChatbotProperties, objectMapper: ObjectMapper, dailyLlmCallBudget: ChatbotDailyLlmCallBudget) : this(
         properties = properties,
         objectMapper = objectMapper,
         restClient = defaultRestClient(properties.llm),
         clock = Clock.systemUTC(),
+        dailyLlmCallBudget = dailyLlmCallBudget,
     )
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -60,6 +63,9 @@ class OpenRouterLlmClient internal constructor(
             return LlmResult.Failure(ChatbotFallbackReason.NOT_CONFIGURED, llmCalled = false)
         }
         if (clock.instant().isBefore(cooldownUntil.get())) {
+            return LlmResult.Failure(ChatbotFallbackReason.RATE_LIMITED, llmCalled = false)
+        }
+        if (!dailyLlmCallBudget.tryAcquire()) {
             return LlmResult.Failure(ChatbotFallbackReason.RATE_LIMITED, llmCalled = false)
         }
 

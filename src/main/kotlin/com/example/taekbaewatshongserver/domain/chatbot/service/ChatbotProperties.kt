@@ -9,6 +9,8 @@ import java.time.Duration
 data class ChatbotProperties(
     val llm: Llm = Llm(),
     val dailyLimitPerUser: Int = 30,
+    // 서비스 전체가 하루(UTC)에 OpenRouter로 보내는 요청 수. 무료 모델의 공유 한도(하루 약 50회)보다 조금 작게 둔다.
+    val dailyGlobalLlmCallLimit: Int = 45,
     val historyWindow: Int = 10,
     val maxLlmCallsPerMessage: Int = 3,
     val maxConcurrentLlmCalls: Int = 20,

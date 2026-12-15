@@ -138,7 +138,7 @@ class ChatbotController(
             |---|---|
             | `NOT_CONFIGURED` | 서버에 챗봇이 설정되지 않음 |
             | `DAILY_LIMIT` | 오늘 질문 한도를 모두 사용함 |
-            | `RATE_LIMITED` | 외부 AI 서비스 요청 한도 초과 |
+            | `RATE_LIMITED` | 외부 AI 서비스 요청 한도 초과, 또는 서비스 전체의 하루 AI 호출 한도 소진(UTC 자정에 초기화) |
             | `TIMEOUT` | 응답 시간 초과 |
             | `UPSTREAM_ERROR` | 외부 AI 서비스 오류 |
             | `INVALID_RESPONSE` | 외부 AI 서비스 응답 형식 오류 |

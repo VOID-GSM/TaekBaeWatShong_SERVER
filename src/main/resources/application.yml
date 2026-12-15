@@ -91,6 +91,9 @@ chatbot:
     rate-limit-cooldown: ${CHATBOT_RATE_LIMIT_COOLDOWN:60s}
   # 질문 하나에 LLM을 최대 max-llm-calls-per-message회 부르므로, 무료 모델의 공유 하루 한도를 보고 조정한다.
   daily-limit-per-user: ${CHATBOT_DAILY_LIMIT_PER_USER:30}
+  # 서비스 전체가 하루(UTC 00:00 초기화)에 OpenRouter로 보내는 요청 수. 실패한 요청과 재시도도 센다.
+  # 무료 모델 한도(계정 전체 하루 약 50회, 실패도 포함)보다 조금 작게 둔다. 다 쓰면 LLM을 부르지 않고 RATE_LIMITED 대체 답변이다.
+  daily-global-llm-call-limit: ${CHATBOT_DAILY_GLOBAL_LLM_CALL_LIMIT:45}
   history-window: 10
   max-llm-calls-per-message: 3
   # 시간이 지나 버려진 호출까지 포함한 서버 전체의 동시 LLM 호출 수
