@@ -87,7 +87,7 @@ class ChatbotControllerTest {
         val endpoints = ChatbotController::class.java.declaredMethods
             .filter { AnnotatedElementUtils.hasAnnotation(it, RequestMapping::class.java) }
 
-        assertEquals(5, endpoints.size)
+        assertEquals(6, endpoints.size)
         endpoints.forEach {
             assertEquals("hasRole('STUDENT')", it.getAnnotation(PreAuthorize::class.java)?.value, it.name)
         }
@@ -246,6 +246,19 @@ class ChatbotControllerTest {
             .andExpect(jsonPath("$.message").value("상담 요약은 900자까지 입력할 수 있습니다."))
 
         verifyNoInteractions(chatbotHandoffService)
+    }
+
+    @Test
+    fun `담당자 조회는 200과 담당자 목록을, 잘못된 대상은 400을 준다`() {
+        given(chatbotHandoffService.getAssignees(student, ChatbotHandoffTarget.STUDENT_COUNCIL))
+            .willReturn(ChatbotAssigneeListResponse(listOf(ChatbotAssigneeResponse(id = 12L, name = "김학생회"))))
+
+        mockMvc.perform(get("/chatbot/handoff/assignees").param("target", "STUDENT_COUNCIL"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.assignees[0].id").value(12))
+            .andExpect(jsonPath("$.assignees[0].name").value("김학생회"))
+        mockMvc.perform(get("/chatbot/handoff/assignees").param("target", "NOBODY"))
+            .andExpect(status().isBadRequest)
     }
 
     @Test
