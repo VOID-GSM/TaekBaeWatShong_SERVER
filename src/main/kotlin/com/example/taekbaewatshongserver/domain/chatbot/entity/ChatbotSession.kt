@@ -14,6 +14,8 @@ import jakarta.persistence.Index
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.time.LocalDateTime
 
 @Entity
@@ -33,11 +35,15 @@ class ChatbotSession(
     @JoinColumn(name = "user_id", nullable = false, updatable = false)
     val user: User,
 
+    // 네이티브 ENUM은 ddl-auto: update로 값을 추가할 수 없어 enum 컬럼은 모두 VARCHAR로 둔다.
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = ChatbotMessage.ENUM_COLUMN_LENGTH, nullable = false)
     var status: ChatbotSessionStatus = ChatbotSessionStatus.ACTIVE,
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = ChatbotMessage.ENUM_COLUMN_LENGTH)
     var handoffTarget: ChatbotHandoffTarget? = null,
 
     @ManyToOne(fetch = FetchType.LAZY)

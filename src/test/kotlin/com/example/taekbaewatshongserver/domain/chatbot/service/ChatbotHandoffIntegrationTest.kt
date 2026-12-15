@@ -159,6 +159,27 @@ class ChatbotHandoffIntegrationTest @Autowired constructor(
     }
 
     @Test
+    fun `챗봇 테이블의 enum 컬럼은 VARCHAR로 만들어진다`() {
+        val enumColumns = listOf(
+            "chatbot_messages" to "role",
+            "chatbot_messages" to "fallback_reason",
+            "chatbot_messages" to "handoff_target",
+            "chatbot_sessions" to "status",
+            "chatbot_sessions" to "handoff_target",
+        )
+        enumColumns.forEach { (table, column) ->
+            val dataType = entityManager.createNativeQuery(
+                """
+                SELECT DATA_TYPE FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME = :column
+                """.trimIndent(),
+            ).setParameter("table", table).setParameter("column", column).singleResult
+            val typeName = if (dataType is ByteArray) String(dataType) else dataType.toString()
+            assertEquals("varchar", typeName.lowercase(), "$table.$column")
+        }
+    }
+
+    @Test
     fun `담당자별 연계 수를 세고 학생이 탈퇴하면 챗봇 기록을 지운다`() {
         val student = newUser(Role.STUDENT)
         newUser(Role.ADMIN, AdminType.STAFF)

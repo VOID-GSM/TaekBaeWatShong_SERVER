@@ -12,6 +12,8 @@ import jakarta.persistence.Index
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.time.LocalDateTime
 
 /**
@@ -32,8 +34,10 @@ class ChatbotMessage(
     @JoinColumn(name = "session_id", nullable = false, updatable = false)
     val session: ChatbotSession,
 
+    // 네이티브 ENUM은 ddl-auto: update로 값을 추가할 수 없어 enum 컬럼은 모두 VARCHAR로 둔다.
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, updatable = false)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = ENUM_COLUMN_LENGTH, nullable = false, updatable = false)
     val role: ChatbotMessageRole,
 
     @Column(nullable = false, updatable = false, columnDefinition = "TEXT")
@@ -44,14 +48,16 @@ class ChatbotMessage(
     val llmCalled: Boolean = false,
 
     @Enumerated(EnumType.STRING)
-    @Column(updatable = false)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = ENUM_COLUMN_LENGTH, updatable = false)
     val fallbackReason: ChatbotFallbackReason? = null,
 
     @Column(nullable = false, updatable = false)
     val handoffSuggested: Boolean = false,
 
     @Enumerated(EnumType.STRING)
-    @Column(updatable = false)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = ENUM_COLUMN_LENGTH, updatable = false)
     val handoffTarget: ChatbotHandoffTarget? = null,
 
     @Column(length = MAX_SUMMARY_LENGTH, updatable = false)
@@ -63,6 +69,7 @@ class ChatbotMessage(
     companion object {
         const val MAX_REPLY_LENGTH = 2000
         const val MAX_SUMMARY_LENGTH = 900
+        const val ENUM_COLUMN_LENGTH = 32
 
         fun question(session: ChatbotSession, content: String): ChatbotMessage = ChatbotMessage(
             session = session,
