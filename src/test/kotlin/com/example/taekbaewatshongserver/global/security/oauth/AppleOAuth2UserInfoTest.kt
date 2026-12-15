@@ -41,12 +41,20 @@ class AppleOAuth2UserInfoTest {
     }
 
     @Test
-    fun `이름이 없으면 Unknown이고 hasKnownName은 false다`() {
+    fun `이름이 없으면 이메일 앞부분을 쓰고 hasKnownName은 false다`() {
         val info = userInfo(name = null)
 
-        assertEquals("Unknown", info.name)
+        assertEquals("admin", info.name)
         assertFalse(info.hasKnownName)
         assertEquals("apple-sub", info.id)
+    }
+
+    @Test
+    fun `이름이 없고 relay 이메일이면 무작위 문자열 대신 관리자로 쓴다`() {
+        val info = AppleOAuth2UserInfo(mapOf("sub" to "apple-sub", "email" to "x7k2p9@privaterelay.appleid.com"), null)
+
+        assertEquals("관리자", info.name)
+        assertFalse(info.hasKnownName)
     }
 
     @Test

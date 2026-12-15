@@ -18,9 +18,9 @@ class AppleOAuth2UserInfo(
         get() = requiredClaim("email")
 
     override val name: String
-        get() = fullName ?: "Unknown"
+        get() = fullName ?: fallbackName()
 
-    // Apple은 이름을 최초 인가 때 한 번만 준다. 그 뒤 로그인에서 기존 이름을 "Unknown"으로 덮어쓰지 않기 위한 플래그
+    // Apple은 이름을 최초 인가 때 한 번만 준다. 그 뒤 로그인에서 기존 이름을 대체값으로 덮어쓰지 않기 위한 플래그
     val hasKnownName: Boolean
         get() = fullName != null
 
@@ -39,6 +39,13 @@ class AppleOAuth2UserInfo(
         }
     }
 
+    // 첫 인가가 거절되면 이름을 다시 받을 수 없다. relay 이메일 앞부분은 무작위 문자열이라 이름으로 쓰지 않는다.
+    private fun fallbackName(): String {
+        val address = email
+        if (address.endsWith(PRIVATE_RELAY_DOMAIN, ignoreCase = true)) return DEFAULT_ADMIN_NAME
+        return address.substringBefore("@").ifBlank { DEFAULT_ADMIN_NAME }
+    }
+
     private fun requiredClaim(key: String): String = claims[key]?.toString()?.takeIf { it.isNotBlank() }
         ?: throw OAuth2AuthenticationException(
             OAuth2Error("missing_attribute"),
@@ -47,6 +54,8 @@ class AppleOAuth2UserInfo(
 
     companion object {
         const val USER_PARAMETER = "user"
+        private const val PRIVATE_RELAY_DOMAIN = "@privaterelay.appleid.com"
+        private const val DEFAULT_ADMIN_NAME = "관리자"
         private val objectMapper = ObjectMapper()
 
         /**

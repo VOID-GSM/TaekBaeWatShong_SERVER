@@ -501,7 +501,7 @@ class CustomOAuth2UserServiceTest {
     }
 
     @Test
-    fun `Apple 관리자 로그인은 부트스트랩 규칙으로 APPLE 계정을 만들고 이름이 없으면 Unknown으로 둔다`() {
+    fun `Apple 관리자 로그인은 부트스트랩 규칙으로 APPLE 계정을 만들고 이름이 없으면 이메일 앞부분을 쓴다`() {
         val request = adminLoginRequest()
 
         val principal = service.loadUser(appleUserRequest(appleIdToken(email = "teamvoid0107@gmail.com", emailVerified = "true")))
@@ -510,7 +510,7 @@ class CustomOAuth2UserServiceTest {
         assertEquals(Role.ADMIN, user.role)
         assertEquals(AuthProvider.APPLE, user.provider)
         assertEquals("apple-sub", user.providerId)
-        assertEquals("Unknown", user.name)
+        assertEquals("teamvoid0107", user.name)
         assertEquals("apple-sub", principal.attributes["sub"])
         assertNull(request.session!!.getAttribute(AuthController.LOGIN_TYPE_SESSION_KEY))
     }
@@ -527,7 +527,7 @@ class CustomOAuth2UserServiceTest {
     }
 
     @Test
-    fun `Apple 재로그인에서 이름을 받지 못하면 기존 관리자 이름을 Unknown으로 덮어쓰지 않는다`() {
+    fun `Apple 재로그인에서 이름을 받지 못하면 기존 관리자 이름을 대체값으로 덮어쓰지 않는다`() {
         existingUser("admin@icloud.com", Role.ADMIN)
         adminLoginRequest()
 
