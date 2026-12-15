@@ -59,7 +59,7 @@ class AppleOAuth2UserInfo(
         private val objectMapper = ObjectMapper()
 
         /**
-         * `{"name":{"firstName":"길동","lastName":"홍"},"email":"..."}` 에서 성+이름을 만든다. 형식이 틀리면 이름 없음으로 본다.
+         * `{"name":{"firstName":"길동","lastName":"홍"},"email":"..."}` 에서 이름을 만든다. 한글은 성+이름, 그 외는 `이름 성` 순서다. 형식이 틀리면 이름 없음으로 본다.
          */
         fun parseName(userJson: String?): String? {
             if (userJson.isNullOrBlank()) return null
@@ -68,13 +68,13 @@ class AppleOAuth2UserInfo(
             } catch (e: Exception) {
                 return null
             }
-            val parts = listOf(nameNode.path("lastName"), nameNode.path("firstName"))
+            val familyFirst = listOf(nameNode.path("lastName"), nameNode.path("firstName"))
                 .filter { it.isTextual }
                 .map { it.asText().trim() }
                 .filter { it.isNotEmpty() }
-            if (parts.isEmpty()) return null
-            val separator = if (parts.all { part -> part.all { it in '\uAC00'..'\uD7A3' } }) "" else " "
-            return parts.joinToString(separator)
+            if (familyFirst.isEmpty()) return null
+            val isKorean = familyFirst.all { part -> part.all { it in '\uAC00'..'\uD7A3' } }
+            return if (isKorean) familyFirst.joinToString("") else familyFirst.reversed().joinToString(" ")
         }
     }
 }

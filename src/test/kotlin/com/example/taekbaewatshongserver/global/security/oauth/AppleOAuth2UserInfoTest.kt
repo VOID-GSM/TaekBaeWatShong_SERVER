@@ -63,8 +63,8 @@ class AppleOAuth2UserInfoTest {
     }
 
     @Test
-    fun `한글이 아닌 이름은 성 이름 순서로 공백을 두고 잇는다`() {
-        assertEquals("Doe John", AppleOAuth2UserInfo.parseName("""{"name":{"firstName":"John","lastName":"Doe"}}"""))
+    fun `한글이 아닌 이름은 이름 성 순서로 공백을 두고 잇는다`() {
+        assertEquals("John Doe", AppleOAuth2UserInfo.parseName("""{"name":{"firstName":"John","lastName":"Doe"}}"""))
     }
 
     @Test
