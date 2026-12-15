@@ -2,6 +2,7 @@ package com.example.taekbaewatshongserver.global.security.oauth
 
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
 import org.springframework.security.oauth2.core.OAuth2Error
@@ -13,6 +14,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.jwt.JwtValidators
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.stereotype.Component
+import org.springframework.web.client.RestTemplate
+import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -53,8 +56,17 @@ class AppleIdTokenVerifier internal constructor(
             JwtClaimValidator<Collection<String>?>(JwtClaimNames.AUD) { audience -> audience != null && clientId in audience },
         )
 
-        private fun createDecoder(clientId: String): JwtDecoder = NimbusJwtDecoder.withJwkSetUri(JWK_SET_URI).build().apply {
-            setJwtValidator(validatorFor(clientId))
-        }
+        private fun createDecoder(clientId: String): JwtDecoder = NimbusJwtDecoder.withJwkSetUri(JWK_SET_URI)
+            .restOperations(jwkSetRestTemplate())
+            .build()
+            .apply { setJwtValidator(validatorFor(clientId)) }
+
+        // 기본 RestTemplate은 타임아웃이 없어, Apple 응답이 늦으면 로그인 요청 스레드가 묶인다.
+        private fun jwkSetRestTemplate() = RestTemplate(
+            SimpleClientHttpRequestFactory().apply {
+                setConnectTimeout(Duration.ofSeconds(3))
+                setReadTimeout(Duration.ofSeconds(5))
+            },
+        )
     }
 }
