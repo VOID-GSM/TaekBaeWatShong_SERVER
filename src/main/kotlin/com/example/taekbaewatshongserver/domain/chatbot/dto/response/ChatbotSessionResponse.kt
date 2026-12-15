@@ -14,7 +14,7 @@ data class ChatbotSessionResponse(
     val status: ChatbotSessionStatus,
     @field:Schema(description = "지금 담당자 연결을 요청할 수 있는지 여부 (`status`가 ACTIVE일 때만 true). 이 값으로 \"담당자 연결\" 버튼을 켠다.", example = "true")
     val handoffAvailable: Boolean,
-    @field:Schema(description = "연결된 대상. STUDENT_AFFAIRS(학생부) / STUDENT_COUNCIL(학생회) / VOID_TEAM(팀보이드, 서비스 문의). HANDED_OFF일 때만 값이 있고 그 외 null", example = "STUDENT_AFFAIRS")
+    @field:Schema(description = "연결된 대상. STUDENT_AFFAIRS(학생부) / STUDENT_COUNCIL(학생회) / VOID_TEAM(VOID, 서비스 문의). HANDED_OFF일 때만 값이 있고 그 외 null", example = "STUDENT_AFFAIRS")
     val handoffTarget: ChatbotHandoffTarget? = null,
     @field:Schema(description = "연결된 1:1 채팅방 ID (`/chat/rooms/{roomId}`). HANDED_OFF일 때만 값이 있고 그 외 null", example = "7")
     val chatRoomId: Long? = null,
