@@ -9,6 +9,9 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
+    # 켜져 있으면(Boot 기본값) 요청이 끝날 때까지 DB 커넥션을 쥔다. 챗봇은 LLM 응답을 수십 초 기다리므로 커넥션 풀이 바닥난다.
+    # 꺼져 있으므로 지연 로딩 연관은 서비스 트랜잭션 안에서만 읽어야 한다.
+    open-in-view: false
     hibernate:
       ddl-auto: update
     show-sql: true
