@@ -81,7 +81,7 @@ class ChatService(
 
     fun getMyRooms(user: User): ChatRoomListResponse {
         val rooms = chatRoomRepository.findAllByParticipant(user)
-            .filter { ChatPolicy.canAccessRoomWith(user, it.partnerOf(user)) }
+            .filter { ChatPolicy.canAccessRoom(user, it) }
 
         if (rooms.isEmpty()) {
             return ChatRoomListResponse(totalUnreadCount = 0, rooms = emptyList())
@@ -135,7 +135,7 @@ class ChatService(
         val room = findParticipatingRoom(user, roomId)
 
         val partner = room.partnerOf(user)
-        ChatPolicy.resolveRoomType(user, partner)
+        ChatPolicy.requireCanSend(user, room)
         if (chatBlockService.isBlockedBetween(user, partner)) {
             throw ChatException.Blocked()
         }
@@ -171,7 +171,7 @@ class ChatService(
         if (!room.contains(user)) {
             throw ChatException.NotParticipant()
         }
-        if (!ChatPolicy.canAccessRoomWith(user, room.partnerOf(user))) {
+        if (!ChatPolicy.canAccessRoom(user, room)) {
             throw ChatException.NotAllowed()
         }
 
