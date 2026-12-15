@@ -416,12 +416,12 @@ class ChatbotServiceTest {
 
     @Test
     fun `하루 한도를 다 쓰면 LLM을 부르지 않고 DAILY_LIMIT 대체 답변이다`() {
-        `when`(messageRepository.countLlmRepliesSince(eqOf(student), anyOf(LocalDateTime::class.java))).thenReturn(30L)
+        `when`(messageRepository.countLlmRepliesSince(eqOf(student), anyOf(LocalDateTime::class.java))).thenReturn(10L)
 
         val response = ask()
 
         assertEquals(ChatbotFallbackReason.DAILY_LIMIT, response.reply.fallbackReason)
-        assertEquals("오늘 챗봇 질문 한도(30회)를 모두 사용했어요. 담당자에게 연결할까요?", response.reply.content)
+        assertEquals("오늘 챗봇 질문 한도(10회)를 모두 사용했어요. 담당자에게 연결할까요?", response.reply.content)
         assertFalse(savedMessages.last().llmCalled)
         verify(llmClient, never()).complete(anyOf(LlmRequest::class.java))
     }

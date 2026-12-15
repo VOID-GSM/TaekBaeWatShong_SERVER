@@ -8,7 +8,8 @@ import java.time.Duration
 @ConfigurationProperties(prefix = "chatbot")
 data class ChatbotProperties(
     val llm: Llm = Llm(),
-    val dailyLimitPerUser: Int = 30,
+    // 학생 한 명이 하루에 LLM 답변을 받을 수 있는 질문 수. 질문 하나에 LLM 요청이 여러 번 나갈 수 있다.
+    val dailyLimitPerUser: Int = 10,
     // 서비스 전체가 하루(UTC)에 OpenRouter로 보내는 요청 수. 무료 모델의 공유 한도(하루 약 50회)보다 조금 작게 둔다.
     val dailyGlobalLlmCallLimit: Int = 45,
     val historyWindow: Int = 10,
