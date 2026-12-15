@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.chat.entity
 
+import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ChatException
 import jakarta.persistence.*
@@ -40,6 +41,13 @@ class ChatRoom(
     @Column(nullable = false, updatable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),
 ) {
+    /**
+     * 학생회 상담방 전용 규칙(전송 조건, 학번 가리기)을 적용할 방인지.
+     * 한쪽이 나중에 관리자가 되면 두 사람의 방은 이 방 하나뿐이라 계속 쓰이므로, 그때는 일반 규칙을 따른다.
+     */
+    val appliesCouncilRules: Boolean
+        get() = type == ChatRoomType.COUNCIL && participantLow.role == Role.STUDENT && participantHigh.role == Role.STUDENT
+
     fun contains(user: User): Boolean = user.id == participantLow.id || user.id == participantHigh.id
 
     fun partnerOf(user: User): User = when (user.id) {
