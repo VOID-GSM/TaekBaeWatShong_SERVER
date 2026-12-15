@@ -85,6 +85,8 @@ com.example.taekbaewatshongserver
 | `ADMIN_OAUTH2_REDIRECT_URI` | `http://localhost:3001/oauth2/redirect` | 관리자 앱 로그인 후 리다이렉트 주소 |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3001` | CORS·WebSocket 허용 Origin (쉼표로 구분) |
 | `APICK_API_KEY` | (비어 있음) | Apick 배송 조회 API 키. **비어 있으면 운송장 검증을 건너뛰고 모든 운송장을 통과시킵니다.** |
+| `OPENROUTER_API_KEY` | (비어 있음) | 챗봇이 쓰는 OpenRouter API 키. **비어 있으면 챗봇이 답변 대신 담당자 연결만 안내합니다.** |
+| `CHATBOT_MODEL` | `nvidia/nemotron-3.5-super-vl:free` | 챗봇 모델. function calling을 지원해야 합니다 |
 | `UNCLAIMED_REMINDER_CRON` | `0 0 8 * * *` | 미수령 재알림 실행 시각 (매일 오전 8시) |
 | `UNCLAIMED_REMINDER_DAYS` | `1,3,5` | 도착 후 며칠째에 재알림을 보낼지 |
 
