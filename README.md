@@ -97,6 +97,8 @@ com.example.taekbaewatshongserver
 
 관리자 허용 목록 환경 변수(`ADMIN_EMAILS`)는 없어졌습니다. 첫 관리자는 `application.yml`의 `app.admin.bootstrap-email` 고정값(`teamvoid0107@gmail.com`)으로 Google·DataGSM 관리자 로그인을 해서 등록합니다. 이 이메일은 **DB에 관리자가 한 명도 없을 때만** 관리자로 인정되고, 이메일·비밀번호 가입에는 적용되지 않습니다. 이후 관리자는 초대 코드로 등록하며, 초대 코드(`POST /admin/invite-codes`)는 **첫 관리자 계정만** 발급할 수 있습니다.
 
+> **Apple로 관리자를 등록할 때:** 첫 로그인은 꼭 유효한 초대 코드와 함께 하세요. Apple은 이름을 처음 인가할 때 한 번만 보내므로, 그 로그인이 거절되면(`not_admin`, `invalid_invite_code`) 다음 로그인에서는 이름을 받지 못해 이메일 앞부분(이메일 가리기를 쓰면 "관리자")이 이름이 됩니다. 이름을 되돌리려면 Apple 계정 설정의 "Apple로 로그인"에서 이 앱의 사용을 중단한 뒤 다시 로그인합니다.
+
 > **배포 전 확인:** 운영 DB에 이미 관리자가 있는데 그중에 첫 관리자 계정(`teamvoid0107@gmail.com`)이 없으면, 부트스트랩도 적용되지 않고 초대 코드를 발급할 사람도 없습니다. 첫 관리자 계정이 강등되거나 삭제된 경우도 같습니다. 이때는 그 계정을 수동 SQL로 관리자로 만들어야 합니다.
 >
 > 1. 계정이 아직 없으면 **사용자 앱 로그인**으로 먼저 만듭니다. 예: `/auth/login?provider=google&role=TEACHER` 또는 `/auth/login?provider=datagsm`. 관리자 앱(`/auth/admin/login`)으로 로그인하면, 관리자가 이미 있으므로 `not_admin`으로 끝나고 계정도 생기지 않습니다.
