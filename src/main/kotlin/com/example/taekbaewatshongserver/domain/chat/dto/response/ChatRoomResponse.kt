@@ -10,7 +10,7 @@ import java.time.LocalDateTime
 data class ChatRoomResponse(
     @field:Schema(description = "채팅방 ID", example = "1")
     val id: Long,
-    @field:Schema(description = "채팅방 종류. STAFF(학생생활안전부 관리자 ↔ 학생·선생님) / CLIENT(학생 ↔ 선생님)", example = "STAFF")
+    @field:Schema(description = "채팅방 종류. STAFF(학생생활안전부 관리자 ↔ 학생·선생님) / CLIENT(학생 ↔ 선생님) / COUNCIL(학생 ↔ 학생회 학생, 챗봇 연결로만 생김. 둘 다 학생이면 서로의 학번은 null. 한쪽이 나중에 관리자가 되어도 종류는 COUNCIL로 남고 STAFF 방처럼 동작한다)", example = "STAFF")
     val type: ChatRoomType,
     @field:Schema(description = "대화 상대")
     val partner: ChatPartnerResponse,
@@ -36,7 +36,8 @@ data class ChatRoomResponse(
         ): ChatRoomResponse = ChatRoomResponse(
             id = room.id,
             type = room.type,
-            partner = ChatPartnerResponse.from(room.partnerOf(viewer)),
+            // 학생끼리인 학생회 상담방에서는 서로의 학번을 보여주지 않는다.
+            partner = ChatPartnerResponse.from(room.partnerOf(viewer), hideStudentNumber = room.appliesCouncilRules),
             lastMessage = room.lastMessage,
             lastMessageAt = room.lastMessageAt,
             unreadCount = unreadCount,
