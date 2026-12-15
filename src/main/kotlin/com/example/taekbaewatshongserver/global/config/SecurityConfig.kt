@@ -3,6 +3,8 @@ package com.example.taekbaewatshongserver.global.config
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.security.jwt.JwtAuthenticationFilter
 import com.example.taekbaewatshongserver.global.security.jwt.JwtTokenProvider
+import com.example.taekbaewatshongserver.global.security.oauth.AppleAuthorizationRequestResolver
+import com.example.taekbaewatshongserver.global.security.oauth.AppleClientSecretGenerator
 import com.example.taekbaewatshongserver.global.security.oauth.CustomOAuth2UserService
 import com.example.taekbaewatshongserver.global.security.oauth.DelegatingAuthorizationCodeTokenResponseClient
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationFailureHandler
@@ -15,6 +17,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.web.cors.CorsConfiguration
@@ -31,10 +34,11 @@ class SecurityConfig(
     private val jwtTokenProvider: JwtTokenProvider,
     private val userRepository: UserRepository,
     private val corsAllowedOrigins: CorsAllowedOrigins,
+    private val appleClientSecretGenerator: AppleClientSecretGenerator,
 ) {
 
     @Bean
-    fun filterChain(http: HttpSecurity): SecurityFilterChain {
+    fun filterChain(http: HttpSecurity, clientRegistrationRepository: ClientRegistrationRepository): SecurityFilterChain {
         http
             .csrf { it.disable() }
             .cors { it.configurationSource(corsConfigurationSource()) }
@@ -62,8 +66,13 @@ class SecurityConfig(
                 it.anyRequest().authenticated()
             }
             .oauth2Login { oauth2 ->
+                oauth2.authorizationEndpoint {
+                    it.authorizationRequestResolver(AppleAuthorizationRequestResolver(clientRegistrationRepository))
+                }
                 oauth2.userInfoEndpoint { it.userService(customOAuth2UserService) }
-                oauth2.tokenEndpoint { it.accessTokenResponseClient(DelegatingAuthorizationCodeTokenResponseClient()) }
+                oauth2.tokenEndpoint {
+                    it.accessTokenResponseClient(DelegatingAuthorizationCodeTokenResponseClient(appleClientSecretGenerator))
+                }
                 oauth2.successHandler(oAuth2AuthenticationSuccessHandler)
                 oauth2.failureHandler(oAuth2AuthenticationFailureHandler)
             }

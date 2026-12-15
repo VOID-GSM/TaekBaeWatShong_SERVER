@@ -6,6 +6,8 @@ import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.security.jwt.JwtTokenProvider
+import com.example.taekbaewatshongserver.global.security.oauth.AppleClientSecretGenerator
+import com.example.taekbaewatshongserver.global.security.oauth.AppleOAuth2Properties
 import com.example.taekbaewatshongserver.global.security.oauth.CustomOAuth2UserService
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationFailureHandler
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationSuccessHandler
@@ -210,6 +212,9 @@ class SecurityConfigTest {
 
         @Bean
         fun userRepository(): UserRepository = mock(UserRepository::class.java)
+
+        @Bean
+        fun appleClientSecretGenerator(): AppleClientSecretGenerator = AppleClientSecretGenerator(AppleOAuth2Properties())
 
         @Bean
         fun corsAllowedOrigins(): CorsAllowedOrigins = CorsAllowedOrigins("$ALLOWED_ORIGIN,http://localhost:3001")
