@@ -208,4 +208,53 @@ class ParcelDelegateController(
         parcelDelegateService.revoke(user, parcelId)
         return ResponseEntity.noContent().build()
     }
+
+    @Operation(
+        summary = "대리 수령 거절",
+        description = """
+            나를 대리 수령인으로 지정한 택배에서 스스로 빠진다. 부탁받은 택배 목록에서도 사라진다.
+
+            - 주인에게 알림은 가지 않고, 주인이 보는 택배의 `delegateName`이 null이 된다.
+            - 주인이 다시 지정할 수는 있지만 `DELEGATED` 알림은 또 가지 않는다. 지정 자체를 막으려면 채팅에서 상대를 차단한다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "204", description = "거절 성공"),
+        ApiResponse(
+            responseCode = "403",
+            description = "이 택배의 대리 수령인이 아님 (이미 거절했거나 주인이 바꾼 경우 포함)",
+            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "존재하지 않는 택배 ID",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "존재하지 않는 택배 ID입니다."}""")],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "이미 수령 완료(CLAIMED)된 택배",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "이미 수령 완료된 택배입니다."}""")],
+                ),
+            ],
+        ),
+    )
+    @PreAuthorize("hasAnyRole('STUDENT', 'TEACHER', 'ADMIN')")
+    @DeleteMapping("/{parcelId}/delegate/me")
+    fun decline(
+        @AuthenticationPrincipal user: User,
+        @Parameter(description = "택배 ID", example = "1")
+        @PathVariable
+        parcelId: Long,
+    ): ResponseEntity<Void> {
+        parcelDelegateService.decline(user, parcelId)
+        return ResponseEntity.noContent().build()
+    }
 }
