@@ -23,6 +23,8 @@ interface NotificationRepository : JpaRepository<Notification, Long> {
 
     fun existsByParcelAndTypeAndUnclaimedDays(parcel: Parcel, type: NotificationType, unclaimedDays: Int): Boolean
 
+    fun existsByParcelAndRecipientAndType(parcel: Parcel, recipient: User, type: NotificationType): Boolean
+
     // 받은 알림과, 이 사용자의 택배를 가리키는 알림을 함께 지운다. 택배를 지우기 전에 호출해야 한다.
     @Modifying(flushAutomatically = true)
     @Query(

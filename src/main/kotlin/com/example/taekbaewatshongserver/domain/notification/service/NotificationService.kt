@@ -68,6 +68,8 @@ class NotificationService(
         )
     }
 
+    fun exists(recipient: User, parcel: Parcel, type: NotificationType): Boolean = notificationRepository.existsByParcelAndRecipientAndType(parcel, recipient, type)
+
     @Transactional
     fun create(
         recipient: User,

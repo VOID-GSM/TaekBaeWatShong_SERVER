@@ -7,6 +7,8 @@ import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelReposito
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
 
@@ -86,12 +88,15 @@ class ParcelEventListener(
         log.info("[알림 발생] 수신자: {} | 내용: [{}] 택배 수령이 완료되었습니다.", owner.name, parcel.alias)
     }
 
+    // 지정과 해제를 빠르게 반복해도 알림이 하나만 생기도록, 택배를 잠근 채 이미 보냈는지 확인하고 만든다.
     @Async
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun handleParcelDelegatedEvent(event: ParcelDelegatedEvent) {
-        val parcel = findParcelOrNull(event.parcelId) ?: return
+        val parcel = parcelRepository.findByIdForUpdate(event.parcelId) ?: return
         // 알림을 만들기 전에 주인이 다른 사람으로 바꾸거나 해제했으면 보내지 않는다.
         val delegate = parcel.delegate?.takeIf { it.id == event.delegateId } ?: return
+        if (notificationService.exists(delegate, parcel, NotificationType.DELEGATED)) return
 
         notificationService.create(
             recipient = delegate,
