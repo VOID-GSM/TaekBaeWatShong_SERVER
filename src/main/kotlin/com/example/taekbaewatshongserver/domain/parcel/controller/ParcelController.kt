@@ -4,6 +4,7 @@ import com.example.taekbaewatshongserver.domain.parcel.dto.request.*
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.*
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
+import com.example.taekbaewatshongserver.domain.parcel.service.ParcelEditService
 import com.example.taekbaewatshongserver.domain.parcel.service.ParcelService
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.config.ApiTags
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/parcel")
 class ParcelController(
     private val parcelService: ParcelService,
+    private val parcelEditService: ParcelEditService,
 ) {
 
     @Operation(
@@ -311,6 +313,57 @@ class ParcelController(
         @RequestBody request: ParcelZoneAssignRequest,
     ): ResponseEntity<ParcelZoneAssignResponse> {
         val response = parcelService.assignZone(parcelId, request)
+        return ResponseEntity.ok(response)
+    }
+
+    @Operation(
+        summary = "택배 별칭 수정",
+        description = """
+            내가 등록한 택배의 별칭을 바꾼다. 택배 상태와 관계없이 바꿀 수 있다.
+
+            - 별칭만 바꿀 수 있다. 운송장 번호나 택배사를 잘못 입력했으면 택배를 삭제(`DELETE /parcel/{parcelId}`)하고 다시 등록한다.
+            - 앞뒤 공백은 지우고 저장한다.
+            - 알림은 생성되지 않는다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "수정 성공. 변경된 택배 정보를 반환한다."),
+        ApiResponse(
+            responseCode = "400",
+            description = "`alias`가 비어 있거나 255자를 넘음 (`ErrorResponse`) / `alias`가 없거나 null이거나 JSON 형식이 잘못됨 (`DefaultErrorResponse`, 사유 문구 없음)",
+            content = [
+                Content(
+                    schema = Schema(oneOf = [ErrorResponse::class, DefaultErrorResponse::class]),
+                    examples = [ExampleObject(name = "빈 별칭", value = """{"message": "별칭을 입력해 주세요."}""")],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "403",
+            description = "본인이 등록한 택배가 아님 / 키오스크 계정(ADMIN + adminType KIOSK)",
+            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "존재하지 않는 택배 ID",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "존재하지 않는 택배 ID입니다."}""")],
+                ),
+            ],
+        ),
+    )
+    @PreAuthorize("hasAnyRole('STUDENT', 'TEACHER', 'ADMIN')")
+    @PatchMapping("/{parcelId}")
+    fun updateAlias(
+        @AuthenticationPrincipal user: User,
+        @Parameter(description = "택배 ID", example = "1")
+        @PathVariable
+        parcelId: Long,
+        @Valid @RequestBody request: ParcelAliasUpdateRequest,
+    ): ResponseEntity<ParcelResponse> {
+        val response = parcelEditService.updateAlias(user, parcelId, request)
         return ResponseEntity.ok(response)
     }
 
