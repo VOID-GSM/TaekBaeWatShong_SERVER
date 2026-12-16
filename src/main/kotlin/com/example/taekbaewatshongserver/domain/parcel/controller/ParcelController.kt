@@ -34,10 +34,11 @@ class ParcelController(
     @Operation(
         summary = "택배 등록",
         description = """
-            로그인한 사용자가 받을 택배를 운송장 번호로 등록한다. 등록된 택배는 PENDING(도착 예정) 상태로 시작한다.
+            로그인한 사용자가 받을 택배를 운송장 번호로 등록한다. 등록된 택배는 PENDING(도착 예정) 상태로 시작하고, 택배사에서 이미 배송 완료된 택배는 바로 ARRIVED(도착 완료)가 된다.
 
             - 운송장 번호의 공백과 하이픈(–, － 같은 대시 문자 포함)은 지우고 저장한다. 응답의 `invoiceNumber`는 지운 뒤의 값이라 보낸 값과 다를 수 있다.
-            - 택배사·운송장 번호는 외부 배송 조회 API(APICK)로 검증한다. 외부 API 장애 시에는 검증을 건너뛰고 등록한다.
+            - 택배사·운송장 번호는 스마트택배 API로 검증한다. API 장애이거나 조회를 지원하지 않는 택배사면 검증을 건너뛰고 등록한다.
+            - 택배사에 아직 배송 정보가 없는 운송장도 등록할 수 있다. 이때 `deliveryStage`는 null이다.
             - `alias`를 비우면 사용자 이름이 별칭으로 저장된다.
             - 등록하면 본인에게 `REGISTERED` 알림이 생성된다.
         """,
@@ -144,9 +145,11 @@ class ParcelController(
             운송장 바코드를 스캔해 택배를 ARRIVED(도착 완료) 상태로 바꾸고 도착 시각을 기록한다.
 
             - 운송장 번호의 공백과 하이픈(대시 문자 포함)은 지우고 비교한다.
-            - PENDING 상태의 택배만 처리할 수 있다.
+            - 택배사 조회로는 아직 배송 중이어도 스캔하면 도착 처리되고 `deliveryStage`는 DELIVERED가 된다.
+            - 스캔하지 않아도 택배사에서 배송 완료로 조회되면 자동으로 ARRIVED가 된다. 이 택배는 한 번 더 스캔해 구역을 배정할 수 있고, 도착 시각은 바뀌지 않는다.
+            - 이미 스캔했거나 수령한 택배는 처리할 수 없다.
             - `zone`을 함께 보내면 보관 구역도 바로 배정한다. 생략하면 구역은 비어 있는 채로 남는다.
-            - 처리하면 택배 주인에게 `ARRIVED` 알림이 생성된다.
+            - 처리하면 택배 주인에게 `ARRIVED` 알림이 생성된다. 자동으로 도착한 택배를 스캔하면 구역을 보냈을 때만 `ZONE_ASSIGNED` 알림이 생성된다.
         """,
     )
     @ApiResponses(
@@ -178,7 +181,7 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "PENDING 상태가 아님 (이미 도착 처리됐거나 수령 완료됨)",
+            description = "이미 스캔으로 도착 처리됐거나 수령 완료됨",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
