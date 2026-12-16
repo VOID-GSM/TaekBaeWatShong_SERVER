@@ -20,4 +20,9 @@ class UserAuthoritiesTest {
         assertEquals(listOf("ROLE_ADMIN"), authoritiesOf(Role.ADMIN))
         assertEquals(listOf("ROLE_TEACHER"), authoritiesOf(Role.TEACHER))
     }
+
+    @Test
+    fun `키오스크 계정은 ROLE_ADMIN 없이 ADMIN_KIOSK 권한만 받는다`() {
+        assertEquals(listOf("ADMIN_KIOSK"), authoritiesOf(Role.ADMIN, AdminType.KIOSK))
+    }
 }
