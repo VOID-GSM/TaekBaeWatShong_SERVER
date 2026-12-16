@@ -19,7 +19,7 @@ Everything currently implemented:
 | PATCH | `/parcel/claim` | authenticated + owner | pickup scan by invoice number |
 | GET | `/api/users/me` | authenticated | current user |
 | GET | `/auth/login?role=` | public | start Google OAuth (client) |
-| GET | `/auth/admin/login` | public | start Google OAuth (admin) |
+| GET | `/auth/admin/login?provider=` | public | start social login (admin) — `google`, `datagsm`, or `apple` (Sign in with Apple is admin-only; `/auth/login?provider=apple` is 400) |
 | GET | `/auth/token?code=` | public | exchange one-time code for JWT + refresh token |
 | POST | `/auth/refresh` | public | rotate refresh token, issue new JWT (30일 슬라이딩, 30초 유예, 재사용 시 family 폐기) |
 | POST | `/auth/logout` | public | revoke the refresh token family (always 204) |
