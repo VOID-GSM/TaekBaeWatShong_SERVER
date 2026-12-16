@@ -100,6 +100,11 @@ notification:
       # Expo 대시보드에서 "Enhanced security for push notifications"를 켠 경우에만 필요
       access-token: ${EXPO_ACCESS_TOKEN:}
 
+kiosk:
+  alert:
+    # 7일 지난 미스캔 기록·사진 삭제 주기 (Asia/Seoul 기준)
+    cleanup-cron: ${KIOSK_ALERT_CLEANUP_CRON:0 0 * * * *}
+
 chatbot:
   llm:
     # 비어 있으면 챗봇이 LLM을 부르지 않고 담당자 연결 안내로만 동작한다(앱 기동은 실패하지 않음).
