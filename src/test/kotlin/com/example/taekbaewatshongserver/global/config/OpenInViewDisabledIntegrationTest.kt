@@ -37,7 +37,7 @@ import kotlin.test.assertTrue
     classes = [TaekBaeWatShongServerApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 )
-@TestPropertySource(properties = ["apick.api-key=", "notification.push.enabled=false"])
+@TestPropertySource(properties = ["smart-taekbae.api-key=", "notification.push.enabled=false"])
 class OpenInViewDisabledIntegrationTest @Autowired constructor(
     private val jwtTokenProvider: JwtTokenProvider,
     private val refreshTokenService: RefreshTokenService,

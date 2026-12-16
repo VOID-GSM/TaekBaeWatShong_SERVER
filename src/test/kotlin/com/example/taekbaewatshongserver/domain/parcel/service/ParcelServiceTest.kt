@@ -1,7 +1,9 @@
 package com.example.taekbaewatshongserver.domain.parcel.service
 
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelClaimRequest
+import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelCompleteRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelRegisterRequest
+import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
@@ -34,11 +36,12 @@ class ParcelServiceTest {
 
     private val owner = User(id = 1L, email = "student@gsm.hs.kr", name = "이학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
     private val parcelRepository: ParcelRepository = mock(ParcelRepository::class.java)
-    private val apickTrackingService: ApickTrackingService = mock(ApickTrackingService::class.java)
+    private val trackingService: SmartTaekbaeTrackingService = mock(SmartTaekbaeTrackingService::class.java)
+    private val eventPublisher: ApplicationEventPublisher = mock(ApplicationEventPublisher::class.java)
     private val service = ParcelService(
         parcelRepository,
-        apickTrackingService,
-        mock(ApplicationEventPublisher::class.java),
+        trackingService,
+        eventPublisher,
     )
     private val objectMapper = Jackson2ObjectMapperBuilder.json().build<ObjectMapper>()
 
@@ -151,7 +154,7 @@ class ParcelServiceTest {
 
     @Test
     fun `등록할 때도 운송장 번호의 공백과 하이픈을 지우고 저장한다`() {
-        `when`(apickTrackingService.validateInvoice("CJ대한통운", "123456789012")).thenReturn(true)
+        `when`(trackingService.track("CJ대한통운", "123456789012")).thenReturn(TrackingResult.Found(null))
         `when`(parcelRepository.save(any(Parcel::class.java))).thenAnswer { it.getArgument<Parcel>(0) }
 
         val response = service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "1234-5678 9012"))
@@ -164,7 +167,7 @@ class ParcelServiceTest {
     fun `하이픈만 있는 운송장 번호는 외부 검증 전에 거부하고 저장하지 않는다`() {
         assertThrows<ParcelException.InvalidInvoice> { service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "- -")) }
 
-        verify(apickTrackingService, never()).validateInvoice(anyString(), anyString())
+        verify(trackingService, never()).track(anyString(), anyString())
         verify(parcelRepository, never()).save(any(Parcel::class.java))
     }
 
@@ -173,5 +176,62 @@ class ParcelServiceTest {
         assertThrows<ParcelException.InvalidInvoice> { service.claimParcel(owner, ParcelClaimRequest("-")) }
 
         verify(parcelRepository, never()).findByInvoiceNumber(anyString())
+    }
+
+    private fun register(result: TrackingResult) = run {
+        `when`(trackingService.track("CJ대한통운", "123456789012")).thenReturn(result)
+        `when`(parcelRepository.save(any(Parcel::class.java))).thenAnswer { it.getArgument<Parcel>(0) }
+        service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "123456789012"))
+    }
+
+    @Test
+    fun `등록할 때 조회된 배송 단계를 함께 저장한다`() {
+        val response = register(TrackingResult.Found(DeliveryStage.IN_TRANSIT))
+
+        assertEquals(ParcelStatus.PENDING, response.status)
+        assertEquals(DeliveryStage.IN_TRANSIT, response.deliveryStage)
+        verify(eventPublisher, never()).publishEvent(ParcelArrivedEvent(0L))
+    }
+
+    @Test
+    fun `이미 배송 완료된 택배를 등록하면 바로 도착 처리하고 알린다`() {
+        val response = register(TrackingResult.Found(DeliveryStage.DELIVERED))
+
+        assertEquals(ParcelStatus.ARRIVED, response.status)
+        verify(eventPublisher).publishEvent(ParcelArrivedEvent(0L))
+    }
+
+    @Test
+    fun `잘못된 운송장은 거부하고 조회할 수 없는 운송장은 등록한다`() {
+        assertThrows<ParcelException.InvalidInvoice> { register(TrackingResult.InvalidInvoice) }
+        assertEquals(ParcelStatus.PENDING, register(TrackingResult.Unavailable(affectsAll = true)).status)
+    }
+
+    @Test
+    fun `택배사가 배송 중이어도 스캔하면 완료로 응답한다`() {
+        val pending = parcel(1L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.IN_TRANSIT) }
+        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(pending)
+
+        val response = service.completeParcelScan(ParcelCompleteRequest("INV1", Zone.B))
+
+        assertEquals(ParcelStatus.ARRIVED, response.status)
+        assertEquals(DeliveryStage.DELIVERED, response.deliveryStage)
+        verify(eventPublisher).publishEvent(ParcelArrivedEvent(1L))
+    }
+
+    @Test
+    fun `배송 완료가 조회되면 도착 알림을 보내고 이후 스캔은 구역 배정만 알린다`() {
+        val parcel = parcel(1L, ParcelStatus.PENDING)
+        `when`(parcelRepository.findByIdForUpdate(1L)).thenReturn(parcel)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(parcel)
+
+        service.applyDeliveryStage(1L, DeliveryStage.DELIVERED)
+        service.applyDeliveryStage(1L, DeliveryStage.DELIVERED)
+        val response = service.completeParcelScan(ParcelCompleteRequest("INV1", Zone.B))
+
+        assertEquals(Zone.B, response.zone)
+        verify(eventPublisher).publishEvent(ParcelArrivedEvent(1L))
+        verify(eventPublisher).publishEvent(ParcelZoneAssignedEvent(1L))
+        assertThrows<ParcelException.InvalidStatus> { service.completeParcelScan(ParcelCompleteRequest("INV1", Zone.C)) }
     }
 }
