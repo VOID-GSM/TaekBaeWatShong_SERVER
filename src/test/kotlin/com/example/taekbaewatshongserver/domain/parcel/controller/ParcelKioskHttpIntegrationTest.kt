@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.parcel.controller
 
+import com.example.taekbaewatshongserver.domain.chat.entity.ChatBlock
 import com.example.taekbaewatshongserver.domain.notification.entity.NotificationType
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
@@ -29,6 +30,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -63,10 +65,10 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
         }
     }
 
-    private fun newParcel(owner: User): Parcel = tx {
+    private fun newParcel(owner: User, invoiceNumber: String = "K$runId"): Parcel = tx {
         Parcel(
             deliveryCompany = "CJ대한통운",
-            invoiceNumber = "K$runId",
+            invoiceNumber = invoiceNumber,
             alias = "운동화",
             owner = entityManager.getReference(User::class.java, owner.id),
         ).also { entityManager.persist(it) }
@@ -145,6 +147,7 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
                 "delete from Notification n where n.recipient.id in :ids",
                 "delete from Parcel p where p.owner.id in :ids",
                 "delete from ParcelClaimQr q where q.user.id in :ids",
+                "delete from ChatBlock b where b.blocker.id in :ids",
                 "delete from User u where u.id in :ids",
             ).forEach { entityManager.createQuery(it).setParameter("ids", userIds).executeUpdate() }
         }
@@ -313,7 +316,6 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
         assertEquals(403, scan(kiosk, qrToken = friendQr).first)
 
         assertEquals(200, delegate(owner, parcel, friend).first)
-        awaitNotifications(friend, 2)
         assertEquals(204, call(owner, "DELETE", "/parcel/${parcel.id}/delegate").first)
         assertEquals(403, scan(kiosk, qrToken = friendQr).first)
         assertEquals(ParcelStatus.ARRIVED, tx { entityManager.find(Parcel::class.java, parcel.id).status })
@@ -342,10 +344,58 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
         call(owner, "DELETE", "/parcel/${parcel.id}/delegate")
         assertTrue(delegated().isEmpty())
         delegate(owner, parcel, friend)
-        assertEquals(2, awaitNotifications(friend, 2).size)
         assertEquals(200, scan(kiosk, qrToken = issueQr(friend)).first)
         assertTrue(delegated().isEmpty())
         awaitNotifications(owner, 2)
+    }
+
+    @Test
+    fun `지정과 해제를 반복해도 같은 택배의 지정 알림은 한 번만 간다`() {
+        val owner = newUser(Role.STUDENT)
+        val friend = newUser(Role.STUDENT)
+        val other = newUser(Role.STUDENT)
+        val parcel = newParcel(owner)
+
+        repeat(5) {
+            assertEquals(200, delegate(owner, parcel, friend).first)
+            assertEquals(204, call(owner, "DELETE", "/parcel/${parcel.id}/delegate").first)
+        }
+        assertEquals(200, delegate(owner, parcel, friend).first)
+        awaitNotifications(friend, 1)
+        delegate(owner, parcel, other)
+        awaitNotifications(other, 1)
+        delegate(owner, parcel, friend)
+
+        // 뒤늦게 처리되는 비동기 알림까지 기다린 뒤 센다.
+        Thread.sleep(1000)
+        assertEquals(listOf(NotificationType.DELEGATED), notificationTypes(friend))
+    }
+
+    @Test
+    fun `수령에 쓴 QR은 폐기되어 다른 택배에 다시 쓸 수 없고, 동시에 써도 하나만 수령된다`() {
+        val owner = newUser(Role.STUDENT)
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val invoices = listOf("K$runId", "L$runId", "M$runId").onEach { newParcel(owner, it) }
+        invoices.forEach { scan(kiosk, it) }
+        awaitNotifications(owner, 3)
+
+        val qr = issueQr(owner)
+        assertEquals(200, scan(kiosk, invoices[0], qr).first)
+        assertEquals(400, scan(kiosk, invoices[1], qr).first)
+
+        val shared = issueQr(owner)
+        val start = CountDownLatch(1)
+        val claims = invoices.drop(1).map { invoice ->
+            executor.submit(
+                Callable {
+                    start.await()
+                    scan(kiosk, invoice, shared).first
+                },
+            )
+        }
+        start.countDown()
+        assertEquals(listOf(200, 400), claims.map { it.get(20, TimeUnit.SECONDS) }.sorted())
+        awaitNotifications(owner, 5)
     }
 
     @Test
@@ -363,22 +413,29 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
     }
 
     @Test
-    fun `대리 수령인은 이름 일부나 학번 전체로 찾고 본인·관리자·탈퇴한 사용자는 나오지 않는다`() {
+    fun `대리 수령인은 이름 일부나 학번 전체로 찾고 본인·관리자·탈퇴하거나 차단한 사용자는 나오지 않는다`() {
         val owner = newUser(Role.STUDENT)
         val friend = newUser(Role.STUDENT)
         val teacher = newUser(Role.TEACHER)
         newUser(Role.ADMIN, AdminType.STAFF)
         val withdrawn = newUser(Role.STUDENT)
         val studentNumber = "N${runId.take(8)}"
+        val blocker = newUser(Role.STUDENT)
+        val blocked = newUser(Role.STUDENT)
         tx {
             entityManager.find(User::class.java, friend.id).studentNumber = studentNumber
             entityManager.find(User::class.java, withdrawn.id).withdrawnAt = LocalDateTime.now()
+            fun ref(user: User) = entityManager.getReference(User::class.java, user.id)
+            entityManager.persist(ChatBlock(blocker = ref(blocker), blocked = ref(owner)))
+            entityManager.persist(ChatBlock(blocker = ref(owner), blocked = ref(blocked)))
         }
         fun found(keyword: String) = search(owner, keyword).second["candidates"].map { it["id"].longValue() }
 
         assertEquals(listOf(friend.id, teacher.id), found(runId))
         assertEquals(listOf(friend.id), found(" $studentNumber "))
-        assertEquals(studentNumber, search(owner, studentNumber).second["candidates"].single()["studentNumber"].textValue())
+        assertFalse(search(owner, studentNumber).second["candidates"].single().has("studentNumber"))
+        val parcel = newParcel(owner)
+        listOf(blocker, blocked).forEach { assertEquals(400, delegate(owner, parcel, it).first) }
         assertTrue(found(studentNumber.dropLast(1)).isEmpty())
         assertTrue(found("%%").isEmpty())
         assertEquals(400, search(owner, " 김 ").first)
