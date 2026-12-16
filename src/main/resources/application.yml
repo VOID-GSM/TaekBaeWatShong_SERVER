@@ -20,6 +20,12 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
 
+  servlet:
+    multipart:
+      # 키오스크 미스캔 사진(#74) 상한. KioskAlertImage.MAX_BYTES와 맞춘다. 요청 전체는 파일 + occurredAt + 경계 문자열 여유분
+      max-file-size: 2MB
+      max-request-size: 3MB
+
   security:
     oauth2:
       client:
@@ -100,6 +106,11 @@ notification:
       # Expo 대시보드에서 "Enhanced security for push notifications"를 켠 경우에만 필요
       access-token: ${EXPO_ACCESS_TOKEN:}
 
+kiosk:
+  alert:
+    # 7일 지난 미스캔 기록·사진 삭제 주기 (Asia/Seoul 기준)
+    cleanup-cron: ${KIOSK_ALERT_CLEANUP_CRON:0 0 * * * *}
+
 chatbot:
   llm:
     # 비어 있으면 챗봇이 LLM을 부르지 않고 담당자 연결 안내로만 동작한다(앱 기동은 실패하지 않음).
@@ -129,6 +140,10 @@ chatbot:
     balance-window-days: 30
 
 server:
+  tomcat:
+    # 요청이 multipart 상한(3MB)을 넘으면 Tomcat은 남은 본문을 이 크기까지 읽어 버린 뒤 413을 보낸다.
+    # 남은 본문이 이보다 크면 응답 후 연결을 끊어 클라이언트가 413 대신 connection reset을 받을 수 있다(기본 2MB).
+    max-swallow-size: 10MB
   # 리버스 프록시(HTTPS 종료) 뒤에서 X-Forwarded-Proto/Host를 신뢰해 {baseUrl}과 리다이렉트를 https로 만든다.
   forward-headers-strategy: framework
   servlet:

@@ -1,5 +1,9 @@
 package com.example.taekbaewatshongserver.global.config
 
+import com.example.taekbaewatshongserver.domain.kiosk.controller.KioskAlertController
+import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResponse
+import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertListResponse
+import com.example.taekbaewatshongserver.domain.kiosk.service.KioskAlertService
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
@@ -13,8 +17,12 @@ import com.example.taekbaewatshongserver.global.security.oauth.OAuth2Authenticat
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationSuccessHandler
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.reset
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Bean
@@ -29,6 +37,7 @@ import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfig
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.options
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
@@ -39,9 +48,10 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.context.WebApplicationContext
 import org.springframework.web.servlet.config.annotation.EnableWebMvc
 import java.util.Optional
+import kotlin.test.assertNull
 
 /**
- * 실제 [SecurityConfig] 필터 체인만 띄워 접근 규칙을 확인한다. 컨트롤러는 경로만 같은 대역이라 서비스·DB가 필요 없다.
+ * 실제 [SecurityConfig] 필터 체인만 띄워 접근 규칙을 확인한다. 컨트롤러는 경로만 같은 대역이거나 서비스를 목으로 둔 실제 컨트롤러라 DB가 필요 없다.
  */
 @SpringJUnitWebConfig(SecurityConfigTest.TestConfig::class)
 class SecurityConfigTest {
@@ -52,6 +62,9 @@ class SecurityConfigTest {
     @Autowired
     private lateinit var userRepository: UserRepository
 
+    @Autowired
+    private lateinit var kioskAlertService: KioskAlertService
+
     private lateinit var mockMvc: MockMvc
 
     private val expiredToken = JwtTokenProvider(SECRET, -60_000L).createToken(USER_ID, "user@gsm.hs.kr")
@@ -59,7 +72,7 @@ class SecurityConfigTest {
 
     @BeforeEach
     fun setUp() {
-        reset(userRepository)
+        reset(userRepository, kioskAlertService)
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
     }
 
@@ -165,6 +178,90 @@ class SecurityConfigTest {
             .andExpect { status { isOk() } }
     }
 
+    @Test
+    fun `키오스크 기록 API 3개는 학생생활안전부 관리자만 통과한다`() {
+        givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
+        `when`(kioskAlertService.createAlert(any(), any())).thenReturn(KioskAlertCreateResponse(id = 1L))
+        `when`(kioskAlertService.getAlerts()).thenReturn(KioskAlertListResponse(alerts = emptyList()))
+        `when`(kioskAlertService.getAlertImage(1L)).thenReturn(JPEG_BYTES)
+        val token = validToken(ADMIN_ID)
+
+        mockMvc.multipart(KIOSK_ALERTS) {
+            file("image", JPEG_BYTES)
+            param("occurredAt", "2026-12-16T14:30:00")
+            header("Authorization", "Bearer $token")
+        }.andExpect { status { isCreated() } }
+        mockMvc.get(KIOSK_ALERTS) { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+        mockMvc.get(KIOSK_ALERT_IMAGE) { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+
+        verify(kioskAlertService).createAlert(any(), eq("2026-12-16T14:30:00"))
+        verify(kioskAlertService).getAlerts()
+        verify(kioskAlertService).getAlertImage(1L)
+    }
+
+    @Test
+    fun `키오스크 기록 API 3개는 STAFF가 아닌 관리자·선생님·학생에게 403이고 서비스까지 가지 않는다`() {
+        givenUser(DRIVER_ADMIN_ID, Role.ADMIN, AdminType.DRIVER)
+        givenUser(UNTYPED_ADMIN_ID, Role.ADMIN)
+        givenUser(TEACHER_ID, Role.TEACHER)
+        givenUser(STUDENT_ID, Role.STUDENT)
+        givenUser(COUNCIL_STUDENT_ID, Role.STUDENT).studentCouncil = true
+        // 관리자에서 내려온 뒤 adminType만 남은 행. 권한은 role == ADMIN일 때만 붙으므로 통과하면 안 된다.
+        givenUser(DEMOTED_TEACHER_ID, Role.TEACHER, AdminType.STAFF)
+
+        listOf(DRIVER_ADMIN_ID, UNTYPED_ADMIN_ID, TEACHER_ID, STUDENT_ID, COUNCIL_STUDENT_ID, DEMOTED_TEACHER_ID).forEach { id ->
+            val token = validToken(id)
+            mockMvc.multipart(KIOSK_ALERTS) {
+                file("image", JPEG_BYTES)
+                param("occurredAt", "2026-12-16T14:30:00")
+                header("Authorization", "Bearer $token")
+            }.andExpect { status { isForbidden() } }
+            mockMvc.get(KIOSK_ALERTS) { header("Authorization", "Bearer $token") }
+                .andExpect { status { isForbidden() } }
+            mockMvc.get(KIOSK_ALERT_IMAGE) { header("Authorization", "Bearer $token") }
+                .andExpect { status { isForbidden() } }
+        }
+
+        verifyNoInteractions(kioskAlertService)
+    }
+
+    @Test
+    fun `키오스크 업로드는 STAFF가 아니면 파트가 모두 빠져도 400이 아니라 403이다`() {
+        givenUser(DRIVER_ADMIN_ID, Role.ADMIN, AdminType.DRIVER)
+
+        mockMvc.multipart(KIOSK_ALERTS) { header("Authorization", "Bearer ${validToken(DRIVER_ADMIN_ID)}") }
+            .andExpect { status { isForbidden() } }
+
+        verifyNoInteractions(kioskAlertService)
+    }
+
+    @Test
+    fun `키오스크 기록 경로는 허용 목록에 걸리지 않아 토큰이 없거나 위조면 컨트롤러 매핑 전에 로그인 페이지로 리다이렉트된다`() {
+        listOf(null, forgedToken).forEach { token ->
+            val results = listOf(
+                mockMvc.multipart(KIOSK_ALERTS) {
+                    file("image", JPEG_BYTES)
+                    param("occurredAt", "2026-12-16T14:30:00")
+                    token?.let { header("Authorization", "Bearer $it") }
+                },
+                mockMvc.get(KIOSK_ALERTS) { token?.let { header("Authorization", "Bearer $it") } },
+                mockMvc.get(KIOSK_ALERT_IMAGE) { token?.let { header("Authorization", "Bearer $it") } },
+            )
+            results.forEach { result ->
+                result.andExpect {
+                    status { isFound() }
+                    redirectedUrlPattern("**/login")
+                }
+                // 메서드 보안(@PreAuthorize)도 익명 사용자에게 302를 주므로, 필터 단계에서 막혔다는 것은 핸들러가 정해지지 않았는지로 확인한다.
+                assertNull(result.andReturn().handler)
+            }
+        }
+
+        verifyNoInteractions(kioskAlertService)
+    }
+
     private fun givenUser(id: Long, role: Role, adminType: AdminType? = null): User {
         val user = User(id = id, email = "u$id@gsm.hs.kr", name = "사용자$id", provider = AuthProvider.DATAGSM, role = role, adminType = adminType)
         `when`(userRepository.findById(id)).thenReturn(Optional.of(user))
@@ -194,10 +291,14 @@ class SecurityConfigTest {
         fun getActiveChatbotSession(): ResponseEntity<String> = ResponseEntity.ok("active")
     }
 
+    // 키오스크 기록 API는 대역 대신 실제 KioskAlertController를 띄운다. 게이트 식이 바뀌면 이 테스트가 바로 깨지게 하려는 것이다. 서비스만 목으로 둔다.
     @Configuration
     @EnableWebMvc
-    @Import(SecurityConfig::class, StubController::class)
+    @Import(SecurityConfig::class, StubController::class, KioskAlertController::class)
     class TestConfig {
+        @Bean
+        fun kioskAlertService(): KioskAlertService = mock(KioskAlertService::class.java)
+
         @Bean
         fun customOAuth2UserService(): CustomOAuth2UserService = mock(CustomOAuth2UserService::class.java)
 
@@ -233,6 +334,13 @@ class SecurityConfigTest {
         private const val STUDENT_ID = 10L
         private const val TEACHER_ID = 11L
         private const val ADMIN_ID = 12L
+        private const val DRIVER_ADMIN_ID = 13L
+        private const val UNTYPED_ADMIN_ID = 14L
+        private const val COUNCIL_STUDENT_ID = 15L
+        private const val DEMOTED_TEACHER_ID = 16L
         private const val ALLOWED_ORIGIN = "http://localhost:3000"
+        private const val KIOSK_ALERTS = "/parcel/kiosk/alerts"
+        private const val KIOSK_ALERT_IMAGE = "/parcel/kiosk/alerts/1/image"
+        private val JPEG_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
     }
 }
