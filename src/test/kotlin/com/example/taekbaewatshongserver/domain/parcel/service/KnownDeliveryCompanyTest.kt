@@ -2,7 +2,9 @@ package com.example.taekbaewatshongserver.domain.parcel.service
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class KnownDeliveryCompanyTest {
 
@@ -32,5 +34,16 @@ class KnownDeliveryCompanyTest {
     @Test
     fun `모르는 이름이나 다른 글자가 섞인 이름은 null이다`() {
         listOf("", "쿠팡", "CJ 홍길동", "cj").forEach { assertNull(KnownDeliveryCompany.find(it), it) }
+    }
+
+    @Test
+    fun `표기가 달라도 같은 택배사면 같고, 모르는 택배사는 공백을 지운 이름으로 비교한다`() {
+        assertTrue(KnownDeliveryCompany.isSame("CJ", "CJ대한통운"))
+        assertTrue(KnownDeliveryCompany.isSame("CJ 대한통운", "CJ"))
+        assertTrue(KnownDeliveryCompany.isSame("쿠팡 로지스", "쿠팡로지스"))
+        assertTrue(KnownDeliveryCompany.isSame("CJ\u00A0대한통운", "CJ"))
+        assertFalse(KnownDeliveryCompany.isSame("CJ", "한진"))
+        assertFalse(KnownDeliveryCompany.isSame("CJ", "CJ로지스"))
+        assertFalse(KnownDeliveryCompany.isSame("쿠팡", "쿠팡로지스"))
     }
 }
