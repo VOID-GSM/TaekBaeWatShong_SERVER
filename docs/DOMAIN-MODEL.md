@@ -30,8 +30,15 @@ Each new aggregate follows the `parcel` layout (`controller/`, `dto/request/`, `
 | `status` | `ParcelStatus` | see state machine |
 | `arrivedAt` | `LocalDateTime?` | set on arrival; drives the client count-up timer |
 | `claimedAt` | `LocalDateTime?` | set on pickup; drives the 3-day retention filter |
+| `delegate` | `User?` | `@ManyToOne(LAZY)`; the one person the owner allows to pick it up instead |
+| `claimedBy` | `User?` | `@ManyToOne(LAZY)`; who actually took it — may differ from `owner` (kiosk proxy pickup). Null for pickups made before this column existed |
 | `createdAt` | `LocalDateTime` | `updatable = false` |
+| `deliveryStage` | `DeliveryStage?` | last stage polled from the carrier; responses use `currentDeliveryStage` |
+| `arrivalSource` | `ArrivalSource?` | `SCAN` or `CARRIER`; null on rows that arrived before the column existed (all scans) |
+| `currentDeliveryStage` | computed `DeliveryStage?` | `DELIVERED` once the parcel has left `PENDING`, otherwise `deliveryStage` |
 | `unclaimedDays` | computed `Int` | derived, not stored |
+| `elapsedSeconds(now)` | computed `Long?` | seconds since arrival on the server clock; null unless `ARRIVED` |
+| `isOverdue(now)` | computed `Boolean` | `elapsedSeconds` ≥ 24h (`Parcel.OVERDUE_HOURS`) |
 
 `invoiceNumber` being unique is what makes the whole scanning flow work: both the driver scanner and the client pickup scanner look a parcel up by invoice number alone, with no other identifier.
 
@@ -50,12 +57,14 @@ Transitions are entity methods, each setting the status and its paired timestamp
 | Method | Effect |
 |--------|--------|
 | `markAsArrived(zone?)` | `status = ARRIVED`, `arrivedAt = now()`, optionally assigns the zone |
+| `updateDeliveryStage(stage)` | `PENDING` only: stores the carrier stage; `DELIVERED` also sets `ARRIVED`, `arrivedAt`, and `arrivalSource = CARRIER` |
+| `confirmArrivalByScan(zone?)` | first scan of a parcel that arrived via `CARRIER`: assigns the zone, keeps `arrivedAt` |
 | `updateZone(zone)` | reassigns the zone without touching status |
-| `markAsClaimed()` | `status = CLAIMED`, `claimedAt = now()` |
+| `markAsClaimed(claimer)` | `status = CLAIMED`, `claimedAt = now()`, `claimedBy = claimer` |
 
 **No transition currently validates its source state.** `markAsClaimed()` succeeds on a `PENDING` parcel, and `markAsArrived()` succeeds on an already-`CLAIMED` one, overwriting `arrivedAt`. Whether that is acceptable is open product question #3 in PRODUCT.md. If guards are wanted, they belong in the service (which can throw a typed `ParcelException`), not the entity.
 
-The spec's **delivery progress stage** (배송 진행단계) is a *second, finer* axis that this enum does not carry. `ParcelStatus` tracks the parcel's lifecycle **at the school**; the progress stage tracks it **in the carrier's network** (집화 → 간선상차 → 배송출발 …). They are not the same thing and should not be merged into one enum — a parcel can be "out for delivery" in the carrier's system and still `PENDING` here.
+The spec's **delivery progress stage** (배송 진행단계) is a *second, finer* axis carried by `DeliveryStage`, not this enum. `ParcelStatus` tracks the parcel's lifecycle **at the school**; the progress stage tracks it **in the carrier's network** (집화 → 간선상차 → 배송출발 …). They are separate enums (`ParcelStatus`, `DeliveryStage`) with one link: whichever comes first, the arrival scan or the carrier reporting delivery, moves the parcel to `ARRIVED`. A scan wins even while the carrier still says "in transit".
 
 ### Zone
 
@@ -119,8 +128,10 @@ Two business rules live in `ParcelRepository` rather than in an entity, which ma
 
 `unclaimedDays` also returns `0` for any parcel not in `ARRIVED` status — including `CLAIMED` ones. So it means "days neglected so far", not "days it took to collect". Do not reuse it for the latter.
 
-## What the TOP 3 ranking needs
+**Overdue (방치) is a separate, 24-hour rule.** `Parcel.isOverdue(now)` and the `GET /parcel/unclaimed/ranking` query share `Parcel.OVERDUE_HOURS`. Responses carry `elapsedSeconds` / `isOverdue` so that clients never compare `arrivedAt` (no offset) with the device clock. Inside the server, only the reminder scheduler bases a decision on `Parcel.unclaimedDays`; `ParcelResponse`, `ParcelZoneGroupResponse`, and `ParcelClaimResponse` still return it for compatibility, so removing it or changing its meaning affects those responses.
 
-The unclaimed TOP 3 appears in both apps and does not exist yet. It is a **ranking**, not a filter: order `ARRIVED` parcels by `arrivedAt` ascending, take three, and expose rank, owner name, and elapsed time. Doing it in Kotlin after loading every arrived parcel works at current scale but sorts in memory; a repository-side `ORDER BY p.arrivedAt ASC` with a limit is the shape to write.
+## How the TOP 3 ranking works
 
-Because the response includes `owner.name`, the query needs `JOIN FETCH p.owner` or it issues an extra select per row.
+The unclaimed TOP 3 appears in both apps and is served by `GET /parcel/unclaimed/ranking`. `findTop3ByStatusAndArrivedAtLessThanEqualOrderByArrivedAtAscIdAsc` takes `ARRIVED` parcels that arrived at least `Parcel.OVERDUE_HOURS` ago, oldest first, so filtering, sorting, and limiting all happen in the database. Each rank carries the owner name, zone, `arrivedAt`, and `elapsedSeconds`.
+
+The response includes `owner.name`, so the query loads `owner` through `@EntityGraph`; without it, each row issues an extra select.

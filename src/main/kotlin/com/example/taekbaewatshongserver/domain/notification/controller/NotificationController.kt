@@ -1,11 +1,15 @@
 package com.example.taekbaewatshongserver.domain.notification.controller
 
+import com.example.taekbaewatshongserver.domain.notification.dto.request.DeviceTokenDeleteRequest
 import com.example.taekbaewatshongserver.domain.notification.dto.request.DeviceTokenRegisterRequest
+import com.example.taekbaewatshongserver.domain.notification.dto.request.NotificationSettingUpdateRequest
 import com.example.taekbaewatshongserver.domain.notification.dto.response.DeviceTokenResponse
 import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationListResponse
 import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationReadResponse
+import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationSettingResponse
 import com.example.taekbaewatshongserver.domain.notification.service.DeviceTokenService
 import com.example.taekbaewatshongserver.domain.notification.service.NotificationService
+import com.example.taekbaewatshongserver.domain.notification.service.NotificationSettingService
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.config.ApiTags
 import com.example.taekbaewatshongserver.global.exception.DefaultErrorResponse
@@ -20,6 +24,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.*
 
@@ -29,6 +34,7 @@ import org.springframework.web.bind.annotation.*
 class NotificationController(
     private val notificationService: NotificationService,
     private val deviceTokenService: DeviceTokenService,
+    private val notificationSettingService: NotificationSettingService,
 ) {
 
     @Operation(
@@ -99,7 +105,7 @@ class NotificationController(
     @Operation(
         summary = "디바이스 토큰 등록",
         description = """
-            푸시 알림을 받을 기기의 토큰(FCM 등)을 등록한다. 앱 실행·로그인 시마다 호출해도 된다.
+            푸시 알림을 받을 기기의 Expo 푸시 토큰을 등록한다. 앱 실행·로그인 시마다 호출해도 된다.
 
             - 이미 등록된 토큰이면 새로 만들지 않고, 소유자를 현재 사용자로·플랫폼을 요청 값으로 바꾼다. (기기에서 계정을 바꿔 로그인한 경우)
         """,
@@ -108,11 +114,14 @@ class NotificationController(
         ApiResponse(responseCode = "201", description = "등록 성공 (기존 토큰을 갱신한 경우에도 201)"),
         ApiResponse(
             responseCode = "400",
-            description = "`platform`이 ANDROID / IOS / WEB 중 하나가 아님",
+            description = "`deviceToken`이 Expo 푸시 토큰(`ExponentPushToken[...]`) 형식이 아니거나, `platform`이 ANDROID / IOS / WEB 중 하나가 아님. 요청 본문을 JSON으로 읽을 수 없을 때도 같은 형식으로 응답한다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "유효하지 않은 플랫폼입니다. (WINDOWS)"}""")],
+                    examples = [
+                        ExampleObject(name = "토큰 형식 오류", value = """{"message": "Expo 푸시 토큰 형식이 아닙니다. (ExponentPushToken[...])"}"""),
+                        ExampleObject(name = "플랫폼 오류", value = """{"message": "유효하지 않은 플랫폼입니다. (WINDOWS)"}"""),
+                    ],
                 ),
             ],
         ),
@@ -135,4 +144,87 @@ class NotificationController(
         val response = deviceTokenService.registerDeviceToken(user, request)
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
     }
+
+    @Operation(
+        summary = "디바이스 토큰 삭제",
+        description = """
+            로그아웃할 때 이 기기의 푸시 토큰을 현재 사용자에게서 해제한다. 해제한 뒤에는 이 기기로 이전 계정의 알림이 가지 않는다.
+
+            - 로그인한 사용자 본인 소유의 토큰만 삭제한다.
+            - 등록되지 않은 토큰이거나 이미 다른 사용자에게 넘어간 토큰이면 아무것도 지우지 않고 똑같이 204로 응답한다. (로그아웃을 막지 않도록)
+            - 액세스 토큰을 지우기 **전에** 호출해야 한다.
+            - 이 API만 **만료된 액세스 토큰도 받는다** (서명이 맞을 때). 액세스 토큰이 만료된 상태(예: refresh token까지 만료되어 다시 로그인해야 하는 경우)에서 로그아웃해도 토큰을 지울 수 있게 하기 위해서다. 앱은 만료 여부와 관계없이 저장된 액세스 토큰을 그대로 실어 보내면 된다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "204", description = "삭제 성공 (지울 토큰이 없어도 204)"),
+        ApiResponse(responseCode = "401", description = "액세스 토큰이 없거나, 서명이 맞지 않거나, 형식이 틀림 (만료만 된 토큰은 받는다)"),
+    )
+    @DeleteMapping("/token")
+    fun deleteDeviceToken(
+        @AuthenticationPrincipal user: User,
+        @RequestBody request: DeviceTokenDeleteRequest,
+    ): ResponseEntity<Void> {
+        deviceTokenService.deleteDeviceToken(user, request)
+        return ResponseEntity.noContent().build()
+    }
+
+    @Operation(
+        summary = "내 알림 수신 설정 조회",
+        description = """
+            로그인한 사용자의 푸시 알림 수신 여부를 조회한다. 설정은 기기가 아니라 계정에 저장된다.
+
+            - 한 번도 바꾼 적이 없으면 `pushEnabled`는 `true`다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "조회 성공"),
+    )
+    @GetMapping("/settings")
+    fun getSetting(
+        @AuthenticationPrincipal user: User,
+    ): ResponseEntity<NotificationSettingResponse> {
+        val response = notificationSettingService.getSetting(user)
+        return ResponseEntity.ok(response)
+    }
+
+    @Operation(
+        summary = "내 알림 수신 설정 변경",
+        description = """
+            로그인한 사용자의 푸시 알림 수신 여부를 바꾼다.
+
+            - `pushEnabled`가 `false`이면 이 계정의 모든 기기로 푸시를 보내지 않는다. 알림 목록에는 계속 저장된다.
+            - 디바이스 토큰은 그대로 두면 된다. 다시 켜면 바로 푸시가 간다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "변경 성공. 바뀐 설정을 돌려준다."),
+        ApiResponse(
+            responseCode = "400",
+            description = "`pushEnabled`가 없거나 null이거나, 요청 본문이 없거나 JSON으로 읽을 수 없음 (`{\"pushEnabled\": \"abc\"}` 등)",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [
+                        ExampleObject(name = "값 누락", value = """{"message": "pushEnabled 값을 true 또는 false로 보내주세요."}"""),
+                        ExampleObject(name = "본문 오류", value = """{"message": "요청 본문을 읽을 수 없습니다. JSON 형식과 값의 타입을 확인해주세요."}"""),
+                    ],
+                ),
+            ],
+        ),
+    )
+    @PatchMapping("/settings")
+    fun updateSetting(
+        @AuthenticationPrincipal user: User,
+        @RequestBody request: NotificationSettingUpdateRequest,
+    ): ResponseEntity<NotificationSettingResponse> {
+        val response = notificationSettingService.updateSetting(user, request)
+        return ResponseEntity.ok(response)
+    }
+
+    // 이 컨트롤러의 API는 400을 {message} 형식으로 명세하므로 본문 파싱 실패도 같은 형식으로 맞춘다.
+    // 다른 API까지 바꾸면 각 API의 400 명세(DefaultErrorResponse)도 고쳐야 해서 범위를 이 컨트롤러로 한정한다.
+    @ExceptionHandler(HttpMessageNotReadableException::class)
+    fun handleHttpMessageNotReadableException(e: HttpMessageNotReadableException): ResponseEntity<ErrorResponse> = ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ErrorResponse(message = "요청 본문을 읽을 수 없습니다. JSON 형식과 값의 타입을 확인해주세요."))
 }

@@ -139,7 +139,7 @@ gh pr comment <번호> --body '<한국어 답글>'
 
 ```
 이번 PR에서는 반영하지 않겠습니다.
-말씀하신 내용은 맞지만 `ApickTrackingService`는 이 PR의 변경 범위 밖이라,
+말씀하신 내용은 맞지만 `SmartTaekbaeTrackingService`는 이 PR의 변경 범위 밖이라,
 별도 PR로 분리하는 게 리뷰하기 좋을 것 같습니다. 이슈로 등록해두겠습니다.
 ```
 

@@ -16,6 +16,7 @@ How to build the entity → repository → service stack on this server. Read `s
 | Add a nullable column | Adds it. Safe. |
 | Add a `nullable = false` column to a table with rows | Fails at startup, or adds an implicit default silently, depending on MySQL mode. **Not safe.** |
 | Rename a property | Adds a new column, leaves the old one populated and orphaned. Data appears lost. |
+| Rename or remove an enum constant (`EnumType.STRING`) | Nothing — stored rows keep the old name, and every query that loads one throws, surfacing as a 500 (#69). Hibernate 6 may have created the column as a native MySQL `enum(...)`, so a new value must also be added to the column before it can be written. **Not safe.** |
 | Change a column type or widen a constraint | Usually ignored. The schema and the mapping silently diverge. |
 | Remove a property | Leaves the column in place, still `NOT NULL` if it was. Inserts then fail. |
 | Add a `unique = true` constraint | Fails if existing rows violate it. |
@@ -117,7 +118,7 @@ Before adding a fetch join, confirm the DTO actually reads the association — `
 @Transactional(readOnly = true)
 class ParcelService(
     private val parcelRepository: ParcelRepository,
-    private val apickTrackingService: ApickTrackingService,
+    private val trackingService: SmartTaekbaeTrackingService,
     private val eventPublisher: ApplicationEventPublisher
 ) {
     @Transactional
@@ -144,7 +145,7 @@ Method structure, in order:
 - Class-level `@Transactional(readOnly = true)`; `@Transactional` on each write method. A write method missing the override runs read-only and its changes are silently discarded at commit — no exception, no log. This is the single easiest bug to introduce in this layer.
 - Import from `org.springframework.transaction.annotation`.
 - **Self-invocation does not open a transaction.** Spring proxies the bean, so a `@Transactional` method called from another method of the same class runs with the caller's transaction settings. Do not extract a helper and annotate it.
-- **Do not call external HTTP inside a write transaction if you can avoid it.** `registerParcel` calls `apickTrackingService.validateInvoice(...)` inside `@Transactional`, holding a database connection for the full duration of a remote call with no configured timeout. It works, but it is a known weak point: if the Apick API hangs, connections pile up. Prefer validating before the transactional boundary in new code, and mention this when touching `registerParcel`.
+- **Do not call external HTTP inside a write transaction if you can avoid it.** `registerParcel` calls `trackingService.track(...)` inside `@Transactional`, holding a database connection for up to the client timeouts (3s connect, 5s read). It works, but it is a known weak point: if the SmartTaekbae API is slow, connections pile up. Prefer validating before the transactional boundary in new code, and mention this when touching `registerParcel`.
 
 ### Mutations and `save()`
 

@@ -150,7 +150,7 @@ class ParcelController(
 - `ResponseEntity.status(HttpStatus.CREATED).body(...)` for creation; `ResponseEntity.ok(...)` otherwise.
 - Base paths are **singular and unprefixed**: `/parcel`, `/auth`. Keep it that way for consistency. (`UserController` uses `/api/users/me`, which is the odd one out — do not copy it.)
 - Optional filters: `@RequestParam(required = false) status: ParcelStatus?`. Spring binds the enum by name and returns 400 on an unknown value.
-- HTTP verbs in use: `POST` creates, `GET` reads, `PATCH` mutates existing state (`/complete`, `/claim`, `/{id}/zone`). `PUT` and `DELETE` are not used anywhere.
+- HTTP verbs in use: `POST` creates, `GET` reads, `PATCH` mutates existing state (`/complete`, `/claim`, `/{id}/zone`). `DELETE` removes a resource — currently only `DELETE /notification/token`, which takes a JSON request body because the device token contains `[` and `]`. `PUT` is not used anywhere.
 
 ### The `@AuthenticationPrincipal` type trap
 
@@ -172,7 +172,7 @@ class ParcelController(
 @Transactional(readOnly = true)     // class-level default
 class ParcelService(
     private val parcelRepository: ParcelRepository,
-    private val apickTrackingService: ApickTrackingService,
+    private val trackingService: SmartTaekbaeTrackingService,
     private val eventPublisher: ApplicationEventPublisher
 ) {
     @Transactional                  // override on writes only
@@ -186,7 +186,7 @@ class ParcelService(
 - Services return **DTOs**, not entities.
 - Validate preconditions at the top of the method, before touching state, and throw a typed exception.
 - Domain events go through `ApplicationEventPublisher.publishEvent(...)` with an event class in the same `service/` package (`ParcelArrivedEvent`).
-- External integrations get their own `@Service` in `service/` (`ApickTrackingService`) so the domain service stays testable.
+- External integrations get their own `@Service` in `service/` (`SmartTaekbaeTrackingService`) so the domain service stays testable.
 
 ## Exceptions
 

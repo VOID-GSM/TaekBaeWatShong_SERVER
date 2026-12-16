@@ -17,10 +17,18 @@ Everything currently implemented:
 | GET | `/parcel/zone` | ADMIN, TEACHER | parcels grouped by zone, optional `?zone=` |
 | PATCH | `/parcel/{parcelId}/zone` | ADMIN, TEACHER | reassign zone |
 | PATCH | `/parcel/claim` | authenticated + owner | pickup scan by invoice number |
+| PATCH | `/parcel/kiosk/scan` | ADMIN with `adminType` KIOSK or STAFF | kiosk scan: PENDING → ARRIVED; first scan of a carrier-arrived parcel records the scan and zone; ARRIVED → CLAIMED only with the QR token of the owner or the owner's delegate, recorded in `claimedBy` |
+| POST | `/parcel/claim-qr` | STUDENT, TEACHER, ADMIN (not KIOSK) | issue my pickup QR, valid 5 minutes, single use, replaces the old one |
+| GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN (not KIOSK) | search people by `?keyword=` to delegate pickup to |
+| GET | `/parcel/delegated` | STUDENT, TEACHER, ADMIN (not KIOSK) | uncollected parcels others delegated to me |
+| PATCH / DELETE | `/parcel/{parcelId}/delegate` | parcel owner | set / clear the one delegate who may pick it up |
+| DELETE | `/parcel/{parcelId}/delegate/me` | the delegate | decline a delegation |
 | GET | `/api/users/me` | authenticated | current user |
 | GET | `/auth/login?role=` | public | start Google OAuth (client) |
-| GET | `/auth/admin/login` | public | start Google OAuth (admin) |
-| GET | `/auth/token?code=` | public | exchange one-time code for JWT |
+| GET | `/auth/admin/login?provider=` | public | start social login (admin) — `google`, `datagsm`, or `apple` (Sign in with Apple is admin-only; `/auth/login?provider=apple` is 400) |
+| GET | `/auth/token?code=` | public | exchange one-time code for JWT + refresh token |
+| POST | `/auth/refresh` | public | rotate refresh token, issue new JWT (30일 슬라이딩, 30초 유예, 재사용 시 family 폐기) |
+| POST | `/auth/logout` | public | revoke the refresh token family (always 204) |
 | POST | `/auth/email/{signup,login}` | public | email/password auth |
 | POST | `/auth/email/admin/{signup,login}` | public | email/password auth (admin) |
 
@@ -36,7 +44,7 @@ Everything currently implemented:
 | — invoice number | **DONE** | |
 | — arrival state + `arrivedAt` | **DONE** | count-up is rendered client-side from `arrivedAt` |
 | — product name | **DONE** | `alias` |
-| — **delivery progress stage** | **MISSING** | `ParcelStatus` has only PENDING/ARRIVED/CLAIMED; carrier stages are a separate axis |
+| — **delivery progress stage** | **DONE** | `ParcelResponse.deliveryStage`, polled from SmartTaekbae by `ParcelTrackingScheduler` |
 | Zone map with per-zone counts | **PARTIAL** | `GET /parcel/zone` returns counts and parcels; `ParcelZoneMapResponse` (image + labels) exists but **is never used by any controller or service** |
 | Unclaimed TOP 3 | **MISSING** | `unclaimedDays` exists, but no ranking endpoint |
 | Pickup by barcode scan | **DONE** | `PATCH /parcel/claim` by invoice number, with ownership check |
@@ -48,7 +56,7 @@ Everything currently implemented:
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| Google OAuth login, admin allowlist | **DONE** | gated by `app.admin.emails` |
+| Google OAuth login, admin invite code | **DONE** | gated by DB role + 초대 코드 (`POST /admin/invite-codes`, 발급 시 정한 인원(기본 1명, 최대 20명)까지 사용, 24시간 뒤 만료). 첫 관리자는 `app.admin.bootstrap-email` 고정값 — 소셜 로그인에만, DB에 관리자가 0명일 때만 적용. 초대 코드 발급은 첫 관리자 계정만 가능 |
 | All-parcel list split by state | **DONE** | `GET /parcel?status=` |
 | — arrived: invoice, orderer, arrival time | **DONE** | `ParcelResponse` carries `ownerName` |
 | — not arrived: invoice, orderer | **DONE** | |
@@ -76,19 +84,17 @@ Rough dependency order for the missing work:
 5. **`driver` aggregate + QR** — blocks two admin pages. Needs open question #5 answered first (is a driver a `User` or its own entity?).
 6. **Bulk arrival** — depends on (5), since the driver list is what it operates on.
 7. ~~**`chat` aggregate**~~ — done (STOMP over WebSocket, in-memory simple broker; swap to a relay broker before running more than one instance).
-8. **Delivery progress stages** — depends on open question #1 and on what the Apick API actually returns.
+8. ~~**Delivery progress stages**~~ — done (`DeliveryStage`, mapped from the SmartTaekbae `level`).
 
 ## Defects and risks found in the current code
 
 Concrete problems, not style. Each is worth a decision before building on top of it.
 
-### 1. Apick tracking silently accepts every invoice number
+### 1. Invoices are accepted unverified when tracking is unavailable
 
-`ApickTrackingService` short-circuits to `return true` when `apick.api-key` is blank or `dummy-key` — and `@Value` defaults it to exactly `dummy-key`. Any environment missing `APICK_API_KEY` therefore treats **every** invoice number as valid, defeating the validation in `registerParcel`. The failure is silent: registration succeeds normally.
+`SmartTaekbaeTrackingService` returns `Unavailable` when `SMART_TAEKBAE_API_KEY` is blank, the carrier is not in `KnownDeliveryCompany`, or the API fails, and `registerParcel` then accepts the invoice. This is deliberate, so an outage does not block registration; the only trace is a log warning. Only error code 104 (400) or a parcel the carrier already reports as delivered (409) rejects an invoice.
 
-The same class also calls `println` instead of a logger, creates its `RestClient` as a field with **no timeouts**, and is invoked **inside** the `@Transactional` write in `registerParcel` — a hanging carrier API holds a database connection for the duration.
-
-Its response DTO uses camelCase field names (`invoiceNo`, `receiverName`) with no `@JsonProperty`, which will not bind if the API returns snake_case.
+The call still runs **inside** the `@Transactional` write in `registerParcel`, so a slow API holds a database connection for up to its timeouts (3s connect, 5s read).
 
 ### 2. `@AuthenticationPrincipal` type mismatch
 

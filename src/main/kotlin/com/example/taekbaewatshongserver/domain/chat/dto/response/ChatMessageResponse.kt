@@ -15,8 +15,10 @@ data class ChatMessageResponse(
     val senderId: Long,
     @field:Schema(description = "보낸 사람 이름", example = "김택배")
     val senderName: String,
-    @field:Schema(description = "메시지 내용", example = "택배 어디에 두셨나요?")
+    @field:Schema(description = "메시지 내용. 관리자가 숨긴 메시지면 \"관리자에 의해 가려진 메시지입니다.\"로 온다.", example = "택배 어디에 두셨나요?")
     val content: String,
+    @field:Schema(description = "신고 처리로 관리자가 숨긴 메시지인지 여부", example = "false")
+    val hidden: Boolean = false,
     @field:Schema(description = "내가 보낸 메시지인지 여부", example = "true")
     val isMine: Boolean,
     @field:Schema(description = "읽음 여부. 내가 보낸 메시지면 상대가 읽었는지, 받은 메시지면 내가 읽었는지를 뜻한다.", example = "false")
@@ -30,7 +32,8 @@ data class ChatMessageResponse(
             roomId = message.room.id,
             senderId = requireNotNull(message.sender.id),
             senderName = message.sender.name,
-            content = message.content,
+            content = if (message.isHidden) ChatMessage.HIDDEN_CONTENT else message.content,
+            hidden = message.isHidden,
             isMine = message.sender.id == viewer.id,
             isRead = message.isRead,
             createdAt = message.createdAt,

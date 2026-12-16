@@ -12,6 +12,7 @@ data class ErrorResponse(
  * Spring Boot 기본 에러 응답(`/error`) 형식. 문서화 용도로만 쓴다.
  *
  * 인증·권한 실패, ResponseStatusException, 잘못된 JSON/enum 값 등은 이 형식으로 응답된다.
+ * 단, 알림 API(`NotificationController`)의 잘못된 JSON은 `ErrorResponse` 형식으로 응답된다.
  */
 @Schema(description = "Spring 기본 에러 응답 (에러 사유 문구는 담기지 않음)")
 data class DefaultErrorResponse(

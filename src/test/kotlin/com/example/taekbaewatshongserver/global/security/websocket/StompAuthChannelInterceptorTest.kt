@@ -35,7 +35,7 @@ class StompAuthChannelInterceptorTest {
 
     @Test
     fun `유효한 토큰으로 CONNECT하면 사용자 ID가 세션 사용자로 설정된다`() {
-        `when`(userRepository.existsById(7L)).thenReturn(true)
+        `when`(userRepository.existsByIdAndWithdrawnAtIsNull(7L)).thenReturn(true)
         val token = jwtTokenProvider.createToken(7L, "user@gsm.hs.kr")
 
         val result = interceptor.preSend(frame(StompCommand.CONNECT) { addNativeHeader("Authorization", "Bearer $token") }, channel)
@@ -46,7 +46,7 @@ class StompAuthChannelInterceptorTest {
 
     @Test
     fun `CONNECT하면 토큰 만료 시각에 세션이 닫히도록 예약한다`() {
-        `when`(userRepository.existsById(7L)).thenReturn(true)
+        `when`(userRepository.existsByIdAndWithdrawnAtIsNull(7L)).thenReturn(true)
         val token = jwtTokenProvider.createToken(7L, "user@gsm.hs.kr")
         val expiresAt = jwtTokenProvider.getClaims(token)!!.expiration.toInstant()
 
@@ -71,7 +71,7 @@ class StompAuthChannelInterceptorTest {
 
     @Test
     fun `유효한 토큰으로 STOMP 프레임 연결하면 사용자 ID가 세션 사용자로 설정된다`() {
-        `when`(userRepository.existsById(7L)).thenReturn(true)
+        `when`(userRepository.existsByIdAndWithdrawnAtIsNull(7L)).thenReturn(true)
         val token = jwtTokenProvider.createToken(7L, "user@gsm.hs.kr")
 
         val result = interceptor.preSend(frame(StompCommand.STOMP) { addNativeHeader("Authorization", "Bearer $token") }, channel)
@@ -89,7 +89,7 @@ class StompAuthChannelInterceptorTest {
 
     @Test
     fun `탈퇴 등으로 사라진 사용자의 토큰은 거부된다`() {
-        `when`(userRepository.existsById(7L)).thenReturn(false)
+        `when`(userRepository.existsByIdAndWithdrawnAtIsNull(7L)).thenReturn(false)
         val token = jwtTokenProvider.createToken(7L, "user@gsm.hs.kr")
 
         assertFailsWith<MessageDeliveryException> {

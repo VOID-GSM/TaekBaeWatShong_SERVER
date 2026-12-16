@@ -9,6 +9,9 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
+    # 켜져 있으면(Boot 기본값) 요청이 끝날 때까지 DB 커넥션을 쥔다. 챗봇은 LLM 응답을 수십 초 기다리므로 커넥션 풀이 바닥난다.
+    # 꺼져 있으므로 지연 로딩 연관은 서비스 트랜잭션 안에서만 읽어야 한다.
+    open-in-view: false
     hibernate:
       ddl-auto: update
     show-sql: true
@@ -17,6 +20,12 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
 
+  servlet:
+    multipart:
+      # 키오스크 미스캔 사진(#74) 상한. KioskAlertImage.MAX_BYTES와 맞춘다. 요청 전체는 파일 + occurredAt + 경계 문자열 여유분
+      max-file-size: 2MB
+      max-request-size: 3MB
+
   security:
     oauth2:
       client:
@@ -24,45 +33,125 @@ spring:
           google:
             client-id: ${GOOGLE_CLIENT_ID}
             client-secret: ${GOOGLE_CLIENT_SECRET}
+            # 프록시가 원래 프로토콜을 넘기지 않으면 {baseUrl}이 http로 만들어지므로, 배포 서버는 OAUTH2_CALLBACK_BASE_URL로 https 주소를 고정한다.
+            redirect-uri: "${OAUTH2_CALLBACK_BASE_URL:{baseUrl}}/login/oauth2/code/{registrationId}"
             scope: email,profile
           datagsm:
             client-id: ${DATAGSM_CLIENT_ID}
             client-secret: ${DATAGSM_CLIENT_SECRET}
             authorization-grant-type: authorization_code
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            redirect-uri: "${OAUTH2_CALLBACK_BASE_URL:{baseUrl}}/login/oauth2/code/{registrationId}"
             client-name: DataGSM
             scope: "datagsm:self_read"
+          # 관리자 전용. client-secret은 고정값이 없어 요청마다 AppleClientSecretGenerator가 만든다(app.oauth2.apple 참고).
+          # openid scope를 넣으면 OidcUserService로 빠져 CustomOAuth2UserService(관리자 판정)를 타지 않으므로 넣지 않는다.
+          apple:
+            client-id: ${APPLE_CLIENT_ID}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: authorization_code
+            redirect-uri: "${OAUTH2_CALLBACK_BASE_URL:{baseUrl}}/login/oauth2/code/{registrationId}"
+            client-name: Apple
+            scope: name,email
         provider:
           datagsm:
             authorization-uri: https://oauth.authorization.datagsm.kr/v1/oauth/authorize
             token-uri: https://oauth.authorization.datagsm.kr/v1/oauth/token
             user-info-uri: https://oauth.resource.datagsm.kr/userinfo
             user-name-attribute: id
+          apple:
+            authorization-uri: https://appleid.apple.com/auth/authorize
+            token-uri: https://appleid.apple.com/auth/token
+            jwk-set-uri: https://appleid.apple.com/auth/keys
+            user-name-attribute: sub
 
 jwt:
   secret: ${JWT_SECRET}
   access-token-validity-ms: 3600000
+  refresh-token-validity-ms: 2592000000 # 30일, 슬라이딩(재발급할 때마다 그 시점부터 30일)
+  refresh-token-grace-ms: 30000 # 회전 직후 같은 토큰 재제출을 재사용으로 보지 않는 유예 30초(앱 요청 타임아웃 10초보다 길게)
 
 app:
   oauth2:
     redirect-uri: ${OAUTH2_REDIRECT_URI:http://localhost:3000/oauth2/redirect}
     admin-redirect-uri: ${ADMIN_OAUTH2_REDIRECT_URI:http://localhost:3001/oauth2/redirect}
+    # Sign in with Apple client_secret(ES256 JWT) 서명용. private-key는 .p8에서 BEGIN/END 줄과 줄바꿈을 뺀 한 줄(systemd EnvironmentFile이 \n을 깨뜨리므로 쓰지 않는다)
+    apple:
+      team-id: ${APPLE_TEAM_ID}
+      key-id: ${APPLE_KEY_ID}
+      private-key: ${APPLE_PRIVATE_KEY}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001}
   admin:
-    emails: ${ADMIN_EMAILS:}
+    # 첫 관리자 부트스트랩용 고정값. 소셜(Google/DataGSM) 관리자 로그인에만 적용되고, 이메일 가입·로그인에는 적용되지 않는다.
+    bootstrap-email: teamvoid0107@gmail.com
 
-apick:
-  api-key: ${APICK_API_KEY:}
+smart-taekbae:
+  # 비어 있으면 운송장 검증과 배송 단계 조회를 하지 않는다(앱 기동은 실패하지 않음).
+  api-key: ${SMART_TAEKBAE_API_KEY:}
+
+parcel:
+  tracking:
+    # 도착 전 택배마다 한 번씩 조회한다. 키 사용량과 운송장별 하루 조회 한도가 있어 너무 자주 돌리지 않는다.
+    cron: ${PARCEL_TRACKING_CRON:0 0 12,18 * * *}
 
 notification:
   unclaimed-reminder:
     cron: ${UNCLAIMED_REMINDER_CRON:0 0 8 * * *}
     days: ${UNCLAIMED_REMINDER_DAYS:1,3,5}
+  push:
+    enabled: ${PUSH_ENABLED:true}
+    android-channel-id: ${PUSH_ANDROID_CHANNEL_ID:}
+    expo:
+      url: ${EXPO_PUSH_URL:https://exp.host/--/api/v2/push/send}
+      # Expo 대시보드에서 "Enhanced security for push notifications"를 켠 경우에만 필요
+      access-token: ${EXPO_ACCESS_TOKEN:}
+
+kiosk:
+  alert:
+    # 7일 지난 미스캔 기록·사진 삭제 주기 (Asia/Seoul 기준)
+    cleanup-cron: ${KIOSK_ALERT_CLEANUP_CRON:0 0 * * * *}
+
+chatbot:
+  llm:
+    # 비어 있으면 챗봇이 LLM을 부르지 않고 담당자 연결 안내로만 동작한다(앱 기동은 실패하지 않음).
+    api-key: ${OPENROUTER_API_KEY:}
+    # 기본값 안의 ':'는 첫 ':' 뒤 전체가 기본값이라 그대로 들어간다. tools(function calling)를 지원하는 모델이어야 한다.
+    model: "${CHATBOT_MODEL:nvidia/nemotron-3.5-super-vl:free}"
+    base-url: ${CHATBOT_LLM_BASE_URL:https://openrouter.ai/api/v1}
+    connect-timeout: ${CHATBOT_LLM_CONNECT_TIMEOUT:3s}
+    read-timeout: ${CHATBOT_LLM_READ_TIMEOUT:15s}
+    temperature: 0.3
+    max-tokens: 2000
+    # 추론 모델이 생각하는 데 max-tokens를 다 쓰면 답이 비어 온다. 비우면 보내지 않는다(모델 기본값).
+    reasoning-effort: ${CHATBOT_REASONING_EFFORT:low}
+    rate-limit-cooldown: ${CHATBOT_RATE_LIMIT_COOLDOWN:60s}
+  # 학생 한 명의 하루 질문 수. 질문 하나에 LLM 요청이 최대 max-llm-calls-per-message회(+5xx 재시도 1회) 나간다.
+  daily-limit-per-user: ${CHATBOT_DAILY_LIMIT_PER_USER:10}
+  # 서비스 전체가 하루(UTC 00:00 초기화)에 OpenRouter로 보내는 요청 수. 실패한 요청과 재시도도 센다.
+  # 무료 모델 한도(계정 전체 하루 약 50회, 실패도 포함)보다 조금 작게 둔다. 다 쓰면 LLM을 부르지 않고 RATE_LIMITED 대체 답변이다.
+  daily-global-llm-call-limit: ${CHATBOT_DAILY_GLOBAL_LLM_CALL_LIMIT:45}
+  history-window: 10
+  max-llm-calls-per-message: 3
+  # 시간이 지나 버려진 호출까지 포함한 서버 전체의 동시 LLM 호출 수
+  max-concurrent-llm-calls: ${CHATBOT_MAX_CONCURRENT_LLM_CALLS:20}
+  # 질문 하나에 LLM을 기다리는 전체 시간의 상한
+  reply-timeout: ${CHATBOT_REPLY_TIMEOUT:25s}
+  handoff:
+    balance-window-days: 30
 
 server:
+  tomcat:
+    # 요청이 multipart 상한(3MB)을 넘으면 Tomcat은 남은 본문을 이 크기까지 읽어 버린 뒤 413을 보낸다.
+    # 남은 본문이 이보다 크면 응답 후 연결을 끊어 클라이언트가 413 대신 connection reset을 받을 수 있다(기본 2MB).
+    max-swallow-size: 10MB
   # 리버스 프록시(HTTPS 종료) 뒤에서 X-Forwarded-Proto/Host를 신뢰해 {baseUrl}과 리다이렉트를 https로 만든다.
   forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        # Apple 콜백은 다른 사이트에서 오는 POST(form_post)라, SameSite=None; Secure여야 인가 요청이 저장된 세션 쿠키가 함께 온다.
+        same-site: ${SESSION_COOKIE_SAME_SITE:none}
+        secure: ${SESSION_COOKIE_SECURE:true}
 
 springdoc:
   default-produces-media-type: application/json

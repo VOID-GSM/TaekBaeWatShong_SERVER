@@ -3,10 +3,13 @@ package com.example.taekbaewatshongserver.domain.parcel.entity
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ParcelException
 import jakarta.persistence.*
+import org.hibernate.annotations.DynamicUpdate
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
+// 자동 배송 조회와 스캔·구역 배정·수령이 겹쳐도 서로 바꾸지 않은 컬럼을 옛 값으로 덮어쓰지 않게 한다.
+@DynamicUpdate
 @Entity
 @Table(name = "parcels")
 class Parcel(
@@ -38,9 +41,35 @@ class Parcel(
 
     var claimedAt: LocalDateTime? = null,
 
+    // 주인이 지정한 대리 수령인. 키오스크에서 주인 대신 이 택배를 가져갈 수 있다.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "delegate_id")
+    var delegate: User? = null,
+
+    // 실제로 가져간 사람. 주인이 아닐 수 있다(대리 수령). 이 컬럼이 생기기 전에 수령한 택배는 null이다.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "claimed_by_id")
+    var claimedBy: User? = null,
+
     @Column(nullable = false, updatable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),
+
+    // 택배사에서 마지막으로 조회한 단계. 응답에는 currentDeliveryStage를 쓴다.
+    @Enumerated(EnumType.STRING)
+    var deliveryStage: DeliveryStage? = null,
+
+    // 이 컬럼이 생기기 전에 도착한 택배는 null이고, 모두 스캔으로 도착했다.
+    @Enumerated(EnumType.STRING)
+    var arrivalSource: ArrivalSource? = null,
 ) {
+    /** 보여 줄 배송 단계. 도착 처리된 택배는 택배사 조회 결과와 관계없이 배송 완료다. */
+    val currentDeliveryStage: DeliveryStage?
+        get() = if (status == ParcelStatus.PENDING) deliveryStage else DeliveryStage.DELIVERED
+
+    /** 택배사 배송 완료로 도착 처리됐지만 아직 스캔하지 않은 택배인지 여부 */
+    val isAwaitingScan: Boolean
+        get() = status == ParcelStatus.ARRIVED && arrivalSource == ArrivalSource.CARRIER
+
     val unclaimedDays: Int
         get() = if (status == ParcelStatus.ARRIVED && arrivedAt != null) {
             ChronoUnit.DAYS.between(arrivedAt!!.toLocalDate(), LocalDate.now()).toInt()
@@ -48,24 +77,86 @@ class Parcel(
             0
         }
 
+    /** 도착 후 흐른 시간(초). 보관 중(ARRIVED)이 아니거나 도착 시각이 없으면 null. */
+    fun elapsedSeconds(now: LocalDateTime): Long? = arrivedAt
+        ?.takeIf { status == ParcelStatus.ARRIVED }
+        ?.let { ChronoUnit.SECONDS.between(it, now).coerceAtLeast(0) }
+
+    /** 방치 여부. 방치 순위 조회와 같은 [OVERDUE_HOURS] 기준이다. */
+    fun isOverdue(now: LocalDateTime): Boolean = elapsedSeconds(now)?.let { it >= OVERDUE_HOURS * 3600 } ?: false
+
     fun markAsArrived(assignedZone: Zone? = null) {
         if (this.status != ParcelStatus.PENDING) {
             throw ParcelException.InvalidStatus("도착 대기(PENDING) 상태의 택배만 스캔 완료할 수 있습니다. (현재 상태: ${this.status})")
         }
+        arrive(ArrivalSource.SCAN)
+        assignedZone?.let { this.zone = it }
+    }
+
+    /** 택배사 배송 완료로 이미 도착한 택배의 첫 스캔을 기록한다. 도착 시각은 바꾸지 않는다. */
+    fun confirmArrivalByScan(assignedZone: Zone? = null) {
+        if (!isAwaitingScan) {
+            throw ParcelException.InvalidStatus("이미 스캔 처리된 택배입니다. (현재 상태: ${this.status})")
+        }
+        this.arrivalSource = ArrivalSource.SCAN
+        assignedZone?.let { this.zone = it }
+    }
+
+    /**
+     * 택배사에서 조회한 단계를 반영하고, 배송 완료면 도착 처리한다. 이미 도착한 택배는 바꾸지 않는다.
+     *
+     * @return 이번 호출로 도착 처리됐으면 true
+     */
+    fun updateDeliveryStage(stage: DeliveryStage): Boolean {
+        if (this.status != ParcelStatus.PENDING) return false
+
+        this.deliveryStage = stage
+        if (stage != DeliveryStage.DELIVERED) return false
+
+        arrive(ArrivalSource.CARRIER)
+        return true
+    }
+
+    private fun arrive(source: ArrivalSource) {
         this.status = ParcelStatus.ARRIVED
         this.arrivedAt = LocalDateTime.now()
-        assignedZone?.let { this.zone = it }
+        this.arrivalSource = source
     }
 
     fun updateZone(newZone: Zone) {
         this.zone = newZone
     }
 
-    fun markAsClaimed() {
+    /** [newDelegate]가 null이면 지정을 해제한다. */
+    fun changeDelegate(newDelegate: User?) {
+        if (this.status == ParcelStatus.CLAIMED) {
+            throw ParcelException.InvalidStatus("이미 수령 완료된 택배입니다.")
+        }
+        this.delegate = newDelegate
+    }
+
+    fun canBeClaimedBy(user: User): Boolean = user.id == owner.id || (delegate != null && user.id == delegate?.id)
+
+    fun markAsClaimed(claimer: User) {
         if (this.status != ParcelStatus.ARRIVED) {
             throw ParcelException.InvalidStatus("도착 완료(ARRIVED) 상태의 택배만 수령 처리할 수 있습니다. (현재 상태: ${this.status})")
         }
         this.status = ParcelStatus.CLAIMED
         this.claimedAt = LocalDateTime.now()
+        this.claimedBy = claimer
+    }
+
+    companion object {
+        const val OVERDUE_HOURS = 24L
+
+        /**
+         * 카메라·스캐너로 읽은 값과 직접 입력한 값이 같은 택배를 가리키도록 공백과 하이픈을 지운다.
+         * 지우고 나서 남는 값이 없으면 400으로 거부한다.
+         */
+        fun normalizeInvoiceNumber(raw: String): String = raw.filterNot { it.isWhitespace() || it.isDash() }
+            .ifEmpty { throw ParcelException.InvalidInvoice("운송장 번호를 입력해 주세요.") }
+
+        // 쇼핑몰에서 복사하거나 IME로 입력하면 en dash(–), 전각 하이픈(－), 마이너스 기호(−)가 섞여 들어온다.
+        private fun Char.isDash(): Boolean = category == CharCategory.DASH_PUNCTUATION || this == '−'
     }
 }

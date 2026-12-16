@@ -42,6 +42,11 @@ jobs:
       GOOGLE_CLIENT_SECRET: ci-dummy-client-secret
       DATAGSM_CLIENT_ID: ci-dummy-client-id
       DATAGSM_CLIENT_SECRET: ci-dummy-client-secret
+      APPLE_CLIENT_ID: ci-dummy-client-id
+      APPLE_TEAM_ID: ci-dummy-team-id
+      APPLE_KEY_ID: ci-dummy-key-id
+      # 기동 시 형식 검사를 통과시키기 위한 CI 전용 일회용 P-256 키 (Apple에 등록된 키 아님)
+      APPLE_PRIVATE_KEY: MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgqWqG1XjJKUYBtSW4Jd6WcGg7FCKEkrcvXUdkWIqaTfOhRANCAASIEMz1MkY8NiU44D0P5YhlRIa3gTCKz8dvUO3SzWFwy8dWsp4AdT1+LcYcTr0eNdD03NsS+LeSvqXSeSXdO0uL
 
     steps:
       - name: Checkout
@@ -206,7 +211,7 @@ jobs:
           WorkingDirectory=$(dirname "$ENV_FILE")
           Environment=SERVER_PORT=$APP_PORT
           EnvironmentFile=$ENV_FILE
-          ExecStart=$JAVA_BIN -jar $APP_DIR/app.jar
+          ExecStart=$JAVA_BIN -Duser.timezone=Asia/Seoul -jar $APP_DIR/app.jar
           Restart=on-failure
           RestartSec=5
           SuccessExitStatus=143

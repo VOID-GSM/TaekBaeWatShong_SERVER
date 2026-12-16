@@ -33,8 +33,9 @@ class ChatController(
         description = """
             로그인한 사용자가 1:1 채팅을 시작할 수 있는 상대를 이름순으로 조회한다. 본인은 제외된다.
 
-            - 택배기사(ADMIN): 모든 학생·선생님
-            - 학생·선생님: 모든 택배기사(ADMIN). 본인이 DataGSM 계정이면 DataGSM 계정인 선생님(학생이면)·학생(선생님이면)도 포함
+            - 학생생활안전부 관리자(ADMIN, `adminType` STAFF): 모든 학생·선생님
+            - 택배기사(ADMIN, `adminType` DRIVER)·유형이 정해지지 않은 관리자: 채팅 상대가 없다(빈 목록)
+            - 학생·선생님: 학생생활안전부 관리자(ADMIN, `adminType` STAFF)만. 택배기사는 나오지 않는다. 본인이 DataGSM 계정이면 DataGSM 계정인 선생님(학생이면)·학생(선생님이면)도 포함
             - `keyword`는 이름 또는 학번에 포함된 문자열로 검색한다.
         """,
     )
@@ -82,12 +83,16 @@ class ChatController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "채팅할 수 없는 상대",
+            description = "채팅할 수 없는 상대, 또는 차단 중인 상대와 새 채팅방을 만들려는 경우(기존 방은 그대로 반환)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
                     examples = [
                         ExampleObject(name = "채팅 불가 상대", value = """{"message": "해당 상대와는 1:1 채팅을 할 수 없습니다."}"""),
+                        ExampleObject(
+                            name = "학생생활안전부 관리자가 아님",
+                            value = """{"message": "학생·선생님과의 1:1 채팅은 학생생활안전부 관리자만 할 수 있습니다."}""",
+                        ),
                         ExampleObject(
                             name = "DataGSM 계정 아님",
                             value = """{"message": "학생·선생님 간 1:1 채팅은 양쪽 모두 DataGSM 계정으로 로그인해야 가능합니다."}""",
@@ -122,7 +127,9 @@ class ChatController(
         description = """
             로그인한 사용자가 참여한 채팅방을 최근 메시지 순으로 조회한다. 메시지가 없는 방은 생성 시각 기준으로 정렬된다.
 
-            - `totalUnreadCount`는 모든 방의 안 읽은 메시지 수 합계다.
+            - `totalUnreadCount`는 목록에 나온 방의 안 읽은 메시지 수 합계다.
+            - 지금 규칙으로는 채팅할 수 없는 상대와의 방(관리자 유형 구분 전에 택배기사와 연결된 방 등)은 목록에서 빠진다.
+            - 챗봇 연결로 생긴 학생회 상담방(`type` COUNCIL)도 나온다. 둘 다 학생인 동안 서로의 학번(`partner.studentNumber`)은 null이다. 한쪽이 학생생활안전부 관리자가 되면 STAFF 방처럼 계속 쓸 수 있다.
         """,
     )
     @ApiResponses(
@@ -144,7 +151,7 @@ class ChatController(
         ApiResponse(responseCode = "200", description = "조회 성공"),
         ApiResponse(
             responseCode = "403",
-            description = "참여하지 않은 채팅방",
+            description = "참여하지 않은 채팅방, 또는 지금 규칙으로는 채팅할 수 없는 상대와의 방(택배기사와 연결된 방 등)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -188,7 +195,7 @@ class ChatController(
         ApiResponse(responseCode = "200", description = "조회 성공"),
         ApiResponse(
             responseCode = "403",
-            description = "참여하지 않은 채팅방",
+            description = "참여하지 않은 채팅방, 또는 지금 규칙으로는 채팅할 수 없는 상대와의 방(택배기사와 연결된 방 등)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -231,6 +238,7 @@ class ChatController(
 
             - 메시지 앞뒤 공백은 제거되어 저장된다.
             - 보내는 시점에도 채팅 가능한 상대인지 다시 확인한다. (예: 상대의 계정 정보가 바뀌어 더는 채팅할 수 없는 경우 403)
+            - 학생회 상담방(`type` COUNCIL)은 학생회 학생의 활동이 끝나 두 사람 모두 학생회가 아니게 되면 더는 보낼 수 없다(403). 이전 대화는 계속 볼 수 있다.
             - 채팅방 목록의 마지막 메시지 미리보기는 앞 200자까지만 저장된다.
             - 저장되면 두 참여자의 실시간 큐(`/user/queue/chat`)로 `MESSAGE` 이벤트가 전달된다. 보낸 사람의 다른 기기도 받는다.
         """,
@@ -252,7 +260,7 @@ class ChatController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "참여하지 않은 채팅방이거나 더는 채팅할 수 없는 상대",
+            description = "참여하지 않은 채팅방이거나 더는 채팅할 수 없는 상대(택배기사와 연결된 방 등), 또는 누가 차단했든 차단 중인 상대",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -296,7 +304,7 @@ class ChatController(
         ApiResponse(responseCode = "200", description = "읽음 처리 성공"),
         ApiResponse(
             responseCode = "403",
-            description = "참여하지 않은 채팅방",
+            description = "참여하지 않은 채팅방, 또는 지금 규칙으로는 채팅할 수 없는 상대와의 방(택배기사와 연결된 방 등)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
