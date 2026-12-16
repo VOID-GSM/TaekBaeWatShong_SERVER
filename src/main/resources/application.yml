@@ -79,8 +79,14 @@ app:
     # 첫 관리자 부트스트랩용 고정값. 소셜(Google/DataGSM) 관리자 로그인에만 적용되고, 이메일 가입·로그인에는 적용되지 않는다.
     bootstrap-email: teamvoid0107@gmail.com
 
-apick:
-  api-key: ${APICK_API_KEY:}
+smart-taekbae:
+  # 비어 있으면 운송장 검증과 배송 단계 조회를 하지 않는다(앱 기동은 실패하지 않음).
+  api-key: ${SMART_TAEKBAE_API_KEY:}
+
+parcel:
+  tracking:
+    # 도착 전 택배마다 한 번씩 조회한다. 키 사용량과 운송장별 하루 조회 한도가 있어 너무 자주 돌리지 않는다.
+    cron: ${PARCEL_TRACKING_CRON:0 0 12,18 * * *}
 
 notification:
   unclaimed-reminder:

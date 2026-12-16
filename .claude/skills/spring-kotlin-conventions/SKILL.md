@@ -172,7 +172,7 @@ class ParcelController(
 @Transactional(readOnly = true)     // class-level default
 class ParcelService(
     private val parcelRepository: ParcelRepository,
-    private val apickTrackingService: ApickTrackingService,
+    private val trackingService: SmartTaekbaeTrackingService,
     private val eventPublisher: ApplicationEventPublisher
 ) {
     @Transactional                  // override on writes only
@@ -186,7 +186,7 @@ class ParcelService(
 - Services return **DTOs**, not entities.
 - Validate preconditions at the top of the method, before touching state, and throw a typed exception.
 - Domain events go through `ApplicationEventPublisher.publishEvent(...)` with an event class in the same `service/` package (`ParcelArrivedEvent`).
-- External integrations get their own `@Service` in `service/` (`ApickTrackingService`) so the domain service stays testable.
+- External integrations get their own `@Service` in `service/` (`SmartTaekbaeTrackingService`) so the domain service stays testable.
 
 ## Exceptions
 

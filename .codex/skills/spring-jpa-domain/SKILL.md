@@ -118,7 +118,7 @@ Before adding a fetch join, confirm the DTO actually reads the association — `
 @Transactional(readOnly = true)
 class ParcelService(
     private val parcelRepository: ParcelRepository,
-    private val apickTrackingService: ApickTrackingService,
+    private val trackingService: SmartTaekbaeTrackingService,
     private val eventPublisher: ApplicationEventPublisher
 ) {
     @Transactional
@@ -145,7 +145,7 @@ Method structure, in order:
 - Class-level `@Transactional(readOnly = true)`; `@Transactional` on each write method. A write method missing the override runs read-only and its changes are silently discarded at commit — no exception, no log. This is the single easiest bug to introduce in this layer.
 - Import from `org.springframework.transaction.annotation`.
 - **Self-invocation does not open a transaction.** Spring proxies the bean, so a `@Transactional` method called from another method of the same class runs with the caller's transaction settings. Do not extract a helper and annotate it.
-- **Do not call external HTTP inside a write transaction if you can avoid it.** `registerParcel` calls `apickTrackingService.validateInvoice(...)` inside `@Transactional`, holding a database connection for the full duration of a remote call with no configured timeout. It works, but it is a known weak point: if the Apick API hangs, connections pile up. Prefer validating before the transactional boundary in new code, and mention this when touching `registerParcel`.
+- **Do not call external HTTP inside a write transaction if you can avoid it.** `registerParcel` calls `trackingService.track(...)` inside `@Transactional`, holding a database connection for up to the client timeouts (3s connect, 5s read). It works, but it is a known weak point: if the SmartTaekbae API is slow, connections pile up. Prefer validating before the transactional boundary in new code, and mention this when touching `registerParcel`.
 
 ### Mutations and `save()`
 
