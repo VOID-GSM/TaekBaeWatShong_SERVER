@@ -40,6 +40,7 @@ interface UserRepository : JpaRepository<User, Long> {
     fun findAllByIdInForShare(@Param("ids") ids: Collection<Long>): List<User>
 
     // 대리 수령인 검색. 누구나 쓸 수 있으므로 학번은 일부만으로 훑어볼 수 없게 전체가 일치할 때만 찾는다.
+    // 채팅에서 어느 한쪽이라도 차단한 사이면 나오지 않는다.
     @Query(
         """
         select u from User u
@@ -47,6 +48,11 @@ interface UserRepository : JpaRepository<User, Long> {
           and u.withdrawnAt is null
           and u.role in :roles
           and (locate(:keyword, u.name) > 0 or u.studentNumber = :keyword)
+          and not exists (
+            select b.id from ChatBlock b
+            where (b.blocker.id = :userId and b.blocked.id = u.id)
+               or (b.blocker.id = u.id and b.blocked.id = :userId)
+          )
         order by u.name asc, u.studentNumber asc, u.id asc
         """,
     )

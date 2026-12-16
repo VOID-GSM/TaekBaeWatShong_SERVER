@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.parcel.service
 
+import com.example.taekbaewatshongserver.domain.chat.repository.ChatBlockRepository
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelDelegateRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelDelegateCandidateListResponse
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelListResponse
@@ -24,6 +25,7 @@ import java.time.LocalDateTime
 class ParcelDelegateService(
     private val parcelRepository: ParcelRepository,
     private val userRepository: UserRepository,
+    private val chatBlockRepository: ChatBlockRepository,
     private val eventPublisher: ApplicationEventPublisher,
 ) {
 
@@ -53,6 +55,10 @@ class ParcelDelegateService(
         val parcel = findOwnParcelForUpdate(user, parcelId)
         val delegate = userRepository.findById(request.userId).orElse(null)
         if (delegate == null || delegate.id == user.id || delegate.isWithdrawn || delegate.role !in DELEGATE_ROLES) {
+            throw ParcelException.InvalidDelegate()
+        }
+        // 채팅에서 차단한 상대에게 지정 알림이 가지 않게 한다.
+        if (chatBlockRepository.existsBetween(requireNotNull(user.id), request.userId)) {
             throw ParcelException.InvalidDelegate()
         }
 

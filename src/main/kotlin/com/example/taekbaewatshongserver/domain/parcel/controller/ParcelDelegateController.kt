@@ -44,6 +44,7 @@ class ParcelDelegateController(
 
             - `keyword`는 앞뒤 공백을 빼고 두 글자 이상이어야 한다.
             - 이름은 일부만 일치해도 찾고, 학번은 전체가 일치해야 찾는다.
+            - 채팅에서 나를 차단했거나 내가 차단한 사람은 나오지 않는다.
             - 이름순으로 최대 20명이다. 원하는 사람이 없으면 검색어를 더 길게 입력한다.
         """,
     )
@@ -116,7 +117,7 @@ class ParcelDelegateController(
         ApiResponse(responseCode = "200", description = "지정 성공. `delegateName`에 지정한 사람의 이름이 담긴다."),
         ApiResponse(
             responseCode = "400",
-            description = "지정할 수 없는 사용자 (본인, 없는 사용자, 탈퇴한 사용자, 관리자)",
+            description = "지정할 수 없는 사용자 (본인, 없는 사용자, 탈퇴한 사용자, 관리자, 채팅에서 서로 한쪽이라도 차단한 사용자)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
