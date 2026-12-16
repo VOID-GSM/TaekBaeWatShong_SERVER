@@ -158,9 +158,10 @@ There is no Flyway or Liquibase. Hibernate reconciles the schema at startup:
 | Add a nullable column | Safe |
 | Add a non-null column to a populated table | Fails, or takes a silent default |
 | Rename a property | Adds a new column, orphans the old one — data appears lost |
+| Rename or remove an enum constant | Stored rows keep the old name, and every query that loads one throws — a 500 (#69). The column may be a native MySQL `enum(...)`, so a new value must be added to it before it can be written |
 | Change a type, or remove a property | Silently ignored / inserts then fail |
 
-**Never report a rename or type change as "done".** State the manual SQL required and involve the user. Adding a whole new `@Entity` is safe.
+**Never report a rename or type change as "done".** State the manual SQL required and involve the user — put it under `docs/migrations/` with the deploy order, since the old and new code read the data differently. Adding a whole new `@Entity` is safe.
 
 ### 5. N+1 on list endpoints
 
