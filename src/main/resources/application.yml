@@ -134,6 +134,10 @@ chatbot:
     balance-window-days: 30
 
 server:
+  tomcat:
+    # 요청이 multipart 상한(3MB)을 넘으면 Tomcat은 남은 본문을 이 크기까지 읽어 버린 뒤 413을 보낸다.
+    # 남은 본문이 이보다 크면 응답 후 연결을 끊어 클라이언트가 413 대신 connection reset을 받을 수 있다(기본 2MB).
+    max-swallow-size: 10MB
   # 리버스 프록시(HTTPS 종료) 뒤에서 X-Forwarded-Proto/Host를 신뢰해 {baseUrl}과 리다이렉트를 https로 만든다.
   forward-headers-strategy: framework
   servlet:

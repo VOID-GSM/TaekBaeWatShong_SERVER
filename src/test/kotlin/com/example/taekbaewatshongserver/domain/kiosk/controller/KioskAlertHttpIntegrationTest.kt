@@ -148,6 +148,17 @@ class KioskAlertHttpIntegrationTest @Autowired constructor(
         assertEquals("파일 크기는 2MB 이하여야 합니다.", objectMapper.readTree(response.body())["message"].asText())
     }
 
+    // 요청 상한(3MB)을 크게 넘어도 Tomcat이 남은 본문을 읽어 버리고(max-swallow-size) 413 JSON을 끝까지 보내야 한다.
+    @Test
+    fun `요청 상한을 크게 넘는 4MB 사진도 연결이 끊기지 않고 JSON message로 413을 준다`() {
+        val staff = newStaff()
+
+        val response = upload(staff, jpeg(4 * 1024 * 1024), LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS))
+
+        assertEquals(413, response.statusCode(), response.body())
+        assertEquals("파일 크기는 2MB 이하여야 합니다.", objectMapper.readTree(response.body())["message"].asText())
+    }
+
     @Test
     fun `없는 기록의 사진은 JSON message로 404를 준다`() {
         val staff = newStaff()
