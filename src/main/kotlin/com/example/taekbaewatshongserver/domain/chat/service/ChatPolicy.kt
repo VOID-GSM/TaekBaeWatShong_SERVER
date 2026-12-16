@@ -12,7 +12,7 @@ import com.example.taekbaewatshongserver.global.exception.ChatException
  *
  * - 학생생활안전부 관리자(ADMIN + STAFF) ↔ 학생/선생님: 항상 허용
  * - 학생 ↔ 선생님: 양쪽 모두 DataGSM 계정으로 로그인한 경우에만 허용
- * - 택배기사(ADMIN + DRIVER)와 유형이 정해지지 않은 관리자는 아무와도 채팅할 수 없다
+ * - 택배기사(ADMIN + DRIVER)·키오스크(ADMIN + KIOSK)와 유형이 정해지지 않은 관리자는 아무와도 채팅할 수 없다
  * - 그 밖의 조합(관리자끼리, 학생끼리, 선생님끼리)은 모두 불가
  * - 예외: 학생 ↔ 학생회 학생(COUNCIL) 방은 챗봇 연계로만 만들어지며, 두 사람이 모두 학생인 동안만 따로 판단한다([canAccessRoom], [requireCanSend])
  * - 차단 가능 여부는 [isBlockable]에서 따로 판단한다
