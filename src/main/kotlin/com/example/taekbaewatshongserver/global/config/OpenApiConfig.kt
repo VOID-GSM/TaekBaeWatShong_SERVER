@@ -61,6 +61,9 @@ class OpenApiConfig {
                     "학생 전용 챗봇 상담 API. 택배·분실 신고 질문에 챗봇이 답하고, 필요하면 학생부(학생생활안전부), 학생회, VOID(서비스 문의) 담당자와의 1:1 채팅방으로 연결한다. 챗봇이 답하지 못해도 대체 답변으로 201을 준다.",
                 ),
                 Tag().name(ApiTags.DRIVER_QR).description("택배기사 QR 발급·스캔 API. 모두 관리자(ADMIN) 전용."),
+                Tag().name(ApiTags.KIOSK).description(
+                    "택배 보관 장소 키오스크의 미스캔 의심 기록(사진·촬영 시각) 업로드·조회 API. 학생생활안전부 관리자(ADMIN + adminType STAFF) 전용이며, 기록과 사진은 촬영 후 7일이 지나면 삭제된다.",
+                ),
                 Tag().name(ApiTags.ADMIN_INVITE).description("관리자 초대 코드 발급 API. 관리자(ADMIN) 전용이며, 첫 관리자 계정만 발급할 수 있다. 코드 하나를 발급할 때 정한 인원(기본 1명, 최대 20명)까지 쓸 수 있고, 24시간 뒤 만료된다."),
             ),
         )
@@ -103,7 +106,7 @@ class OpenApiConfig {
             ## 에러 응답
             에러 응답 본문은 두 가지 형식이 있습니다.
 
-            - **`ErrorResponse`** `{ "message": "..." }`: 택배·분실 신고·알림·채팅·QR API의 비즈니스 에러와 요청 값 검증 실패, 관리자 초대 코드 오류
+            - **`ErrorResponse`** `{ "message": "..." }`: 택배·분실 신고·알림·채팅·QR·키오스크 미스캔 기록 API의 비즈니스 에러와 요청 값 검증 실패, 관리자 초대 코드 오류, 파일 크기 초과(413)
             - **`DefaultErrorResponse`** `{ "timestamp", "status", "error", "path" }`: Spring 기본 에러. 권한 부족(403), 이메일 인증 API의 검증 실패, 잘못된 JSON·enum 값 등(알림 API의 잘못된 JSON은 `ErrorResponse`). 이 형식에는 에러 사유 문구가 담기지 않습니다.
 
             ## 토큰이 없거나 만료된 경우
@@ -129,4 +132,5 @@ object ApiTags {
     const val DRIVER_QR = "Driver QR"
     const val ADMIN_INVITE = "Admin Invite Code"
     const val TOKEN = "Token"
+    const val KIOSK = "Kiosk"
 }
