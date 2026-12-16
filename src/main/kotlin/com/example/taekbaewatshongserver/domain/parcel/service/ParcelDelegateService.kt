@@ -77,15 +77,27 @@ class ParcelDelegateService(
         findOwnParcelForUpdate(user, parcelId).changeDelegate(null)
     }
 
+    /** 대리 수령인이 부탁을 거절한다. */
+    @Transactional
+    fun decline(user: User, parcelId: Long) {
+        val parcel = findParcelForUpdate(parcelId)
+        if (parcel.delegate?.id != user.id) {
+            throw AccessDeniedException("대리 수령인으로 지정된 본인만 거절할 수 있습니다.")
+        }
+        parcel.changeDelegate(null)
+    }
+
     // 키오스크 수령과 겹쳐도 해제한 대리인이 가져가거나 수령한 택배의 대리인이 바뀌지 않도록 잠근다.
     private fun findOwnParcelForUpdate(user: User, parcelId: Long): Parcel {
-        val parcel = parcelRepository.findByIdForUpdate(parcelId)
-            ?: throw ParcelException.NotFound("존재하지 않는 택배 ID입니다.")
+        val parcel = findParcelForUpdate(parcelId)
         if (parcel.owner.id != user.id) {
             throw AccessDeniedException("본인의 택배만 대리 수령인을 지정할 수 있습니다.")
         }
         return parcel
     }
+
+    private fun findParcelForUpdate(parcelId: Long): Parcel = parcelRepository.findByIdForUpdate(parcelId)
+        ?: throw ParcelException.NotFound("존재하지 않는 택배 ID입니다.")
 
     companion object {
         private val DELEGATE_ROLES = setOf(Role.STUDENT, Role.TEACHER)
