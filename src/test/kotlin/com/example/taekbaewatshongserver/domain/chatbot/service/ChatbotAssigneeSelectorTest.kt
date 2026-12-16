@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.chatbot.service
 
+import com.example.taekbaewatshongserver.domain.chat.dto.response.ChatBlockState
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
@@ -141,10 +142,25 @@ class ChatbotAssigneeSelectorTest {
         val available = councilStudent(3L)
         `when`(userRepository.findAllByRoleAndStudentCouncilTrueAndWithdrawnAtIsNullOrderByIdAsc(Role.STUDENT))
             .thenReturn(listOf(student, blocked, available))
-        `when`(chatBlockService.isBlockedBetween(student, blocked)).thenReturn(true)
+        `when`(chatBlockService.statesOf(student)).thenReturn(mapOf(2L to ChatBlockState(blockedByMe = true, blockedByPartner = false)))
         stubCounts()
 
         assertEquals(3L, selector.select(student, ChatbotHandoffTarget.STUDENT_COUNCIL, now).id)
+    }
+
+    @Test
+    fun `학생이 고른 담당자는 연계 수와 관계없이 그대로 고르고, 후보가 아니면 NoAssignee다`() {
+        val blocked = councilStudent(2L)
+        `when`(userRepository.findAllByRoleAndStudentCouncilTrueAndWithdrawnAtIsNullOrderByIdAsc(Role.STUDENT))
+            .thenReturn(listOf(student, blocked, councilStudent(3L), councilStudent(4L)))
+        `when`(chatBlockService.statesOf(student)).thenReturn(mapOf(2L to ChatBlockState(blockedByMe = true, blockedByPartner = false)))
+
+        assertEquals(listOf(3L, 4L), selector.availableAssignees(student, ChatbotHandoffTarget.STUDENT_COUNCIL).map { it.id })
+        assertEquals(4L, selector.choose(student, ChatbotHandoffTarget.STUDENT_COUNCIL, 4L).id)
+        // 본인, 차단 관계, 학생회가 아닌 사용자는 ID를 직접 보내도 고를 수 없다.
+        listOf(1L, 2L, 99L).forEach {
+            assertFailsWith<ChatbotException.NoAssignee> { selector.choose(student, ChatbotHandoffTarget.STUDENT_COUNCIL, it) }
+        }
     }
 
     @Test
@@ -155,7 +171,7 @@ class ChatbotAssigneeSelectorTest {
     }
 
     @Test
-    fun `팀보이드 문의는 팀 계정으로만 가고 학생부 문의는 팀 계정으로 가지 않는다`() {
+    fun `VOID 문의는 팀 계정으로만 가고 학생부 문의는 팀 계정으로 가지 않는다`() {
         stubStaff(staff(2L, VOID_EMAIL), staff(5L))
         stubCounts(count(5L, 10))
 
@@ -174,12 +190,12 @@ class ChatbotAssigneeSelectorTest {
     }
 
     @Test
-    fun `팀 계정이 없으면 팀보이드 문의는 NoAssignee다`() {
+    fun `팀 계정이 없으면 VOID 문의는 NoAssignee다`() {
         stubStaff(staff(5L))
 
         val exception = assertFailsWith<ChatbotException.NoAssignee> { selector.select(student, ChatbotHandoffTarget.VOID_TEAM, now) }
 
-        assertEquals("지금 연결할 수 있는 팀보이드 담당자가 없습니다. 다른 연결 대상을 선택해주세요.", exception.message)
+        assertEquals("지금 연결할 수 있는 VOID 담당자가 없습니다. 다른 연결 대상을 선택해주세요.", exception.message)
     }
 
     private companion object {

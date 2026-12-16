@@ -66,7 +66,7 @@ class ChatbotToolExecutor(
                         "enum" to ChatbotHandoffTarget.entries.map { it.name },
                         "description" to "STUDENT_AFFAIRS=학생부(학생생활안전부 선생님): 분실·파손·택배 분쟁·규정 문의. " +
                             "STUDENT_COUNCIL=학생회: 보관 장소 이용·택배 찾기 도움 등 학생 간 도움. " +
-                            "VOID_TEAM=팀보이드(택배왔숑 개발팀): 앱 오류·로그인 문제·기능 제안 등 서비스 자체에 대한 문의",
+                            "VOID_TEAM=VOID(택배왔숑 개발팀): 앱 오류·로그인 문제·기능 제안 등 서비스 자체에 대한 문의",
                     ),
                     "summary" to mapOf(
                         "type" to "string",

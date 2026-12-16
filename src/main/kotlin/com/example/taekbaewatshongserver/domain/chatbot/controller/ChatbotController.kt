@@ -3,6 +3,7 @@ package com.example.taekbaewatshongserver.domain.chatbot.controller
 import com.example.taekbaewatshongserver.domain.chatbot.dto.request.ChatbotHandoffRequest
 import com.example.taekbaewatshongserver.domain.chatbot.dto.request.ChatbotMessageSendRequest
 import com.example.taekbaewatshongserver.domain.chatbot.dto.response.*
+import com.example.taekbaewatshongserver.domain.chatbot.entity.ChatbotHandoffTarget
 import com.example.taekbaewatshongserver.domain.chatbot.service.ChatbotHandoffService
 import com.example.taekbaewatshongserver.domain.chatbot.service.ChatbotService
 import com.example.taekbaewatshongserver.domain.user.entity.User
@@ -205,13 +206,53 @@ class ChatbotController(
     }
 
     @Operation(
+        summary = "연결할 수 있는 담당자 조회",
+        description = """
+            연결 대상별로 지금 연결할 수 있는 담당자의 ID와 이름을 조회한다. 학생회처럼 담당자가 여러 명일 때 학생이 고르게 한다.
+
+            - 본인과 차단 관계인 담당자는 나오지 않는다. 담당자가 없으면 빈 배열이다(404가 아님).
+            - 학생회(STUDENT_COUNCIL)는 DataGSM 계정으로 로그인한 학생만 조회할 수 있다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "조회 성공"),
+        ApiResponse(
+            responseCode = "400",
+            description = "`target`이 없거나 잘못된 값",
+            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "403",
+            description = "학생이 아니거나, DataGSM 계정이 아닌 학생의 학생회 조회",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "학생회 연결은 DataGSM 계정으로 로그인한 학생만 이용할 수 있습니다."}""")],
+                ),
+            ],
+        ),
+    )
+    @PreAuthorize("hasRole('STUDENT')")
+    @GetMapping("/handoff/assignees")
+    fun getAssignees(
+        @AuthenticationPrincipal user: User,
+        @Parameter(description = "연결 대상", example = "STUDENT_COUNCIL")
+        @RequestParam
+        target: ChatbotHandoffTarget,
+    ): ResponseEntity<ChatbotAssigneeListResponse> {
+        val response = chatbotHandoffService.getAssignees(user, target)
+        return ResponseEntity.ok(response)
+    }
+
+    @Operation(
         summary = "담당자에게 연결",
         description = """
-            챗봇 상담을 학생부(학생생활안전부 선생님), 학생회, 팀보이드(서비스 문의) 담당자와의 1:1 채팅방으로 연결한다.
+            챗봇 상담을 학생부(학생생활안전부 선생님), 학생회, VOID(서비스 문의) 담당자와의 1:1 채팅방으로 연결한다.
 
-            - 담당자는 서버가 고른다. 같은 대상의 담당자와 이미 채팅방이 있으면 그 담당자에게, 없으면 최근 연결이 가장 적은 담당자에게 연결한다.
+            - `assigneeId`로 담당자를 직접 고를 수 있다. 지금 연결할 수 없는 담당자면 409다.
+            - 생략하면 서버가 고른다. 같은 대상의 담당자와 이미 채팅방이 있으면 그 담당자에게, 없으면 최근 연결이 가장 적은 담당자에게 연결한다.
             - 연결되면 학생 이름으로 `[챗봇 상담 요약]` 메시지가 채팅방에 전송되고, 상담은 HANDED_OFF가 된다.
-            - 이미 같은 대상에게 연결된 상담이면 새로 연결하지 않고 기존 채팅방을 돌려준다(`alreadyHandedOff` true, 요약 메시지 재전송 없음).
+            - 이미 같은 대상에게 연결된 상담이면 새로 연결하지 않고 기존 채팅방을 돌려준다(`alreadyHandedOff` true, 요약 메시지 재전송 없음). 단, `assigneeId`로 다른 담당자를 고르면 409다.
             - 학생회 연결은 DataGSM 계정으로 로그인한 학생만 쓸 수 있다.
             - 학생회 상담방(`room.type` COUNCIL)에서는 서로의 학번이 보이지 않는다.
             - 앱은 `room.id`로 기존 채팅 화면을 연다.
@@ -258,13 +299,14 @@ class ChatbotController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "종료된(CLOSED) 상담, 이미 다른 대상에게 연결된 상담, 또는 연결할 수 있는 담당자가 없음",
+            description = "종료된(CLOSED) 상담, 이미 다른 대상이나 다른 담당자에게 연결된 상담, 또는 연결할 수 있는 담당자가 없음",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
                     examples = [
                         ExampleObject(name = "종료된 상담", value = """{"message": "이미 끝났거나 담당자에게 연결된 상담입니다. 새 상담을 시작해주세요."}"""),
                         ExampleObject(name = "다른 대상에게 연결됨", value = """{"message": "이미 학생부 담당자에게 연결된 상담입니다. 새 상담을 시작해주세요."}"""),
+                        ExampleObject(name = "다른 담당자에게 연결됨", value = """{"message": "이미 다른 담당자에게 연결된 상담입니다. 새 상담을 시작해주세요."}"""),
                         ExampleObject(name = "담당자 없음", value = """{"message": "지금 연결할 수 있는 학생회 담당자가 없습니다. 다른 연결 대상을 선택해주세요."}"""),
                     ],
                 ),

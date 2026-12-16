@@ -33,11 +33,16 @@ data class ChatRoomResponse(
             viewer: User,
             unreadCount: Int = 0,
             blockState: ChatBlockState = ChatBlockState.NONE,
+            partnerIsVoidTeam: Boolean = false,
         ): ChatRoomResponse = ChatRoomResponse(
             id = room.id,
             type = room.type,
             // 학생끼리인 학생회 상담방에서는 서로의 학번을 보여주지 않는다.
-            partner = ChatPartnerResponse.from(room.partnerOf(viewer), hideStudentNumber = room.appliesCouncilRules),
+            partner = ChatPartnerResponse.from(
+                user = room.partnerOf(viewer),
+                hideStudentNumber = room.appliesCouncilRules,
+                voidTeam = partnerIsVoidTeam,
+            ),
             lastMessage = room.lastMessage,
             lastMessageAt = room.lastMessageAt,
             unreadCount = unreadCount,
