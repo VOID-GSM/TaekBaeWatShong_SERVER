@@ -372,4 +372,78 @@ class ParcelController(
         val response = parcelService.claimParcel(user, request)
         return ResponseEntity.ok(response)
     }
+
+    @Operation(
+        summary = "키오스크 바코드 스캔 (키오스크·학생생활안전부 관리자)",
+        description = """
+            택배함 키오스크에서 운송장 바코드를 스캔하면, 서버가 택배 상태를 보고 도착 또는 수령 처리를 한다. 무엇을 했는지는 `action`으로 알려 준다.
+
+            - PENDING이면 도착 처리한다. `action`은 `ARRIVED`이고, `zone`을 보냈으면 보관 구역도 배정하며, 택배 주인에게 `ARRIVED` 알림이 생성된다.
+            - 택배사 배송 완료로 자동 도착 처리된 뒤 아직 스캔하지 않은 택배도 `claimerQrToken` 없이 보내면 `action`이 `ARRIVED`다. 도착 알림은 이미 보냈으므로, 구역이 바뀌었을 때만 `ZONE_ASSIGNED` 알림이 생성된다.
+            - 스캔까지 끝난 ARRIVED인데 `claimerQrToken`이 없으면 아무것도 바꾸지 않고 `action: CLAIMER_REQUIRED`를 준다. 키오스크는 가져갈 사람의 수령 QR을 읽어 같은 `invoiceNumber`와 함께 다시 보낸다.
+            - ARRIVED이고 `claimerQrToken`이 있으면 수령 처리한다. `action`은 `CLAIMED`이고, `parcel.claimedByName`이 가져간 사람이다. `zone`은 무시한다.
+            - 주인과 주인이 지정한 대리 수령인(`PATCH /parcel/{parcelId}/delegate`)의 QR만 받는다. 대리 수령이면 주인에게 가는 `CLAIMED` 알림에 가져간 사람의 이름을 넣는다.
+            - 이미 CLAIMED이면 409이다.
+            - 운송장 번호의 공백과 하이픈(대시 문자 포함)은 지우고 비교한다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "도착 처리함 / 수령자 QR이 필요함 / 수령 처리함. `action`으로 구분한다."),
+        ApiResponse(
+            responseCode = "400",
+            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함) / 수령 QR이 만료됐거나 유효하지 않음 (재발급으로 폐기된 QR 포함)",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [
+                        ExampleObject(name = "빈 운송장 번호", value = """{"message": "운송장 번호를 입력해 주세요."}"""),
+                        ExampleObject(name = "유효하지 않은 수령 QR", value = """{"message": "만료되었거나 유효하지 않은 수령 QR입니다. 앱에서 새 QR을 보여 주세요."}"""),
+                    ],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "403",
+            description = "호출한 계정이 키오스크(ADMIN + adminType KIOSK)나 학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님 (`DefaultErrorResponse`, 사유 문구 없음) / QR 주인이 이 택배를 가져갈 수 없는 사람임 (`ErrorResponse`)",
+            content = [
+                Content(
+                    schema = Schema(oneOf = [ErrorResponse::class, DefaultErrorResponse::class]),
+                    examples = [
+                        ExampleObject(name = "가져갈 수 없는 사람", value = """{"message": "택배 주인이나 주인이 지정한 대리 수령인만 가져갈 수 있습니다."}"""),
+                    ],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "해당 운송장 번호로 등록된 택배가 없음",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (123456789012)"}""")],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "이미 수령 완료(CLAIMED)된 택배 / 도착 처리 전(PENDING)인 택배에 `claimerQrToken`을 보냄",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [
+                        ExampleObject(name = "이미 수령함", value = """{"message": "이미 수령 완료된 택배입니다."}"""),
+                        ExampleObject(name = "도착 처리 전", value = """{"message": "아직 도착 처리되지 않은 택배입니다. 도착 처리한 뒤 수령해 주세요."}"""),
+                    ],
+                ),
+            ],
+        ),
+    )
+    @PreAuthorize("hasAnyAuthority('ADMIN_KIOSK', 'ADMIN_STAFF')")
+    @PatchMapping("/kiosk/scan")
+    fun scanAtKiosk(
+        @Valid @RequestBody request: ParcelKioskScanRequest,
+    ): ResponseEntity<ParcelKioskScanResponse> {
+        val response = parcelService.scanAtKiosk(request)
+        return ResponseEntity.ok(response)
+    }
 }
