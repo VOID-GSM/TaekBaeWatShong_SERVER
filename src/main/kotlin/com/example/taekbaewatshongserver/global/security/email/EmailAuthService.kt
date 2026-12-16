@@ -125,6 +125,7 @@ class EmailAuthService(
             val providerName = when (user.provider) {
                 AuthProvider.GOOGLE -> "Google"
                 AuthProvider.DATAGSM -> "DataGSM"
+                AuthProvider.APPLE -> "Apple"
                 AuthProvider.LOCAL -> "이메일"
             }
             throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "$providerName 로그인으로 가입된 계정입니다")

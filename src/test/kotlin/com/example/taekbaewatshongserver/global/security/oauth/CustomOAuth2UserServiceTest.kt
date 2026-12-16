@@ -9,6 +9,7 @@ import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.AdminInviteCodeException
 import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import com.example.taekbaewatshongserver.global.security.UserPrincipal
+import io.jsonwebtoken.Jwts
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Test
@@ -18,14 +19,22 @@ import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.security.oauth2.client.registration.ClientRegistration
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest
 import org.springframework.security.oauth2.core.AuthorizationGrantType
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod
 import org.springframework.security.oauth2.core.OAuth2AccessToken
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
+import org.springframework.security.oauth2.core.user.OAuth2User
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.web.client.RestOperations
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.interfaces.RSAPublicKey
 import java.time.Instant
+import java.util.Date
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -66,10 +75,20 @@ class CustomOAuth2UserServiceTest {
         }
     }
 
+    private val appleKeyPair: KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+    private var appleDecoderCreations = 0
+    private val appleIdTokenVerifier = AppleIdTokenVerifier { clientId ->
+        appleDecoderCreations++
+        NimbusJwtDecoder.withPublicKey(appleKeyPair.public as RSAPublicKey).build().apply {
+            setJwtValidator(AppleIdTokenVerifier.validatorFor(clientId))
+        }
+    }
+
     private val service = CustomOAuth2UserService(
         userRepository = userRepository,
         adminInviteCodeService = adminInviteCodeService,
         adminBootstrap = AdminBootstrap(" TeamVoid0107@Gmail.com "),
+        appleIdTokenVerifier = appleIdTokenVerifier,
     )
 
     @AfterEach
@@ -355,6 +374,314 @@ class CustomOAuth2UserServiceTest {
         assertTrue(savedUsers.isEmpty())
     }
 
+    @Test
+    fun `일반 로그인 세션으로 Apple 콜백이 오면 id_token을 보기도 전에 apple_admin_only로 거절한다`() {
+        val request = MockHttpServletRequest()
+        request.session!!.setAttribute(AuthController.LOGIN_TYPE_SESSION_KEY, AuthController.LoginType.CLIENT.name)
+        RequestContextHolder.setRequestAttributes(ServletRequestAttributes(request))
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(appleUserRequest(appleIdToken(email = "teamvoid0107@gmail.com")))
+        }
+
+        assertEquals("apple_admin_only", exception.error.errorCode)
+        assertEquals(0, appleDecoderCreations)
+        assertTrue(savedUsers.isEmpty())
+    }
+
+    @Test
+    fun `DataGSM 학생회 학생이 처음 로그인하면 학생회 플래그가 켜진 채로 가입된다`() {
+        val principal = clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "STUDENT_COUNCIL"))
+
+        val user = (principal as UserPrincipal).user
+        assertEquals(Role.STUDENT, user.role)
+        assertEquals(true, user.studentCouncil)
+        assertTrue(user.isStudentCouncil)
+    }
+
+    @Test
+    fun `DataGSM 일반 학생이 처음 로그인하면 학생회 플래그가 꺼진 채로 가입된다`() {
+        val principal = clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "GENERAL_STUDENT"))
+
+        assertEquals(false, (principal as UserPrincipal).user.studentCouncil)
+    }
+
+    @Test
+    fun `학생회 임기가 끝난 학생이 DataGSM으로 다시 로그인하면 플래그가 꺼진다`() {
+        val student = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.DATAGSM).apply { studentCouncil = true }
+
+        clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "GENERAL_STUDENT"))
+
+        assertEquals(false, student.studentCouncil)
+        assertFalse(student.isStudentCouncil)
+    }
+
+    @Test
+    fun `일반 학생이 학생회가 된 뒤 DataGSM으로 다시 로그인하면 플래그가 켜진다`() {
+        val student = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.DATAGSM)
+
+        clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "STUDENT_COUNCIL"))
+
+        assertEquals(true, student.studentCouncil)
+    }
+
+    @Test
+    fun `이메일로 먼저 가입된 LOCAL 계정은 학생회 학생이 DataGSM으로 로그인해도 플래그가 켜지지 않는다`() {
+        val local = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.LOCAL)
+
+        clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "STUDENT_COUNCIL"))
+
+        assertEquals(false, local.studentCouncil)
+        assertFalse(local.isStudentCouncil)
+    }
+
+    @Test
+    fun `DataGSM 응답의 student 객체에 role이 없으면 기존 학생회 플래그를 끈다`() {
+        val student = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.DATAGSM).apply { studentCouncil = true }
+
+        clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = null))
+
+        assertEquals(false, student.studentCouncil)
+    }
+
+    @Test
+    fun `DataGSM 선생님 계정은 학생회가 아니다`() {
+        val principal = clientLogin(dataGsmAttributes(status = "ACTIVE", objectType = "TEACHER", studentRole = null))
+
+        val user = (principal as UserPrincipal).user
+        assertEquals(Role.TEACHER, user.role)
+        assertEquals(false, user.studentCouncil)
+        assertFalse(user.isStudentCouncil)
+    }
+
+    @Test
+    fun `구글 로그인은 기존 학생회 플래그를 바꾸지 않는다`() {
+        val student = existingUser("student@gsm.hs.kr", Role.STUDENT).apply { studentCouncil = true }
+
+        clientLogin(mapOf("sub" to "1", "email" to "student@gsm.hs.kr", "name" to "홍길동"), registrationId = AuthController.PROVIDER_GOOGLE)
+
+        assertEquals(true, student.studentCouncil)
+    }
+
+    @Test
+    fun `구글로 새로 가입한 학생은 학생회 플래그가 비어 있다`() {
+        val principal = clientLogin(
+            mapOf("sub" to "1", "email" to "new@gmail.com", "name" to "홍길동"),
+            registrationId = AuthController.PROVIDER_GOOGLE,
+            signupRole = Role.STUDENT,
+        )
+
+        val user = (principal as UserPrincipal).user
+        assertNull(user.studentCouncil)
+        assertFalse(user.isStudentCouncil)
+    }
+
+    private fun clientLogin(
+        attributes: Map<String, Any>,
+        registrationId: String = AuthController.PROVIDER_DATAGSM,
+        signupRole: Role? = null,
+    ): OAuth2User {
+        val request = MockHttpServletRequest()
+        request.session!!.setAttribute(AuthController.LOGIN_TYPE_SESSION_KEY, AuthController.LoginType.CLIENT.name)
+        signupRole?.let { request.session!!.setAttribute(AuthController.SIGNUP_ROLE_SESSION_KEY, it.name) }
+        RequestContextHolder.setRequestAttributes(ServletRequestAttributes(request))
+        service.setRestOperations(userInfoEndpointReturning(attributes))
+        return service.loadUser(userRequest(registrationId, if (registrationId == AuthController.PROVIDER_GOOGLE) "sub" else "id"))
+    }
+
+    @Test
+    fun `login_type이 없는 세션의 Apple 콜백도 apple_admin_only로 거절한다`() {
+        RequestContextHolder.setRequestAttributes(ServletRequestAttributes(MockHttpServletRequest()))
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(appleUserRequest(appleIdToken(email = "teamvoid0107@gmail.com")))
+        }
+
+        assertEquals("apple_admin_only", exception.error.errorCode)
+    }
+
+    @Test
+    fun `Apple 관리자 로그인은 부트스트랩 규칙으로 APPLE 계정을 만들고 이름이 없으면 이메일 앞부분을 쓴다`() {
+        val request = adminLoginRequest()
+
+        val principal = service.loadUser(appleUserRequest(appleIdToken(email = "teamvoid0107@gmail.com", emailVerified = "true")))
+
+        val user = (principal as UserPrincipal).user
+        assertEquals(Role.ADMIN, user.role)
+        assertEquals(AuthProvider.APPLE, user.provider)
+        assertEquals("apple-sub", user.providerId)
+        assertEquals("teamvoid0107", user.name)
+        assertEquals("apple-sub", principal.attributes["sub"])
+        assertNull(request.session!!.getAttribute(AuthController.LOGIN_TYPE_SESSION_KEY))
+    }
+
+    @Test
+    fun `Apple 최초 인가의 user 파라미터 이름으로 기존 관리자 이름을 갱신한다`() {
+        existingUser("admin@icloud.com", Role.ADMIN)
+        val request = adminLoginRequest()
+        request.addParameter("user", """{"name":{"firstName":"길동","lastName":"홍"},"email":"admin@icloud.com"}""")
+
+        val principal = service.loadUser(appleUserRequest(appleIdToken(email = "admin@icloud.com")))
+
+        assertEquals("홍길동", (principal as UserPrincipal).user.name)
+    }
+
+    @Test
+    fun `Apple 재로그인에서 이름을 받지 못하면 기존 관리자 이름을 대체값으로 덮어쓰지 않는다`() {
+        existingUser("admin@icloud.com", Role.ADMIN)
+        adminLoginRequest()
+
+        val principal = service.loadUser(appleUserRequest(appleIdToken(email = "admin@icloud.com")))
+
+        assertEquals("기존", (principal as UserPrincipal).user.name)
+    }
+
+    @Test
+    fun `Apple 관리자 로그인도 관리자가 아니고 초대 코드가 없으면 not_admin으로 거절한다`() {
+        otherAdminExists = true
+        adminLoginRequest()
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(appleUserRequest(appleIdToken(email = "someone@icloud.com")))
+        }
+
+        assertEquals("not_admin", exception.error.errorCode)
+        assertTrue(savedUsers.isEmpty())
+    }
+
+    @Test
+    fun `Apple id_token의 aud가 다르면 내부 메시지 없이 invalid_id_token으로 거절한다`() {
+        existingUser("admin@icloud.com", Role.ADMIN)
+        adminLoginRequest()
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(appleUserRequest(appleIdToken(email = "admin@icloud.com", audience = "other.client")))
+        }
+
+        assertEquals("invalid_id_token", exception.error.errorCode)
+        assertEquals("Apple 인증 정보를 확인하지 못했습니다", exception.message)
+        assertTrue(savedUsers.isEmpty())
+    }
+
+    @Test
+    fun `Apple id_token의 iss가 Apple이 아니면 invalid_id_token으로 거절한다`() {
+        adminLoginRequest()
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(appleUserRequest(appleIdToken(email = "teamvoid0107@gmail.com", issuer = "https://evil.example.com")))
+        }
+
+        assertEquals("invalid_id_token", exception.error.errorCode)
+    }
+
+    @Test
+    fun `Apple id_token이 다른 키로 서명됐으면 invalid_id_token으로 거절한다`() {
+        adminLoginRequest()
+        val otherKey = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(appleUserRequest(appleIdToken(email = "teamvoid0107@gmail.com", signingKey = otherKey)))
+        }
+
+        assertEquals("invalid_id_token", exception.error.errorCode)
+    }
+
+    @Test
+    fun `Apple 토큰 응답에 id_token이 없으면 invalid_id_token으로 거절한다`() {
+        adminLoginRequest()
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(appleUserRequest(null))
+        }
+
+        assertEquals("invalid_id_token", exception.error.errorCode)
+    }
+
+    @Test
+    fun `Apple 이메일이 인증되지 않았으면 unverified_email로 거절한다`() {
+        adminLoginRequest()
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(appleUserRequest(appleIdToken(email = "teamvoid0107@gmail.com", emailVerified = false)))
+        }
+
+        assertEquals("unverified_email", exception.error.errorCode)
+        assertTrue(savedUsers.isEmpty())
+    }
+
+    @Test
+    fun `Apple id_token에 email이 없으면 missing_attribute로 거절한다`() {
+        adminLoginRequest()
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(appleUserRequest(appleIdToken(email = null)))
+        }
+
+        assertEquals("missing_attribute", exception.error.errorCode)
+    }
+
+    @Test
+    fun `Apple 관리자 로그인에 초대 코드가 있으면 APPLE 계정으로 코드를 사용해 등록하고 세션에서 코드를 지운다`() {
+        otherAdminExists = true
+        val request = adminLoginRequest()
+        request.session!!.setAttribute(AuthController.ADMIN_INVITE_CODE_SESSION_KEY, "INVITE")
+
+        val principal = service.loadUser(appleUserRequest(appleIdToken(email = "new@icloud.com")))
+
+        val user = (principal as UserPrincipal).user
+        assertEquals(listOf("INVITE" to user), consumeCalls)
+        assertEquals(AuthProvider.APPLE, user.provider)
+        assertEquals(AuthController.LoginType.ADMIN, principal.loginType)
+        assertNull(request.session!!.getAttribute(AuthController.ADMIN_INVITE_CODE_SESSION_KEY))
+    }
+
+    private fun adminLoginRequest(): MockHttpServletRequest {
+        val request = MockHttpServletRequest("POST", "/login/oauth2/code/apple")
+        request.session!!.setAttribute(AuthController.LOGIN_TYPE_SESSION_KEY, AuthController.LoginType.ADMIN.name)
+        RequestContextHolder.setRequestAttributes(ServletRequestAttributes(request))
+        return request
+    }
+
+    private fun appleIdToken(
+        email: String?,
+        emailVerified: Any = true,
+        audience: String = APPLE_CLIENT_ID,
+        issuer: String = AppleIdTokenVerifier.ISSUER,
+        signingKey: KeyPair = appleKeyPair,
+    ): String {
+        val now = Instant.now()
+        return Jwts.builder()
+            .issuer(issuer)
+            .subject("apple-sub")
+            .audience().single(audience)
+            .issuedAt(Date.from(now))
+            .expiration(Date.from(now.plusSeconds(600)))
+            .apply { if (email != null) claim("email", email) }
+            .claim("email_verified", emailVerified)
+            .signWith(signingKey.private, Jwts.SIG.RS256)
+            .compact()
+    }
+
+    private fun appleUserRequest(idToken: String?): OAuth2UserRequest {
+        val registration = ClientRegistration.withRegistrationId(AuthController.PROVIDER_APPLE)
+            .clientId(APPLE_CLIENT_ID)
+            .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST)
+            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+            .redirectUri("http://localhost/login/oauth2/code/apple")
+            .authorizationUri("https://appleid.apple.com/auth/authorize")
+            .tokenUri("https://appleid.apple.com/auth/token")
+            .userNameAttributeName("sub")
+            .build()
+        val accessToken = OAuth2AccessToken(
+            OAuth2AccessToken.TokenType.BEARER,
+            "token",
+            Instant.now(),
+            Instant.now().plusSeconds(60),
+        )
+        val additionalParameters: Map<String, Any> = if (idToken == null) emptyMap() else mapOf("id_token" to idToken)
+        return OAuth2UserRequest(registration, accessToken, additionalParameters)
+    }
+
     private fun existingUser(email: String, role: Role, provider: AuthProvider = AuthProvider.GOOGLE): User = User(
         id = (usersByEmail.size + 1).toLong(),
         email = email,
@@ -371,27 +698,39 @@ class CustomOAuth2UserServiceTest {
 
     private fun dataGsmUserInfo(status: String) = DataGsmOAuth2UserInfo(dataGsmAttributes(status))
 
-    private fun dataGsmAttributes(status: String): Map<String, Any> = mapOf(
-        "id" to "1",
-        "email" to "student@gsm.hs.kr",
-        "status" to status,
-        "objectType" to "STUDENT",
-        "student" to mapOf("name" to "홍길동"),
-    )
+    private fun dataGsmAttributes(
+        status: String,
+        objectType: String = "STUDENT",
+        studentRole: String? = null,
+    ): Map<String, Any> {
+        val person = buildMap<String, Any> {
+            put("name", "홍길동")
+            studentRole?.let { put("role", it) }
+        }
+        return mapOf(
+            "id" to "1",
+            "email" to "student@gsm.hs.kr",
+            "status" to status,
+            "objectType" to objectType,
+            (if (objectType == "TEACHER") "teacher" else "student") to person,
+        )
+    }
 
     private fun userInfoEndpointReturning(attributes: Map<String, Any>): RestOperations = mock(RestOperations::class.java) { invocation ->
         if (invocation.method.name == "exchange") ResponseEntity.ok(attributes) else null
     }
 
-    private fun dataGsmUserRequest(): OAuth2UserRequest {
-        val registration = ClientRegistration.withRegistrationId(AuthController.PROVIDER_DATAGSM)
+    private fun dataGsmUserRequest(): OAuth2UserRequest = userRequest(AuthController.PROVIDER_DATAGSM, "id")
+
+    private fun userRequest(registrationId: String, userNameAttribute: String): OAuth2UserRequest {
+        val registration = ClientRegistration.withRegistrationId(registrationId)
             .clientId("client")
             .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-            .redirectUri("http://localhost/login/oauth2/code/datagsm")
+            .redirectUri("http://localhost/login/oauth2/code/$registrationId")
             .authorizationUri("http://localhost/authorize")
             .tokenUri("http://localhost/token")
             .userInfoUri("http://localhost/userinfo")
-            .userNameAttributeName("id")
+            .userNameAttributeName(userNameAttribute)
             .build()
         val accessToken = OAuth2AccessToken(
             OAuth2AccessToken.TokenType.BEARER,
@@ -400,5 +739,9 @@ class CustomOAuth2UserServiceTest {
             Instant.now().plusSeconds(60),
         )
         return OAuth2UserRequest(registration, accessToken)
+    }
+
+    companion object {
+        private const val APPLE_CLIENT_ID = "kr.void.taekbae.admin"
     }
 }

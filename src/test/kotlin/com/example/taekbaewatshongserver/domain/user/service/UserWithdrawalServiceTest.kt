@@ -7,6 +7,8 @@ import com.example.taekbaewatshongserver.domain.chat.repository.ChatBlockReposit
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageReportRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
+import com.example.taekbaewatshongserver.domain.chatbot.repository.ChatbotMessageRepository
+import com.example.taekbaewatshongserver.domain.chatbot.repository.ChatbotSessionRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.DeviceTokenRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationSettingRepository
@@ -52,6 +54,8 @@ class UserWithdrawalServiceTest {
     private val chatMessageRepository = mock(ChatMessageRepository::class.java)
     private val chatBlockRepository = mock(ChatBlockRepository::class.java)
     private val chatMessageReportRepository = mock(ChatMessageReportRepository::class.java)
+    private val chatbotMessageRepository = mock(ChatbotMessageRepository::class.java)
+    private val chatbotSessionRepository = mock(ChatbotSessionRepository::class.java)
 
     private val service = UserWithdrawalService(
         userRepository = userRepository,
@@ -65,6 +69,8 @@ class UserWithdrawalServiceTest {
         chatMessageRepository = chatMessageRepository,
         chatBlockRepository = chatBlockRepository,
         chatMessageReportRepository = chatMessageReportRepository,
+        chatbotMessageRepository = chatbotMessageRepository,
+        chatbotSessionRepository = chatbotSessionRepository,
         adminBootstrap = AdminBootstrap("teamvoid0107@gmail.com"),
     )
 
@@ -75,6 +81,7 @@ class UserWithdrawalServiceTest {
         refreshTokenRepository,
         reportRepository,
         chatBlockRepository,
+        chatbotMessageRepository,
     )
 
     private fun user(id: Long, email: String, provider: AuthProvider, role: Role) = User(
@@ -123,9 +130,13 @@ class UserWithdrawalServiceTest {
         val locked = lockedCopyOf(student)
         `when`(parcelRepository.findAllByOwnerForUpdate(locked)).thenReturn(listOf(parcel(locked, ParcelStatus.PENDING)))
 
+        `when`(chatbotSessionRepository.findIdsByUser(student)).thenReturn(listOf(7L))
+
         service.withdraw(student)
 
-        val order = inOrder(*deletingRepositories, parcelRepository, userRepository)
+        val order = inOrder(*deletingRepositories, parcelRepository, userRepository, chatbotSessionRepository)
+        // 챗봇 연계와 같은 순서(상담 → users)로 잠근다.
+        order.verify(chatbotSessionRepository).findAllByIdInForUpdate(listOf(7L))
         order.verify(userRepository).findByIdForUpdate(1L)
         order.verify(parcelRepository).findAllByOwnerForUpdate(locked)
         order.verify(refreshTokenRepository).deleteAllOf(locked)
@@ -135,6 +146,8 @@ class UserWithdrawalServiceTest {
         order.verify(reportRepository).deleteAllOf(locked)
         order.verify(parcelRepository).deleteAllOf(locked)
         order.verify(chatBlockRepository).deleteAllOf(locked)
+        order.verify(chatbotMessageRepository).deleteAllOf(locked)
+        order.verify(chatbotSessionRepository).deleteAllOf(locked)
         assertTrue(locked.isWithdrawn)
         assertEquals("탈퇴한 사용자", locked.name)
         assertFalse(student.isWithdrawn)
@@ -225,9 +238,12 @@ class UserWithdrawalServiceTest {
         lockedRooms(student, 100L to activePartner, 101L to withdrawnPartner)
         val locked = lockedCopyOf(student)
 
+        `when`(chatbotSessionRepository.findIdsByUser(student)).thenReturn(listOf(7L))
+
         service.withdraw(student)
 
-        val order = inOrder(chatRoomRepository, userRepository, reportRepository, chatMessageReportRepository, chatMessageRepository)
+        val order = inOrder(chatbotSessionRepository, chatRoomRepository, userRepository, reportRepository, chatMessageReportRepository, chatMessageRepository)
+        order.verify(chatbotSessionRepository).findAllByIdInForUpdate(listOf(7L))
         // 같은 방의 동시 탈퇴를 직렬화하려고 채팅방을 users 행보다 먼저 잠근다.
         order.verify(chatRoomRepository).findAllByIdInForUpdate(listOf(100L, 101L))
         order.verify(userRepository).findByIdForUpdate(1L)

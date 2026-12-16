@@ -57,6 +57,8 @@ allOpen {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // 테스트는 main()을 거치지 않으므로, 배포 서버와 같은 시간대(ServerTimeZone.ID)를 여기서 맞춘다.
+    systemProperty("user.timezone", "Asia/Seoul")
 }
 
 // .env 파일을 읽어 실행 시 환경변수로 주입 (bootRun, IDE 실행 공통)

@@ -5,11 +5,13 @@ import com.example.taekbaewatshongserver.domain.chat.dto.request.ChatRoomCreateR
 import com.example.taekbaewatshongserver.domain.chat.dto.response.*
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatMessage
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
+import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.ChatException
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
@@ -29,6 +31,7 @@ class ChatService(
     private val chatUnreadCounter: ChatUnreadCounter,
     private val chatSocketPublisher: ChatSocketPublisher,
     private val chatBlockService: ChatBlockService,
+    private val adminBootstrap: AdminBootstrap,
 ) {
 
     fun getPartners(user: User, keyword: String?, page: Int?, size: Int?): ChatPartnerListResponse {
@@ -47,7 +50,7 @@ class ChatService(
         )
 
         return ChatPartnerListResponse(
-            partners = partners.content.map { ChatPartnerResponse.from(it) },
+            partners = partners.content.map { ChatPartnerResponse.from(it, voidTeam = adminBootstrap.isVoidTeam(it)) },
             hasNext = partners.hasNext(),
         )
     }
@@ -59,29 +62,28 @@ class ChatService(
             .orElseThrow { ChatException.PartnerNotFound() }
 
         val type = ChatPolicy.resolveRoomType(user, partner)
-        val (low, high) = ChatRoom.orderPair(user, partner)
+        return findOrCreateRoom(type, user, partner)
+    }
 
-        chatRoomRepository.findByParticipantLowAndParticipantHigh(low, high)?.let {
-            return ChatRoomCreateResult(roomResponseOf(it, user), created = false)
+    /**
+     * 챗봇 연계용 방을 만들거나 기존 방을 돌려준다. 학생부(STAFF)·학생회(COUNCIL) 방만 받는다.
+     * 호출자(ChatbotHandoffService) 트랜잭션에 합류하므로 [createOrGetRoom]과 같은 격리 수준을 쓴다.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    fun createOrGetHandoffRoom(student: User, assignee: User, type: ChatRoomType): ChatRoomCreateResult {
+        when (type) {
+            ChatRoomType.COUNCIL -> ChatPolicy.resolveCouncilRoomType(student, assignee)
+            ChatRoomType.STAFF -> if (ChatPolicy.resolveRoomType(student, assignee) != ChatRoomType.STAFF) {
+                throw ChatException.NotAllowed()
+            }
+            ChatRoomType.CLIENT -> throw ChatException.NotAllowed()
         }
-        if (chatBlockService.isBlockedBetween(user, partner)) {
-            throw ChatException.Blocked()
-        }
-
-        val savedRoom = try {
-            chatRoomCreator.create(type, user, partner)
-        } catch (e: DataIntegrityViolationException) {
-            val existingRoom = chatRoomRepository.findByParticipantLowAndParticipantHigh(low, high)
-                ?: throw e
-            return ChatRoomCreateResult(roomResponseOf(existingRoom, user), created = false)
-        }
-
-        return ChatRoomCreateResult(ChatRoomResponse.of(savedRoom, user), created = true)
+        return findOrCreateRoom(type, student, assignee)
     }
 
     fun getMyRooms(user: User): ChatRoomListResponse {
         val rooms = chatRoomRepository.findAllByParticipant(user)
-            .filter { ChatPolicy.canAccessRoomWith(user, it.partnerOf(user)) }
+            .filter { ChatPolicy.canAccessRoom(user, it) }
 
         if (rooms.isEmpty()) {
             return ChatRoomListResponse(totalUnreadCount = 0, rooms = emptyList())
@@ -98,6 +100,7 @@ class ChatService(
                     viewer = user,
                     unreadCount = unreadCounts[it.id] ?: 0,
                     blockState = blockStates[it.partnerOf(user).id] ?: ChatBlockState.NONE,
+                    partnerIsVoidTeam = adminBootstrap.isVoidTeam(it.partnerOf(user)),
                 )
             },
         )
@@ -135,7 +138,7 @@ class ChatService(
         val room = findParticipatingRoom(user, roomId)
 
         val partner = room.partnerOf(user)
-        ChatPolicy.resolveRoomType(user, partner)
+        ChatPolicy.requireCanSend(user, room)
         if (chatBlockService.isBlockedBetween(user, partner)) {
             throw ChatException.Blocked()
         }
@@ -171,11 +174,32 @@ class ChatService(
         if (!room.contains(user)) {
             throw ChatException.NotParticipant()
         }
-        if (!ChatPolicy.canAccessRoomWith(user, room.partnerOf(user))) {
+        if (!ChatPolicy.canAccessRoom(user, room)) {
             throw ChatException.NotAllowed()
         }
 
         return room
+    }
+
+    private fun findOrCreateRoom(type: ChatRoomType, user: User, partner: User): ChatRoomCreateResult {
+        val (low, high) = ChatRoom.orderPair(user, partner)
+
+        chatRoomRepository.findByParticipantLowAndParticipantHigh(low, high)?.let {
+            return ChatRoomCreateResult(roomResponseOf(it, user), created = false)
+        }
+        if (chatBlockService.isBlockedBetween(user, partner)) {
+            throw ChatException.Blocked()
+        }
+
+        val savedRoom = try {
+            chatRoomCreator.create(type, user, partner)
+        } catch (e: DataIntegrityViolationException) {
+            val existingRoom = chatRoomRepository.findByParticipantLowAndParticipantHigh(low, high)
+                ?: throw e
+            return ChatRoomCreateResult(roomResponseOf(existingRoom, user), created = false)
+        }
+
+        return ChatRoomCreateResult(roomResponseOf(savedRoom, user), created = true)
     }
 
     private fun roomResponseOf(room: ChatRoom, user: User): ChatRoomResponse = ChatRoomResponse.of(
@@ -183,5 +207,6 @@ class ChatService(
         viewer = user,
         unreadCount = chatUnreadCounter.ofRoom(room, user),
         blockState = chatBlockService.stateBetween(user, room.partnerOf(user)),
+        partnerIsVoidTeam = adminBootstrap.isVoidTeam(room.partnerOf(user)),
     )
 }

@@ -1,32 +1,44 @@
 package com.example.taekbaewatshongserver.global.config
 
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
+import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
+import com.example.taekbaewatshongserver.domain.user.entity.Role
+import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.security.jwt.JwtTokenProvider
+import com.example.taekbaewatshongserver.global.security.oauth.AppleClientSecretGenerator
+import com.example.taekbaewatshongserver.global.security.oauth.AppleOAuth2Properties
 import com.example.taekbaewatshongserver.global.security.oauth.CustomOAuth2UserService
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationFailureHandler
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationSuccessHandler
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.reset
+import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.config.oauth2.client.CommonOAuth2Provider
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.options
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.context.WebApplicationContext
 import org.springframework.web.servlet.config.annotation.EnableWebMvc
+import java.util.Optional
 
 /**
  * 실제 [SecurityConfig] 필터 체인만 띄워 접근 규칙을 확인한다. 컨트롤러는 경로만 같은 대역이라 서비스·DB가 필요 없다.
@@ -37,6 +49,9 @@ class SecurityConfigTest {
     @Autowired
     private lateinit var context: WebApplicationContext
 
+    @Autowired
+    private lateinit var userRepository: UserRepository
+
     private lateinit var mockMvc: MockMvc
 
     private val expiredToken = JwtTokenProvider(SECRET, -60_000L).createToken(USER_ID, "user@gsm.hs.kr")
@@ -44,6 +59,7 @@ class SecurityConfigTest {
 
     @BeforeEach
     fun setUp() {
+        reset(userRepository)
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
     }
 
@@ -109,6 +125,54 @@ class SecurityConfigTest {
         }.andExpect { status { isForbidden() } }
     }
 
+    @Test
+    fun `챗봇 경로는 허용 목록에 없어 토큰 없이는 컨트롤러에 닿지 않고 로그인 페이지로 리다이렉트된다`() {
+        mockMvc.post("/chatbot/sessions").andExpect {
+            status { isFound() }
+            redirectedUrlPattern("**/login")
+        }
+        mockMvc.get("/chatbot/sessions/active").andExpect {
+            status { isFound() }
+            redirectedUrlPattern("**/login")
+        }
+    }
+
+    @Test
+    fun `챗봇 경로는 서명이 틀린 토큰으로도 컨트롤러에 닿지 않는다`() {
+        mockMvc.post("/chatbot/sessions") { header("Authorization", "Bearer $forgedToken") }
+            .andExpect { status { isFound() } }
+    }
+
+    @Test
+    fun `hasRole STUDENT 게이트는 학생만 통과시키고 선생님·관리자는 403이다`() {
+        givenUser(STUDENT_ID, Role.STUDENT)
+        givenUser(TEACHER_ID, Role.TEACHER)
+        givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
+
+        mockMvc.post("/chatbot/sessions") { header("Authorization", "Bearer ${validToken(STUDENT_ID)}") }
+            .andExpect { status { isOk() } }
+        listOf(TEACHER_ID, ADMIN_ID).forEach { id ->
+            mockMvc.post("/chatbot/sessions") { header("Authorization", "Bearer ${validToken(id)}") }
+                .andExpect { status { isForbidden() } }
+        }
+    }
+
+    @Test
+    fun `학생회 학생도 STUDENT 권한만 받아 학생 게이트를 그대로 통과한다`() {
+        givenUser(STUDENT_ID, Role.STUDENT).studentCouncil = true
+
+        mockMvc.post("/chatbot/sessions") { header("Authorization", "Bearer ${validToken(STUDENT_ID)}") }
+            .andExpect { status { isOk() } }
+    }
+
+    private fun givenUser(id: Long, role: Role, adminType: AdminType? = null): User {
+        val user = User(id = id, email = "u$id@gsm.hs.kr", name = "사용자$id", provider = AuthProvider.DATAGSM, role = role, adminType = adminType)
+        `when`(userRepository.findById(id)).thenReturn(Optional.of(user))
+        return user
+    }
+
+    private fun validToken(id: Long) = JwtTokenProvider(SECRET, 60_000L).createToken(id, "u$id@gsm.hs.kr")
+
     @RestController
     class StubController {
         @PostMapping("/auth/refresh")
@@ -119,6 +183,15 @@ class SecurityConfigTest {
 
         @PostMapping("/protected")
         fun protectedEndpoint(): ResponseEntity<String> = ResponseEntity.ok("protected")
+
+        // ChatbotController와 같은 경로·게이트. 실제 컨트롤러는 서비스가 필요해 대역으로 필터 체인과 메서드 보안만 확인한다.
+        @PreAuthorize("hasRole('STUDENT')")
+        @PostMapping("/chatbot/sessions")
+        fun createChatbotSession(): ResponseEntity<String> = ResponseEntity.ok("created")
+
+        @PreAuthorize("hasRole('STUDENT')")
+        @GetMapping("/chatbot/sessions/active")
+        fun getActiveChatbotSession(): ResponseEntity<String> = ResponseEntity.ok("active")
     }
 
     @Configuration
@@ -141,6 +214,9 @@ class SecurityConfigTest {
         fun userRepository(): UserRepository = mock(UserRepository::class.java)
 
         @Bean
+        fun appleClientSecretGenerator(): AppleClientSecretGenerator = AppleClientSecretGenerator(AppleOAuth2Properties())
+
+        @Bean
         fun corsAllowedOrigins(): CorsAllowedOrigins = CorsAllowedOrigins("$ALLOWED_ORIGIN,http://localhost:3001")
 
         // 운영처럼 등록이 둘이면 oauth2Login 진입점은 /login 이다.
@@ -154,6 +230,9 @@ class SecurityConfigTest {
     companion object {
         private const val SECRET = "test-secret-test-secret-test-secret-123456"
         private const val USER_ID = 1L
+        private const val STUDENT_ID = 10L
+        private const val TEACHER_ID = 11L
+        private const val ADMIN_ID = 12L
         private const val ALLOWED_ORIGIN = "http://localhost:3000"
     }
 }

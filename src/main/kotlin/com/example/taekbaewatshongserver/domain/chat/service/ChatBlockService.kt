@@ -5,8 +5,9 @@ import com.example.taekbaewatshongserver.domain.chat.dto.response.ChatBlockCreat
 import com.example.taekbaewatshongserver.domain.chat.dto.response.ChatBlockListResponse
 import com.example.taekbaewatshongserver.domain.chat.dto.response.ChatBlockResponse
 import com.example.taekbaewatshongserver.domain.chat.dto.response.ChatBlockState
-import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
+import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatBlockRepository
+import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.ChatException
@@ -18,13 +19,15 @@ import org.springframework.transaction.annotation.Transactional
 /**
  * 채팅 상대 차단.
  *
- * 택배·분실 신고 연락이 끊기지 않도록 관리자(ADMIN)가 낀 조합은 차단할 수 없고, 학생↔선생님 채팅 상대끼리만 차단한다.
- * 차단은 양방향으로 막는다. 누가 차단했든 두 사람은 서로 메시지를 보내거나 새 채팅방을 만들 수 없다.
+ * 택배·분실 신고 연락이 끊기지 않도록 관리자(ADMIN)가 낀 조합은 차단할 수 없다.
+ * 학생↔선생님 채팅 상대, 학생↔학생회 학생(학생회 상담방 상대 포함)끼리만 차단한다. 규칙은 [ChatPolicy.isBlockable]에 있다.
+ * 차단은 양방향으로 막는다. 누가 차단했든 두 사람은 서로 메시지를 보내거나 새 채팅방을 만들 수 없고, 학생회 연계에서도 서로 고르지 않는다.
  */
 @Service
 @Transactional(readOnly = true)
 class ChatBlockService(
     private val chatBlockRepository: ChatBlockRepository,
+    private val chatRoomRepository: ChatRoomRepository,
     private val userRepository: UserRepository,
     private val chatBlockCreator: ChatBlockCreator,
 ) {
@@ -82,9 +85,8 @@ class ChatBlockService(
         }
     }
 
-    private fun isBlockable(user: User, target: User): Boolean = try {
-        ChatPolicy.resolveRoomType(user, target) == ChatRoomType.CLIENT
-    } catch (e: ChatException) {
-        false
+    private fun isBlockable(user: User, target: User): Boolean {
+        val (low, high) = ChatRoom.orderPair(user, target)
+        return ChatPolicy.isBlockable(user, target, chatRoomRepository.findByParticipantLowAndParticipantHigh(low, high))
     }
 }

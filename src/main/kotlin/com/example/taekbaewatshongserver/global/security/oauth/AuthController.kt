@@ -78,7 +78,7 @@ class AuthController(
         request: HttpServletRequest,
         response: HttpServletResponse,
     ) {
-        val normalizedProvider = validateProvider(provider)
+        val normalizedProvider = validateProvider(provider, CLIENT_PROVIDERS)
         // datagsm 계정은 objectType(STUDENT/TEACHER)으로 역할을 결정하므로 role 파라미터가 없어도 된다.
         if (normalizedProvider != PROVIDER_DATAGSM && (role != Role.STUDENT && role != Role.TEACHER)) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "role은 STUDENT 또는 TEACHER만 선택할 수 있습니다")
@@ -95,6 +95,10 @@ class AuthController(
         summary = "소셜 로그인 시작 (관리자 앱)",
         description = """
             관리자 앱용 소셜 로그인 시작 주소. 흐름은 `GET /auth/login`과 같다.
+
+            `provider`는 google·datagsm·apple 중 하나다. **Apple 로그인은 관리자 로그인에서만** 쓸 수 있다(`/auth/login`에서는 400).
+            Apple은 이름을 최초 인가 때 한 번만 알려 주므로, 이름을 받지 못하면 신규 계정은 이메일 앞부분(relay 이메일이면 "관리자")을 이름으로 쓰고 기존 계정 이름은 바꾸지 않는다.
+            Apple의 "나의 이메일 가리기"를 선택하면 relay 이메일로 판정되므로, 기존 관리자 계정·부트스트랩 이메일과 일치하지 않는다.
 
             **관리자 판정 규칙** (소셜 로그인 콜백에서 위에서부터 처음 맞는 규칙 하나만 적용)
             1. 이미 `ADMIN`인 계정 → 통과. `inviteCode`를 보냈어도 코드는 사용 처리되지 않는다.
@@ -124,7 +128,7 @@ class AuthController(
         ),
         ApiResponse(
             responseCode = "400",
-            description = "`provider`가 google·datagsm이 아님",
+            description = "`provider`가 google·datagsm·apple이 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
     )
@@ -132,7 +136,7 @@ class AuthController(
     fun adminLogin(
         @Parameter(
             description = "로그인 수단 (대소문자 무시)",
-            schema = Schema(type = "string", allowableValues = ["google", "datagsm"], defaultValue = PROVIDER_GOOGLE),
+            schema = Schema(type = "string", allowableValues = ["google", "datagsm", "apple"], defaultValue = PROVIDER_GOOGLE),
         )
         @RequestParam(defaultValue = PROVIDER_GOOGLE)
         provider: String,
@@ -142,7 +146,7 @@ class AuthController(
         request: HttpServletRequest,
         response: HttpServletResponse,
     ) {
-        val normalizedProvider = validateProvider(provider)
+        val normalizedProvider = validateProvider(provider, ADMIN_PROVIDERS)
         // 지난 시도에서 남은 코드가 이번 로그인에 섞이지 않도록 항상 먼저 지운다.
         request.session.removeAttribute(ADMIN_INVITE_CODE_SESSION_KEY)
 
@@ -169,10 +173,11 @@ class AuthController(
         response.sendRedirect("/oauth2/authorization/$normalizedProvider")
     }
 
-    private fun validateProvider(provider: String): String {
+    private fun validateProvider(provider: String, allowed: List<String>): String {
         val normalized = provider.lowercase()
-        if (normalized != PROVIDER_GOOGLE && normalized != PROVIDER_DATAGSM) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "provider는 google 또는 datagsm만 선택할 수 있습니다")
+        if (normalized !in allowed) {
+            val choices = if (allowed.size == 2) allowed.joinToString(" 또는 ") else "${allowed.dropLast(1).joinToString(", ")} 또는 ${allowed.last()}"
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "provider는 ${choices}만 선택할 수 있습니다")
         }
         return normalized
     }
@@ -218,5 +223,10 @@ class AuthController(
         const val ADMIN_INVITE_CODE_SESSION_KEY = "admin_invite_code"
         const val PROVIDER_GOOGLE = "google"
         const val PROVIDER_DATAGSM = "datagsm"
+        const val PROVIDER_APPLE = "apple"
+
+        // Apple 로그인은 관리자 전용이다. 일반 로그인에 넣지 않는다.
+        private val CLIENT_PROVIDERS = listOf(PROVIDER_GOOGLE, PROVIDER_DATAGSM)
+        private val ADMIN_PROVIDERS = listOf(PROVIDER_GOOGLE, PROVIDER_DATAGSM, PROVIDER_APPLE)
     }
 }

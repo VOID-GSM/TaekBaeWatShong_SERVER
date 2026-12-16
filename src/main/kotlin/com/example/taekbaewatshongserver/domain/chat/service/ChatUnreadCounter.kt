@@ -33,7 +33,7 @@ class ChatUnreadCounter(
     // 채팅방 목록(getMyRooms)과 같은 합계가 되도록, 지금 규칙으로 열 수 없는 방(택배기사와 연결된 방 등)은 뺀다.
     fun total(reader: User): Int {
         val roomIds = chatRoomRepository.findAllByParticipant(reader)
-            .filter { ChatPolicy.canAccessRoomWith(reader, it.partnerOf(reader)) }
+            .filter { ChatPolicy.canAccessRoom(reader, it) }
             .map { it.id }
         return byRooms(roomIds, reader).values.sum()
     }

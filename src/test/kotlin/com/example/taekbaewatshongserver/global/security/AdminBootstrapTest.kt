@@ -1,5 +1,9 @@
 package com.example.taekbaewatshongserver.global.security
 
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
+import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
+import com.example.taekbaewatshongserver.domain.user.entity.Role
+import com.example.taekbaewatshongserver.domain.user.entity.User
 import org.junit.jupiter.api.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -21,5 +25,27 @@ class AdminBootstrapTest {
 
         assertFalse(bootstrap.isBootstrapEmail(""))
         assertFalse(bootstrap.isBootstrapEmail("  "))
+    }
+
+    @Test
+    fun `부트스트랩 이메일을 쓰는 STAFF 관리자만 VOID 계정이다`() {
+        val bootstrap = AdminBootstrap(VOID_EMAIL)
+
+        assertTrue(bootstrap.isVoidTeam(user(VOID_EMAIL, Role.ADMIN, AdminType.STAFF)))
+        assertFalse(bootstrap.isVoidTeam(user("teacher@gsm.hs.kr", Role.ADMIN, AdminType.STAFF)))
+        assertFalse(bootstrap.isVoidTeam(user(VOID_EMAIL, Role.ADMIN, AdminType.DRIVER)))
+        assertFalse(bootstrap.isVoidTeam(user(VOID_EMAIL, Role.STUDENT)))
+    }
+
+    private fun user(email: String, role: Role, adminType: AdminType? = null) = User(
+        email = email,
+        name = "사용자",
+        provider = AuthProvider.GOOGLE,
+        role = role,
+        adminType = adminType,
+    )
+
+    private companion object {
+        const val VOID_EMAIL = "teamvoid0107@gmail.com"
     }
 }

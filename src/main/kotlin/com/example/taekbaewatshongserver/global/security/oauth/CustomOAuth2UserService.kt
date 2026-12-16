@@ -9,6 +9,7 @@ import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.AdminInviteCodeException
 import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import com.example.taekbaewatshongserver.global.security.UserPrincipal
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpSession
 import org.slf4j.LoggerFactory
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService
@@ -25,6 +26,7 @@ class CustomOAuth2UserService(
     private val userRepository: UserRepository,
     private val adminInviteCodeService: AdminInviteCodeService,
     private val adminBootstrap: AdminBootstrap,
+    private val appleIdTokenVerifier: AppleIdTokenVerifier,
 ) : DefaultOAuth2UserService() {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -46,14 +48,27 @@ class CustomOAuth2UserService(
         val inviteCode = session.getAttribute(AuthController.ADMIN_INVITE_CODE_SESSION_KEY) as String?
         session.removeAttribute(AuthController.ADMIN_INVITE_CODE_SESSION_KEY)
 
-        val oAuth2User = super.loadUser(userRequest)
         val registrationId = userRequest.clientRegistration.registrationId
-        val userInfo = when (registrationId) {
-            AuthController.PROVIDER_DATAGSM -> DataGsmOAuth2UserInfo(oAuth2User.attributes)
-            else -> GoogleOAuth2UserInfo(oAuth2User.attributes)
+        val attributes: Map<String, Any>
+        val userInfo: OAuth2UserInfo
+        if (registrationId == AuthController.PROVIDER_APPLE) {
+            // id_token 검증·사용자 조회보다 먼저 막아, 일반 로그인 세션으로 Apple 콜백을 타도 아무것도 만들지 않는다.
+            requireAdminLoginForApple(session)
+            attributes = appleIdTokenVerifier.verify(
+                userRequest.additionalParameters[ID_TOKEN_PARAMETER] as? String,
+                userRequest.clientRegistration.clientId,
+            )
+            userInfo = AppleOAuth2UserInfo(attributes, AppleOAuth2UserInfo.parseName(currentRequest().getParameter(AppleOAuth2UserInfo.USER_PARAMETER)))
+        } else {
+            attributes = super.loadUser(userRequest).attributes
+            userInfo = when (registrationId) {
+                AuthController.PROVIDER_DATAGSM -> DataGsmOAuth2UserInfo(attributes)
+                else -> GoogleOAuth2UserInfo(attributes)
+            }
         }
         val provider = when (registrationId) {
             AuthController.PROVIDER_DATAGSM -> AuthProvider.DATAGSM
+            AuthController.PROVIDER_APPLE -> AuthProvider.APPLE
             else -> AuthProvider.GOOGLE
         }
         requireActiveAccount(userInfo)
@@ -81,6 +96,7 @@ class CustomOAuth2UserService(
                             providerId = userInfo.id,
                             role = resolveSignupRole(session, userInfo),
                             studentNumber = (userInfo as? DataGsmOAuth2UserInfo)?.studentNumber,
+                            studentCouncil = (userInfo as? DataGsmOAuth2UserInfo)?.isStudentCouncil,
                         ),
                     )
                 }
@@ -88,7 +104,17 @@ class CustomOAuth2UserService(
         }
 
         session.removeAttribute(AuthController.LOGIN_TYPE_SESSION_KEY)
-        return UserPrincipal(user, oAuth2User.attributes, type)
+        return UserPrincipal(user, attributes, type)
+    }
+
+    private fun requireAdminLoginForApple(session: HttpSession) {
+        val loginType = session.getAttribute(AuthController.LOGIN_TYPE_SESSION_KEY) as String?
+        if (loginType != AuthController.LoginType.ADMIN.name) {
+            throw OAuth2AuthenticationException(
+                OAuth2Error("apple_admin_only"),
+                "Apple 로그인은 관리자 로그인에서만 사용할 수 있습니다",
+            )
+        }
     }
 
     internal fun resolveAdminUser(userInfo: OAuth2UserInfo, provider: AuthProvider, inviteCode: String?): User {
@@ -176,11 +202,19 @@ class CustomOAuth2UserService(
     }
 
     private fun applyUserInfo(user: User, userInfo: OAuth2UserInfo) {
-        if (userInfo !is DataGsmOAuth2UserInfo || userInfo.hasKnownName) {
+        val hasKnownName = when (userInfo) {
+            is DataGsmOAuth2UserInfo -> userInfo.hasKnownName
+            is AppleOAuth2UserInfo -> userInfo.hasKnownName
+            else -> true
+        }
+        if (hasKnownName) {
             user.name = userInfo.name
         }
+        // 학생회 여부는 DataGSM만 알려 준다. 다른 제공자 로그인은 기존 값을 건드리지 않고, DataGSM 로그인 때마다 다시 맞춰 임기가 끝나면 꺼진다.
         if (userInfo is DataGsmOAuth2UserInfo) {
             user.studentNumber = userInfo.studentNumber
+            // 이메일 가입은 이메일 소유를 확인하지 않는다. 남이 먼저 만든 LOCAL 계정을 학생회로 표시하면 그 비밀번호를 아는 사람이 다른 학생의 상담을 받게 된다.
+            user.studentCouncil = user.provider != AuthProvider.LOCAL && userInfo.isStudentCouncil
         }
     }
 
@@ -191,11 +225,18 @@ class CustomOAuth2UserService(
                 "DataGSM 계정 상태(${userInfo.status})로는 로그인할 수 없습니다",
             )
         }
+        if (userInfo is AppleOAuth2UserInfo) {
+            userInfo.requireVerifiedEmail()
+        }
     }
 
-    private fun currentSession(): HttpSession = (RequestContextHolder.currentRequestAttributes() as ServletRequestAttributes).request.session
+    private fun currentSession(): HttpSession = currentRequest().session
+
+    private fun currentRequest(): HttpServletRequest = (RequestContextHolder.currentRequestAttributes() as ServletRequestAttributes).request
 
     companion object {
+        const val ID_TOKEN_PARAMETER = "id_token"
+
         // 첫 관리자는 학생생활안전부 계정이므로 학생·선생님 문의 채팅을 받는 STAFF로 등록한다.
         val BOOTSTRAP_ADMIN_TYPE = AdminType.STAFF
     }
