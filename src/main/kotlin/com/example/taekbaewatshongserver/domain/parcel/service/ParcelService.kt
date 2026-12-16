@@ -202,7 +202,7 @@ class ParcelService(
             throw AccessDeniedException("본인의 택배만 회수 처리할 수 있습니다.")
         }
 
-        parcel.markAsClaimed()
+        parcel.markAsClaimed(parcel.owner)
 
         eventPublisher.publishEvent(ParcelClaimedEvent(parcel.id))
 
