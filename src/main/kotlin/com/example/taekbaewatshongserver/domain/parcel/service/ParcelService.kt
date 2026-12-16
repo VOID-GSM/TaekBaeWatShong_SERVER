@@ -110,6 +110,47 @@ class ParcelService(
         return ParcelResponse.from(parcel, LocalDateTime.now())
     }
 
+    /**
+     * 여러 택배를 한 번에 도착 처리한다. 택배마다 [completeParcelScan]과 같은 규칙(도착 알림, 자동 도착 택배의 첫 스캔)을 적용한다.
+     * 처리할 수 없는 택배는 건너뛰고 실패 목록에 담으며, 나머지는 그대로 처리한다.
+     */
+    @Transactional
+    fun completeParcelScans(request: ParcelBulkCompleteRequest): ParcelBulkCompleteResponse {
+        val arrived = mutableListOf<ParcelBulkCompleteResponse.ArrivedParcel>()
+        val failed = mutableListOf<ParcelBulkCompleteResponse.FailedInvoice>()
+
+        // 다른 일괄 처리와 서로 잠금을 기다리다 교착되지 않도록, 정규화한 운송장 번호 순으로 잠근다.
+        val invoiceNumbers = sortedSetOf<String>()
+        request.invoiceNumbers.forEach { raw: String? ->
+            try {
+                invoiceNumbers += Parcel.normalizeInvoiceNumber(raw.orEmpty())
+            } catch (e: ParcelException.InvalidInvoice) {
+                failed += ParcelBulkCompleteResponse.FailedInvoice(raw.orEmpty(), ParcelBulkCompleteResponse.Reason.INVALID_INVOICE, e.message.orEmpty())
+            }
+        }
+
+        invoiceNumbers.forEach { invoiceNumber ->
+            val parcel = parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)
+            if (parcel == null) {
+                failed += ParcelBulkCompleteResponse.FailedInvoice(
+                    invoiceNumber,
+                    ParcelBulkCompleteResponse.Reason.NOT_FOUND,
+                    "해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)",
+                )
+                return@forEach
+            }
+
+            try {
+                arriveByScan(parcel, request.zone)
+                arrived += ParcelBulkCompleteResponse.ArrivedParcel.from(parcel)
+            } catch (e: ParcelException.InvalidStatus) {
+                failed += ParcelBulkCompleteResponse.FailedInvoice(invoiceNumber, ParcelBulkCompleteResponse.Reason.INVALID_STATUS, e.message.orEmpty())
+            }
+        }
+
+        return ParcelBulkCompleteResponse(arrived = arrived, failed = failed)
+    }
+
     private fun arriveByScan(parcel: Parcel, zone: Zone?) {
         if (parcel.isAwaitingScan) {
             // 도착 알림은 배송 완료가 조회됐을 때 이미 보냈으므로 구역이 바뀐 것만 알린다.
