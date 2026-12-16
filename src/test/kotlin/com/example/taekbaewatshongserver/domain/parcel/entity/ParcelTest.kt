@@ -86,4 +86,57 @@ class ParcelTest {
             assertEquals("운송장 번호를 입력해 주세요.", e.message)
         }
     }
+
+    @Test
+    fun `택배사가 아직 배송 중이어도 스캔하면 배송 완료로 보인다`() {
+        val parcel = parcel(ParcelStatus.PENDING, null)
+        parcel.updateDeliveryStage(DeliveryStage.IN_TRANSIT)
+        assertEquals(DeliveryStage.IN_TRANSIT, parcel.currentDeliveryStage)
+
+        parcel.markAsArrived(Zone.A)
+
+        assertEquals(ParcelStatus.ARRIVED, parcel.status)
+        assertEquals(DeliveryStage.DELIVERED, parcel.currentDeliveryStage)
+    }
+
+    @Test
+    fun `스캔한 뒤 늦게 들어온 배송 중 조회 결과는 무시한다`() {
+        val parcel = parcel(ParcelStatus.PENDING, null)
+        parcel.markAsArrived(Zone.A)
+
+        assertFalse(parcel.updateDeliveryStage(DeliveryStage.IN_TRANSIT))
+        assertEquals(ParcelStatus.ARRIVED, parcel.status)
+        assertEquals(DeliveryStage.DELIVERED, parcel.currentDeliveryStage)
+    }
+
+    @Test
+    fun `스캔하지 않아도 택배사가 배송 완료면 도착 처리된다`() {
+        val parcel = parcel(ParcelStatus.PENDING, null)
+
+        assertTrue(parcel.updateDeliveryStage(DeliveryStage.DELIVERED))
+        assertEquals(ParcelStatus.ARRIVED, parcel.status)
+        assertTrue(parcel.arrivedAt != null && parcel.isAwaitingScan)
+    }
+
+    @Test
+    fun `자동 도착한 택배는 한 번만 더 스캔할 수 있고 도착 시각은 그대로다`() {
+        val parcel = parcel(ParcelStatus.PENDING, null)
+        parcel.updateDeliveryStage(DeliveryStage.DELIVERED)
+        val arrivedAt = parcel.arrivedAt
+
+        parcel.confirmArrivalByScan(Zone.B)
+
+        assertEquals(Zone.B, parcel.zone)
+        assertEquals(arrivedAt, parcel.arrivedAt)
+        assertThrows<ParcelException.InvalidStatus> { parcel.confirmArrivalByScan(Zone.C) }
+        assertThrows<ParcelException.InvalidStatus> { parcel.markAsArrived(Zone.C) }
+    }
+
+    @Test
+    fun `출처가 없는 기존 도착 택배는 스캔된 것으로 보고 배송 완료다`() {
+        val parcel = parcel(ParcelStatus.ARRIVED, now)
+
+        assertFalse(parcel.isAwaitingScan)
+        assertEquals(DeliveryStage.DELIVERED, parcel.currentDeliveryStage)
+    }
 }
