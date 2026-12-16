@@ -29,8 +29,7 @@
 --   2. 이 스크립트의 0~4 실행. 4의 결과에 DRIVER가 없고 유형이 NULL인 관리자도 없을 때만 직접 COMMIT;
 --   3. COUNCIL 파일의 1·2·4단계를 실행한다. 1의 정의에 DRIVER가 남아 있어도 2에서 DRIVER가 0건이면 4로 넘어간다.
 --   4. 릴리스 PR을 머지해 새 버전을 배포 (CI가 서비스를 다시 띄운다)
---      배포가 실패해도 옛 jar를 다시 띄우지 않는다. 띄워야 하면 먼저 되돌린다:
---      UPDATE chat_rooms SET type = 'DRIVER' WHERE id IN (SELECT id FROM chat_rooms_backup_issue69 WHERE type = 'DRIVER');
+--      배포가 실패해도 옛 jar를 다시 띄우지 않는다. 띄워야 하면 먼저 맨 아래 "되돌리기"를 실행한다.
 --   5. 앱에서 기존 학생생활안전부 채팅방의 메시지 전송·채팅방 목록·실시간 수신을 확인한다.
 --      확인되면 백업 테이블과 옛 jar를 지운다:
 --      DROP TABLE chat_rooms_backup_issue69;  /  rm /home/ubuntu/taekbaewatshong/app.jar.before-staff
@@ -105,3 +104,22 @@ FROM users
 WHERE role = 'ADMIN';
 
 -- COMMIT;
+
+-- 되돌리기 (COMMIT한 뒤 옛 jar를 다시 띄워야 할 때만. 평소에는 실행하지 않는다)
+--    서비스를 멈춘 상태에서 a → b → c 순서로 실행한 뒤 옛 jar를 app.jar로 되돌려 띄운다.
+--    #70 시각 보정도 COMMIT했다면 그 파일의 실행 순서 3에 적힌 방법으로 함께 되돌린다.
+--    admin_type은 옛 코드가 쓰지 않으므로 그대로 둔다.
+--
+--    a. COUNCIL 방이 0건인지 확인한다. 1건이라도 있으면 옛 코드에 대응하는 값이 없어 그 방을 읽을 수 없으니,
+--       되돌리지 말고 수정 배포를 기다린다.
+-- SELECT COUNT(*) AS council_rooms FROM chat_rooms WHERE type = 'COUNCIL';
+--
+--    b. 컬럼에 DRIVER를 다시 허용한다. COUNCIL 파일 4단계까지 실행했으면 DRIVER가 빠져 있어 c가 "Data truncated"로 실패한다.
+--       SHOW COLUMNS FROM chat_rooms LIKE 'type'; 결과에 이미 DRIVER가 있거나 varchar면 건너뛴다.
+-- ALTER TABLE chat_rooms MODIFY COLUMN type ENUM('STAFF', 'CLIENT', 'COUNCIL', 'DRIVER') NOT NULL;
+--
+--    c. STAFF를 모두 DRIVER로 되돌린다. 옛 코드는 관리자가 참여한 방을 모두 DRIVER로 저장하므로,
+--       백업에 없는 방(새 버전이 떠 있는 동안 생긴 STAFF 방)까지 포함해 바꾼다.
+-- UPDATE chat_rooms SET type = 'DRIVER' WHERE type = 'STAFF';
+--
+--    나중에 다시 배포할 때는 백업 테이블을 지우고(DROP TABLE chat_rooms_backup_issue69;) 0부터 다시 진행한다.
