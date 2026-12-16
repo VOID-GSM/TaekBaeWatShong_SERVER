@@ -238,6 +238,7 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
             Triple("GET", "/parcel/delegated", "{}"),
             Triple("PATCH", "/parcel/1/delegate", """{"userId":1}"""),
             Triple("DELETE", "/parcel/1/delegate", "{}"),
+            Triple("DELETE", "/parcel/1/delegate/me", "{}"),
         ).forEach { (method, path, body) ->
             assertEquals(403, call(kiosk, method, path, body).first, "$method $path")
         }
@@ -396,6 +397,34 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
         start.countDown()
         assertEquals(listOf(200, 400), claims.map { it.get(20, TimeUnit.SECONDS) }.sorted())
         awaitNotifications(owner, 5)
+    }
+
+    @Test
+    fun `대리 수령인은 부탁을 스스로 거절할 수 있고, 거절하면 목록에서 빠지고 가져갈 수 없다`() {
+        val owner = newUser(Role.STUDENT)
+        val friend = newUser(Role.STUDENT)
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val parcel = newParcel(owner)
+        fun decline(user: User, parcelId: Long = parcel.id) = call(user, "DELETE", "/parcel/$parcelId/delegate/me").first
+
+        delegate(owner, parcel, friend)
+        awaitNotifications(friend, 1)
+        assertEquals(403, decline(owner))
+        assertEquals(403, decline(newUser(Role.STUDENT)))
+        assertEquals(404, decline(friend, 0))
+
+        assertEquals(204, decline(friend))
+        assertEquals(403, decline(friend))
+        assertTrue(call(friend, "GET", "/parcel/delegated").second["parcels"].isEmpty)
+        assertTrue(call(owner, "GET", "/parcel/me").second["parcels"].single()["delegateName"].isNull)
+        scan(kiosk)
+        awaitNotifications(owner, 1)
+        assertEquals(403, scan(kiosk, qrToken = issueQr(friend)).first)
+
+        delegate(owner, parcel, friend)
+        assertEquals(200, scan(kiosk, qrToken = issueQr(friend)).first)
+        assertEquals(409, decline(friend))
+        awaitNotifications(owner, 2)
     }
 
     @Test
