@@ -39,7 +39,7 @@ class AdminInviteCodeController(
             - 코드 하나를 발급할 때 정한 인원(기본 1명, 최대 20명)까지 쓸 수 있고, 24시간 뒤 만료된다.
             - `adminType`(DRIVER 택배기사 / STAFF 학생생활안전부 / KIOSK 택배함 키오스크)은 필수다. 이 코드로 등록한 관리자는 이 유형이 된다.
             - 학생·선생님의 1:1 채팅 상대는 STAFF 관리자만 될 수 있다. DRIVER·KIOSK 관리자는 채팅을 쓸 수 없다.
-            - KIOSK는 기기용 계정이라 관리자 API 중 `/parcel/kiosk/**`만 쓸 수 있다.
+            - KIOSK는 기기용 계정이라 관리자 API 중 키오스크 스캔(`PATCH /parcel/kiosk/scan`)과 미스캔 의심 기록 업로드(`POST /parcel/kiosk/alerts`)만 쓸 수 있다.
             - `maxUses`가 없으면 1명이다. 유효 기간은 바꿀 수 없다.
             - 호출할 때마다 새 코드가 만들어진다. 이전에 발급한 코드는 그대로 유효하다.
             - 코드 원문은 이 응답에서만 볼 수 있다. 서버에는 해시만 저장되므로 다시 조회할 수 없다.
