@@ -12,6 +12,7 @@ import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.ChatException
 import com.example.taekbaewatshongserver.global.security.AdminBootstrap
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
@@ -32,6 +33,7 @@ class ChatService(
     private val chatSocketPublisher: ChatSocketPublisher,
     private val chatBlockService: ChatBlockService,
     private val adminBootstrap: AdminBootstrap,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
 
     fun getPartners(user: User, keyword: String?, page: Int?, size: Int?): ChatPartnerListResponse {
@@ -152,6 +154,7 @@ class ChatService(
         )
         chatRoomRepository.updateLastMessageIfNewer(room.id, ChatRoom.previewOf(message.content), message.createdAt)
         chatSocketPublisher.publishMessageSent(room, message)
+        eventPublisher.publishEvent(ChatMessagePushEvent(recipientId = requireNotNull(partner.id), roomId = room.id, messageId = message.id))
 
         return ChatMessageResponse.of(message, user)
     }
