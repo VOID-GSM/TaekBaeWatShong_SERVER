@@ -14,6 +14,7 @@ import com.example.taekbaewatshongserver.domain.report.entity.ReportProgress
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ReportException
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Service
@@ -28,6 +29,7 @@ class ReportService(
     private val parcelRepository: ParcelRepository,
     private val chatService: ChatService,
     private val chatRoomRepository: ChatRoomRepository,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
 
     @Transactional
@@ -89,7 +91,9 @@ class ReportService(
         val report = reportRepository.findById(reportId)
             .orElseThrow { ReportException.NotFound() }
 
-        report.updateProgress(request.progress)
+        if (report.updateProgress(request.progress)) {
+            eventPublisher.publishEvent(ReportProgressChangedEvent(report.id, report.progress))
+        }
 
         return ReportProgressResponse.from(report)
     }

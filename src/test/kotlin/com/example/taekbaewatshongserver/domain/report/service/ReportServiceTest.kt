@@ -25,6 +25,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.security.access.AccessDeniedException
 import java.time.LocalDateTime
 import java.util.Optional
@@ -51,7 +52,8 @@ class ReportServiceTest {
     private val parcelRepository: ParcelRepository = mock(ParcelRepository::class.java)
     private val chatService: ChatService = mock(ChatService::class.java)
     private val chatRoomRepository: ChatRoomRepository = mock(ChatRoomRepository::class.java)
-    private val service = ReportService(reportRepository, parcelRepository, chatService, chatRoomRepository)
+    private val eventPublisher: ApplicationEventPublisher = mock(ApplicationEventPublisher::class.java)
+    private val service = ReportService(reportRepository, parcelRepository, chatService, chatRoomRepository, eventPublisher)
 
     private fun reportOf(reporter: User, chatRoom: ChatRoom? = null) = Report(
         id = 7L,
@@ -212,4 +214,5 @@ class ReportServiceTest {
 
         assertEquals("123456789012", response.invoiceNumber)
     }
+
 }
