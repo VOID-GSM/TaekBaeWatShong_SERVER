@@ -204,6 +204,47 @@ class ParcelController(
     }
 
     @Operation(
+        summary = "택배 일괄 도착 처리 (학생생활안전부 관리자)",
+        description = """
+            택배기사의 택배 목록(`GET /qr/{driverId}/parcels`)에서 고른 여러 택배를 한 번에 도착 처리한다.
+
+            - 택배마다 `PATCH /parcel/complete`와 같은 규칙을 적용한다. 도착 전(PENDING) 택배는 ARRIVED가 되고 주인에게 `ARRIVED` 알림이 생성된다.
+            - 택배사 배송 완료로 자동 도착한 택배는 첫 스캔으로 기록하고 도착 시각은 바꾸지 않는다. 구역이 바뀌었을 때만 `ZONE_ASSIGNED` 알림이 생성된다.
+            - `zone`을 보내면 처리한 모든 택배에 같은 구역을 배정한다.
+            - **일부가 실패해도 나머지는 처리한다.** 처리하지 못한 운송장은 `failed`에 사유와 함께 담기고, 응답은 200이다.
+            - 운송장 번호의 공백과 하이픈(대시 문자 포함)은 지우고 비교한다. 지운 값이 같은 운송장은 한 번만 처리한다.
+            - 한 번에 최대 50개까지 보낼 수 있다.
+            - 결과는 요청 순서가 아니라 운송장 번호 순이다. 운송장 번호로 맞춰 본다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "처리 완료. 성공한 택배는 `arrived`, 실패한 운송장은 `failed`에 담긴다."),
+        ApiResponse(
+            responseCode = "400",
+            description = "`invoiceNumbers`가 비어 있거나 50개를 넘음 (`ErrorResponse`) / `invoiceNumbers`가 없거나 JSON 형식이 잘못됨 (`DefaultErrorResponse`, 사유 문구 없음)",
+            content = [
+                Content(
+                    schema = Schema(oneOf = [ErrorResponse::class, DefaultErrorResponse::class]),
+                    examples = [ExampleObject(name = "50개 초과", value = """{"message": "한 번에 최대 50개까지 도착 처리할 수 있습니다."}""")],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "403",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
+            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+        ),
+    )
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
+    @PatchMapping("/complete/bulk")
+    fun completeParcelScans(
+        @Valid @RequestBody request: ParcelBulkCompleteRequest,
+    ): ResponseEntity<ParcelBulkCompleteResponse> {
+        val response = parcelService.completeParcelScans(request)
+        return ResponseEntity.ok(response)
+    }
+
+    @Operation(
         summary = "구역별 보관 택배 조회 (학생생활안전부 관리자)",
         description = """
             보관 중인(ARRIVED) 택배를 보관 구역별로 묶어 조회한다.
