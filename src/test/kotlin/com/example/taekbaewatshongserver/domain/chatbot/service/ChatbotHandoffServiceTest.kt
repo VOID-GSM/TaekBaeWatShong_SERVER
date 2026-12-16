@@ -132,6 +132,23 @@ class ChatbotHandoffServiceTest {
     }
 
     @Test
+    fun `이미 연결된 상담에 같은 담당자를 고르면 기존 방을 주고, 다른 담당자를 고르면 AlreadyHandedOff다`() {
+        session().handOff(ChatbotHandoffTarget.STUDENT_AFFAIRS, staff, 50L, LocalDateTime.now())
+        `when`(chatService.getRoom(student, 50L)).thenReturn(roomResponse)
+
+        val response = service.handoff(student, 10L, ChatbotHandoffRequest(ChatbotHandoffTarget.STUDENT_AFFAIRS, assigneeId = 2L))
+
+        assertTrue(response.alreadyHandedOff)
+        assertEquals(50L, response.room.id)
+        assertFailsWith<ChatbotException.AlreadyHandedOff> {
+            service.handoff(student, 10L, ChatbotHandoffRequest(ChatbotHandoffTarget.STUDENT_AFFAIRS, assigneeId = 99L))
+        }
+        verifyNoInteractions(assigneeSelector)
+        verify(chatService).getRoom(student, 50L)
+        verifyNoMoreInteractions(chatService)
+    }
+
+    @Test
     fun `닫힌 상담은 연결할 수 없다`() {
         session().close(LocalDateTime.now())
 

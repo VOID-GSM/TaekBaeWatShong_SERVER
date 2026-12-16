@@ -252,7 +252,7 @@ class ChatbotController(
             - `assigneeId`로 담당자를 직접 고를 수 있다. 지금 연결할 수 없는 담당자면 409다.
             - 생략하면 서버가 고른다. 같은 대상의 담당자와 이미 채팅방이 있으면 그 담당자에게, 없으면 최근 연결이 가장 적은 담당자에게 연결한다.
             - 연결되면 학생 이름으로 `[챗봇 상담 요약]` 메시지가 채팅방에 전송되고, 상담은 HANDED_OFF가 된다.
-            - 이미 같은 대상에게 연결된 상담이면 새로 연결하지 않고 기존 채팅방을 돌려준다(`alreadyHandedOff` true, 요약 메시지 재전송 없음).
+            - 이미 같은 대상에게 연결된 상담이면 새로 연결하지 않고 기존 채팅방을 돌려준다(`alreadyHandedOff` true, 요약 메시지 재전송 없음). 단, `assigneeId`로 다른 담당자를 고르면 409다.
             - 학생회 연결은 DataGSM 계정으로 로그인한 학생만 쓸 수 있다.
             - 학생회 상담방(`room.type` COUNCIL)에서는 서로의 학번이 보이지 않는다.
             - 앱은 `room.id`로 기존 채팅 화면을 연다.
@@ -299,13 +299,14 @@ class ChatbotController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "종료된(CLOSED) 상담, 이미 다른 대상에게 연결된 상담, 또는 연결할 수 있는 담당자가 없음",
+            description = "종료된(CLOSED) 상담, 이미 다른 대상이나 다른 담당자에게 연결된 상담, 또는 연결할 수 있는 담당자가 없음",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
                     examples = [
                         ExampleObject(name = "종료된 상담", value = """{"message": "이미 끝났거나 담당자에게 연결된 상담입니다. 새 상담을 시작해주세요."}"""),
                         ExampleObject(name = "다른 대상에게 연결됨", value = """{"message": "이미 학생부 담당자에게 연결된 상담입니다. 새 상담을 시작해주세요."}"""),
+                        ExampleObject(name = "다른 담당자에게 연결됨", value = """{"message": "이미 다른 담당자에게 연결된 상담입니다. 새 상담을 시작해주세요."}"""),
                         ExampleObject(name = "담당자 없음", value = """{"message": "지금 연결할 수 있는 학생회 담당자가 없습니다. 다른 연결 대상을 선택해주세요."}"""),
                     ],
                 ),

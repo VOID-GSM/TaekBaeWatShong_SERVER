@@ -54,7 +54,7 @@ class ChatbotHandoffService(
         }
 
         when (session.status) {
-            ChatbotSessionStatus.HANDED_OFF -> return alreadyHandedOff(user, session, request.target)
+            ChatbotSessionStatus.HANDED_OFF -> return alreadyHandedOff(user, session, request)
             ChatbotSessionStatus.CLOSED -> throw ChatbotException.SessionNotActive()
             ChatbotSessionStatus.ACTIVE -> Unit
         }
@@ -88,10 +88,14 @@ class ChatbotHandoffService(
         }
     }
 
-    private fun alreadyHandedOff(user: User, session: ChatbotSession, target: ChatbotHandoffTarget): ChatbotHandoffResponse {
+    private fun alreadyHandedOff(user: User, session: ChatbotSession, request: ChatbotHandoffRequest): ChatbotHandoffResponse {
         val handedOffTarget = requireNotNull(session.handoffTarget)
-        if (handedOffTarget != target) {
+        if (handedOffTarget != request.target) {
             throw ChatbotException.AlreadyHandedOff("이미 ${handedOffTarget.description} 담당자에게 연결된 상담입니다. 새 상담을 시작해주세요.")
+        }
+        // 담당자를 생략했거나 같은 담당자를 고른 재시도만 기존 방을 돌려준다.
+        if (request.assigneeId != null && request.assigneeId != session.assignee?.id) {
+            throw ChatbotException.AlreadyHandedOff()
         }
         val room = chatService.getRoom(user, requireNotNull(session.chatRoomId))
         return ChatbotHandoffResponse.of(session, room, alreadyHandedOff = true)
