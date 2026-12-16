@@ -22,6 +22,7 @@ Everything currently implemented:
 | GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN (not KIOSK) | search people by `?keyword=` to delegate pickup to |
 | GET | `/parcel/delegated` | STUDENT, TEACHER, ADMIN (not KIOSK) | uncollected parcels others delegated to me |
 | PATCH / DELETE | `/parcel/{parcelId}/delegate` | parcel owner | set / clear the one delegate who may pick it up |
+| DELETE | `/parcel/{parcelId}/delegate/me` | the delegate | decline a delegation |
 | GET | `/api/users/me` | authenticated | current user |
 | GET | `/auth/login?role=` | public | start Google OAuth (client) |
 | GET | `/auth/admin/login?provider=` | public | start social login (admin) — `google`, `datagsm`, or `apple` (Sign in with Apple is admin-only; `/auth/login?provider=apple` is 400) |
