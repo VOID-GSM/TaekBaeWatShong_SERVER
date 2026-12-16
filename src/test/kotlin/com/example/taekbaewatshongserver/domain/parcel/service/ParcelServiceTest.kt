@@ -194,11 +194,11 @@ class ParcelServiceTest {
     }
 
     @Test
-    fun `이미 배송 완료된 택배를 등록하면 바로 도착 처리하고 알린다`() {
-        val response = register(TrackingResult.Found(DeliveryStage.DELIVERED))
+    fun `이미 배송 완료된 택배는 등록을 거부하고 저장하지 않는다`() {
+        val exception = assertThrows<ParcelException.Conflict> { register(TrackingResult.Found(DeliveryStage.DELIVERED)) }
 
-        assertEquals(ParcelStatus.ARRIVED, response.status)
-        verify(eventPublisher).publishEvent(ParcelArrivedEvent(0L))
+        assertEquals("이미 도착 처리된 택배입니다.", exception.message)
+        verify(parcelRepository, never()).save(any(Parcel::class.java))
     }
 
     @Test

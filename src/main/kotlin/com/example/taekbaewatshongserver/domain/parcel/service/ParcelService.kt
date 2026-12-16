@@ -36,6 +36,10 @@ class ParcelService(
         if (tracking is TrackingResult.InvalidInvoice) {
             throw ParcelException.InvalidInvoice("유효하지 않은 운송장 번호이거나 조회할 수 없는 택배입니다.")
         }
+        val stage = (tracking as? TrackingResult.Found)?.stage
+        if (stage == DeliveryStage.DELIVERED) {
+            throw ParcelException.Conflict("이미 도착 처리된 택배입니다.")
+        }
 
         val alias = request.alias?.takeIf { it.isNotBlank() } ?: user.name
 
@@ -44,13 +48,12 @@ class ParcelService(
             invoiceNumber = invoiceNumber,
             alias = alias,
             owner = user,
+            deliveryStage = stage,
         )
-        val arrived = (tracking as? TrackingResult.Found)?.stage?.let { parcel.updateDeliveryStage(it) } ?: false
 
         return try {
             val savedParcel = parcelRepository.save(parcel)
             eventPublisher.publishEvent(ParcelRegisteredEvent(savedParcel.id))
-            if (arrived) eventPublisher.publishEvent(ParcelArrivedEvent(savedParcel.id))
             ParcelResponse.from(savedParcel, LocalDateTime.now())
         } catch (e: DataIntegrityViolationException) {
             throw ParcelException.Conflict("이미 등록된 운송장 번호입니다.")
