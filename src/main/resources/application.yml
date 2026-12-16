@@ -20,6 +20,12 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
 
+  servlet:
+    multipart:
+      # 키오스크 미스캔 사진(#74) 상한. KioskAlertImage.MAX_BYTES와 맞춘다. 요청 전체는 파일 + occurredAt + 경계 문자열 여유분
+      max-file-size: 2MB
+      max-request-size: 3MB
+
   security:
     oauth2:
       client:
