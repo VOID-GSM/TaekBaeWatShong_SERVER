@@ -127,6 +127,10 @@ class Parcel(
         this.zone = newZone
     }
 
+    fun changeAlias(newAlias: String) {
+        this.alias = newAlias
+    }
+
     /** [newDelegate]가 null이면 지정을 해제한다. */
     fun changeDelegate(newDelegate: User?) {
         if (this.status == ParcelStatus.CLAIMED) {
