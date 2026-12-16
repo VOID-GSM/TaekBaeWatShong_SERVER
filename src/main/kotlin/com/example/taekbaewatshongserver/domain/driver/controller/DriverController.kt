@@ -2,6 +2,7 @@ package com.example.taekbaewatshongserver.domain.driver.controller
 
 import com.example.taekbaewatshongserver.domain.driver.dto.request.DriverQrCreateRequest
 import com.example.taekbaewatshongserver.domain.driver.dto.request.DriverQrScanRequest
+import com.example.taekbaewatshongserver.domain.driver.dto.response.DriverParcelListResponse
 import com.example.taekbaewatshongserver.domain.driver.dto.response.DriverQrCreateResponse
 import com.example.taekbaewatshongserver.domain.driver.dto.response.DriverQrScanResponse
 import com.example.taekbaewatshongserver.domain.driver.service.DriverService
@@ -10,6 +11,7 @@ import com.example.taekbaewatshongserver.global.config.ApiTags
 import com.example.taekbaewatshongserver.global.exception.DefaultErrorResponse
 import com.example.taekbaewatshongserver.global.exception.ErrorResponse
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.ExampleObject
 import io.swagger.v3.oas.annotations.media.Schema
@@ -110,6 +112,47 @@ class DriverController(
         @Valid @RequestBody request: DriverQrScanRequest,
     ): ResponseEntity<DriverQrScanResponse> {
         val response = driverService.scan(user, request)
+        return ResponseEntity.ok(response)
+    }
+
+    @Operation(
+        summary = "택배기사의 택배 목록 조회 (학생생활안전부 관리자)",
+        description = """
+            택배기사 QR을 스캔한 뒤, 그 기사가 가져왔을 택배 중 도착 스캔이 필요한 것을 조회한다. 목록의 택배는 `PATCH /parcel/complete/bulk`로 한 번에 도착 처리한다.
+
+            - 택배와 기사를 잇는 정보가 없어서 **기사와 같은 택배사의 택배**를 보여 준다. 같은 택배사 기사가 여러 명이면 모두 같은 목록을 본다.
+            - 택배사 이름은 표기가 달라도 같은 택배사로 본다. 예: `CJ`와 `CJ대한통운`. 인식하지 못하는 택배사는 공백을 지운 이름이 같아야 한다.
+            - 대상: 도착 전(PENDING) 택배와, 택배사 배송 완료로 자동 도착했지만 아직 스캔하지 않은 택배(`isAwaitingScan: true`)
+            - 정렬: 등록 오래된 순
+            - 학생 이름이 포함되므로 학생생활안전부 관리자만 조회할 수 있다. 택배기사 관리자(DRIVER)는 403이다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "조회 성공. 대상 택배가 없으면 `parcels: []`"),
+        ApiResponse(
+            responseCode = "403",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
+            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "존재하지 않는 택배기사 ID",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "존재하지 않는 택배기사입니다."}""")],
+                ),
+            ],
+        ),
+    )
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
+    @GetMapping("/{driverId}/parcels")
+    fun getParcels(
+        @Parameter(description = "택배기사 ID. QR 스캔 응답의 `driverId`", example = "1")
+        @PathVariable
+        driverId: Long,
+    ): ResponseEntity<DriverParcelListResponse> {
+        val response = driverService.getParcels(driverId)
         return ResponseEntity.ok(response)
     }
 }
