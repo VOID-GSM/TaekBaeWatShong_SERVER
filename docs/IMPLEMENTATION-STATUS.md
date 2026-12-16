@@ -86,7 +86,7 @@ Concrete problems, not style. Each is worth a decision before building on top of
 
 ### 1. Invoices are accepted unverified when tracking is unavailable
 
-`SmartTaekbaeTrackingService` returns `Unavailable` when `SMART_TAEKBAE_API_KEY` is blank, the carrier is not in `KnownDeliveryCompany`, or the API fails, and `registerParcel` then accepts the invoice. This is deliberate, so an outage does not block registration; the only trace is a log warning. Only error code 104 rejects an invoice.
+`SmartTaekbaeTrackingService` returns `Unavailable` when `SMART_TAEKBAE_API_KEY` is blank, the carrier is not in `KnownDeliveryCompany`, or the API fails, and `registerParcel` then accepts the invoice. This is deliberate, so an outage does not block registration; the only trace is a log warning. Only error code 104 (400) or a parcel the carrier already reports as delivered (409) rejects an invoice.
 
 The call still runs **inside** the `@Transactional` write in `registerParcel`, so a slow API holds a database connection for up to its timeouts (3s connect, 5s read).
 
