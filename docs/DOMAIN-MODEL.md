@@ -30,6 +30,8 @@ Each new aggregate follows the `parcel` layout (`controller/`, `dto/request/`, `
 | `status` | `ParcelStatus` | see state machine |
 | `arrivedAt` | `LocalDateTime?` | set on arrival; drives the client count-up timer |
 | `claimedAt` | `LocalDateTime?` | set on pickup; drives the 3-day retention filter |
+| `delegate` | `User?` | `@ManyToOne(LAZY)`; the one person the owner allows to pick it up instead |
+| `claimedBy` | `User?` | `@ManyToOne(LAZY)`; who actually took it — may differ from `owner` (kiosk proxy pickup). Null for pickups made before this column existed |
 | `createdAt` | `LocalDateTime` | `updatable = false` |
 | `deliveryStage` | `DeliveryStage?` | last stage polled from the carrier; responses use `currentDeliveryStage` |
 | `arrivalSource` | `ArrivalSource?` | `SCAN` or `CARRIER`; null on rows that arrived before the column existed (all scans) |
@@ -58,7 +60,7 @@ Transitions are entity methods, each setting the status and its paired timestamp
 | `updateDeliveryStage(stage)` | `PENDING` only: stores the carrier stage; `DELIVERED` also sets `ARRIVED`, `arrivedAt`, and `arrivalSource = CARRIER` |
 | `confirmArrivalByScan(zone?)` | first scan of a parcel that arrived via `CARRIER`: assigns the zone, keeps `arrivedAt` |
 | `updateZone(zone)` | reassigns the zone without touching status |
-| `markAsClaimed()` | `status = CLAIMED`, `claimedAt = now()` |
+| `markAsClaimed(claimer)` | `status = CLAIMED`, `claimedAt = now()`, `claimedBy = claimer` |
 
 **No transition currently validates its source state.** `markAsClaimed()` succeeds on a `PENDING` parcel, and `markAsArrived()` succeeds on an already-`CLAIMED` one, overwriting `arrivedAt`. Whether that is acceptable is open product question #3 in PRODUCT.md. If guards are wanted, they belong in the service (which can throw a typed `ParcelException`), not the entity.
 
