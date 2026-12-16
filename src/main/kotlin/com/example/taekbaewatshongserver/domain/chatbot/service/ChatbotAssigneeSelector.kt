@@ -51,8 +51,10 @@ class ChatbotAssigneeSelector(
     }
 
     /** 이 학생이 연결할 수 있는 담당자(id 오름차순). 본인과 차단 관계인 사람은 뺀다. */
-    fun availableAssignees(student: User, target: ChatbotHandoffTarget): List<User> = candidatesOf(student, target)
-        .filterNot { chatBlockService.isBlockedBetween(student, it) }
+    fun availableAssignees(student: User, target: ChatbotHandoffTarget): List<User> {
+        val blockedIds = chatBlockService.statesOf(student).keys
+        return candidatesOf(student, target).filterNot { it.id in blockedIds }
+    }
 
     /** 학생이 직접 고른 담당자. 목록을 본 뒤 탈퇴·차단 등으로 후보에서 빠졌거나 후보가 아닌 ID면 NoAssignee다. */
     fun choose(student: User, target: ChatbotHandoffTarget, assigneeId: Long): User = availableAssignees(student, target).find { it.id == assigneeId }

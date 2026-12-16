@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.chatbot.service
 
+import com.example.taekbaewatshongserver.domain.chat.dto.response.ChatBlockState
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
@@ -141,7 +142,7 @@ class ChatbotAssigneeSelectorTest {
         val available = councilStudent(3L)
         `when`(userRepository.findAllByRoleAndStudentCouncilTrueAndWithdrawnAtIsNullOrderByIdAsc(Role.STUDENT))
             .thenReturn(listOf(student, blocked, available))
-        `when`(chatBlockService.isBlockedBetween(student, blocked)).thenReturn(true)
+        `when`(chatBlockService.statesOf(student)).thenReturn(mapOf(2L to ChatBlockState(blockedByMe = true, blockedByPartner = false)))
         stubCounts()
 
         assertEquals(3L, selector.select(student, ChatbotHandoffTarget.STUDENT_COUNCIL, now).id)
@@ -152,7 +153,7 @@ class ChatbotAssigneeSelectorTest {
         val blocked = councilStudent(2L)
         `when`(userRepository.findAllByRoleAndStudentCouncilTrueAndWithdrawnAtIsNullOrderByIdAsc(Role.STUDENT))
             .thenReturn(listOf(student, blocked, councilStudent(3L), councilStudent(4L)))
-        `when`(chatBlockService.isBlockedBetween(student, blocked)).thenReturn(true)
+        `when`(chatBlockService.statesOf(student)).thenReturn(mapOf(2L to ChatBlockState(blockedByMe = true, blockedByPartner = false)))
 
         assertEquals(listOf(3L, 4L), selector.availableAssignees(student, ChatbotHandoffTarget.STUDENT_COUNCIL).map { it.id })
         assertEquals(4L, selector.choose(student, ChatbotHandoffTarget.STUDENT_COUNCIL, 4L).id)
