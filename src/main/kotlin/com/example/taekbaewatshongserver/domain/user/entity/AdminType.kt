@@ -8,4 +8,5 @@ package com.example.taekbaewatshongserver.domain.user.entity
 enum class AdminType {
     DRIVER, // 택배기사
     STAFF, // 학생생활안전부
+    KIOSK, // 택배함 키오스크 기기 계정. 관리자 API 중 /parcel/kiosk/**만 쓴다
 }

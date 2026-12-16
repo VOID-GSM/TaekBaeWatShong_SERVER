@@ -54,6 +54,9 @@ class User(
     val isStaffAdmin: Boolean
         get() = role == Role.ADMIN && adminType == AdminType.STAFF
 
+    val isKiosk: Boolean
+        get() = role == Role.ADMIN && adminType == AdminType.KIOSK
+
     val isStudentCouncil: Boolean
         get() = role == Role.STUDENT && studentCouncil == true
 
