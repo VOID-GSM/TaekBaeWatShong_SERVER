@@ -39,6 +39,24 @@ interface UserRepository : JpaRepository<User, Long> {
     @Query("select u from User u where u.id in :ids order by u.id asc")
     fun findAllByIdInForShare(@Param("ids") ids: Collection<Long>): List<User>
 
+    // 대리 수령인 검색. 누구나 쓸 수 있으므로 학번은 일부만으로 훑어볼 수 없게 전체가 일치할 때만 찾는다.
+    @Query(
+        """
+        select u from User u
+        where u.id <> :userId
+          and u.withdrawnAt is null
+          and u.role in :roles
+          and (locate(:keyword, u.name) > 0 or u.studentNumber = :keyword)
+        order by u.name asc, u.studentNumber asc, u.id asc
+        """,
+    )
+    fun searchParcelDelegates(
+        @Param("userId") userId: Long,
+        @Param("roles") roles: Collection<Role>,
+        @Param("keyword") keyword: String,
+        pageable: Pageable,
+    ): List<User>
+
     @Query(
         """
         select u from User u
