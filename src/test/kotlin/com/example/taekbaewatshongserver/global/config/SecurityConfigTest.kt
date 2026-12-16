@@ -23,6 +23,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.reset
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.verifyNoMoreInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Bean
@@ -179,7 +180,7 @@ class SecurityConfigTest {
     }
 
     @Test
-    fun `키오스크 기록 API 3개는 학생생활안전부 관리자만 통과한다`() {
+    fun `키오스크 기록 API 3개는 모두 학생생활안전부 관리자를 통과시킨다`() {
         givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
         `when`(kioskAlertService.createAlert(any(), any())).thenReturn(KioskAlertCreateResponse(id = 1L))
         `when`(kioskAlertService.getAlerts()).thenReturn(KioskAlertListResponse(alerts = emptyList()))
@@ -202,7 +203,27 @@ class SecurityConfigTest {
     }
 
     @Test
-    fun `키오스크 기록 API 3개는 STAFF가 아닌 관리자·선생님·학생에게 403이고 서비스까지 가지 않는다`() {
+    fun `키오스크 계정은 기록을 올릴 수만 있고 목록과 사진은 볼 수 없다`() {
+        givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+        `when`(kioskAlertService.createAlert(any(), any())).thenReturn(KioskAlertCreateResponse(id = 1L))
+        val token = validToken(KIOSK_ADMIN_ID)
+
+        mockMvc.multipart(KIOSK_ALERTS) {
+            file("image", JPEG_BYTES)
+            param("occurredAt", "2026-12-16T14:30:00")
+            header("Authorization", "Bearer $token")
+        }.andExpect { status { isCreated() } }
+        listOf(KIOSK_ALERTS, KIOSK_ALERT_IMAGE).forEach { path ->
+            mockMvc.get(path) { header("Authorization", "Bearer $token") }
+                .andExpect { status { isForbidden() } }
+        }
+
+        verify(kioskAlertService).createAlert(any(), eq("2026-12-16T14:30:00"))
+        verifyNoMoreInteractions(kioskAlertService)
+    }
+
+    @Test
+    fun `키오스크 기록 API 3개는 STAFF·KIOSK가 아닌 관리자·선생님·학생에게 403이고 서비스까지 가지 않는다`() {
         givenUser(DRIVER_ADMIN_ID, Role.ADMIN, AdminType.DRIVER)
         givenUser(UNTYPED_ADMIN_ID, Role.ADMIN)
         givenUser(TEACHER_ID, Role.TEACHER)
@@ -228,7 +249,7 @@ class SecurityConfigTest {
     }
 
     @Test
-    fun `키오스크 업로드는 STAFF가 아니면 파트가 모두 빠져도 400이 아니라 403이다`() {
+    fun `키오스크 업로드는 STAFF·KIOSK가 아니면 파트가 모두 빠져도 400이 아니라 403이다`() {
         givenUser(DRIVER_ADMIN_ID, Role.ADMIN, AdminType.DRIVER)
 
         mockMvc.multipart(KIOSK_ALERTS) { header("Authorization", "Bearer ${validToken(DRIVER_ADMIN_ID)}") }
@@ -338,6 +359,7 @@ class SecurityConfigTest {
         private const val UNTYPED_ADMIN_ID = 14L
         private const val COUNCIL_STUDENT_ID = 15L
         private const val DEMOTED_TEACHER_ID = 16L
+        private const val KIOSK_ADMIN_ID = 17L
         private const val ALLOWED_ORIGIN = "http://localhost:3000"
         private const val KIOSK_ALERTS = "/parcel/kiosk/alerts"
         private const val KIOSK_ALERT_IMAGE = "/parcel/kiosk/alerts/1/image"
