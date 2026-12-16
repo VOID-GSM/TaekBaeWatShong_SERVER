@@ -11,6 +11,9 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.stereotype.Service
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientResponseException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import java.time.Duration
 
 /**
@@ -54,8 +57,14 @@ class SmartTaekbaeTrackingService internal constructor(
             handleHttpError(e, invoiceNumber)
         } catch (e: Exception) {
             log.warn("[배송 조회] 호출 실패 | 운송장: {} | error: {}", invoiceNumber, e.javaClass.simpleName)
-            TrackingResult.Unavailable(affectsAll = true)
+            TrackingResult.Unavailable(affectsAll = isConnectionFailure(e))
         }
+    }
+
+    // 응답 지연이나 해석 실패는 그 운송장이나 택배사만의 문제일 수 있어, 서버에 연결하지 못한 경우만 전체 장애로 본다.
+    private fun isConnectionFailure(e: Exception): Boolean = when (e.cause) {
+        is ConnectException, is NoRouteToHostException, is UnknownHostException -> true
+        else -> false
     }
 
     private fun request(companyCode: String, invoiceNumber: String): String? = restClient.post()

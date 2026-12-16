@@ -16,7 +16,10 @@ import org.springframework.test.web.client.response.MockRestResponseCreators.wit
 import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
 import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
 import org.springframework.web.client.RestClient
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import kotlin.test.assertEquals
 
 /** 실제 네트워크 호출 없이 MockRestServiceServer로 스마트택배 응답을 흉내 낸다. */
@@ -77,7 +80,16 @@ class SmartTaekbaeTrackingServiceTest {
         listOf("101", "102", "103").forEach { assertEquals(TrackingResult.Unavailable(affectsAll = true), trackWith(error(it)), it) }
         listOf("105", "106").forEach { assertEquals(TrackingResult.Unavailable(affectsAll = false), trackWith(error(it)), it) }
         assertEquals(TrackingResult.Unavailable(affectsAll = true), trackWith(withStatus(HttpStatus.BAD_GATEWAY).body("<html>")))
-        assertEquals(TrackingResult.Unavailable(affectsAll = true), trackWith(withException(SocketTimeoutException())))
+        listOf(ConnectException(), NoRouteToHostException(), UnknownHostException()).forEach {
+            assertEquals(TrackingResult.Unavailable(affectsAll = true), trackWith(withException(it)), it.toString())
+        }
+    }
+
+    @Test
+    fun `응답이 늦거나 해석할 수 없으면 해당 건만 실패다`() {
+        listOf(withException(SocketTimeoutException()), success(""), success("<html>")).forEach {
+            assertEquals(TrackingResult.Unavailable(affectsAll = false), trackWith(it))
+        }
     }
 
     @Test
