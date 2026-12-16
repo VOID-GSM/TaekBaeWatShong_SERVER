@@ -3,6 +3,7 @@ package com.example.taekbaewatshongserver.domain.chatbot.service
 import com.example.taekbaewatshongserver.domain.chatbot.entity.ChatbotHandoffTarget
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelListResponse
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelResponse
+import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
 import com.example.taekbaewatshongserver.domain.parcel.service.ParcelService
@@ -65,6 +66,7 @@ class ChatbotToolExecutorTest {
         ownerName = student.name,
         zone = Zone.A,
         status = ParcelStatus.ARRIVED,
+        deliveryStage = DeliveryStage.DELIVERED,
         arrivedAt = arrivedAt,
         unclaimedDays = 1,
         elapsedSeconds = 72_000,

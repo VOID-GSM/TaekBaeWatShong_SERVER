@@ -3,10 +3,13 @@ package com.example.taekbaewatshongserver.domain.parcel.entity
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ParcelException
 import jakarta.persistence.*
+import org.hibernate.annotations.DynamicUpdate
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
+// 자동 배송 조회와 스캔·구역 배정·수령이 겹쳐도 서로 바꾸지 않은 컬럼을 옛 값으로 덮어쓰지 않게 한다.
+@DynamicUpdate
 @Entity
 @Table(name = "parcels")
 class Parcel(
@@ -40,7 +43,23 @@ class Parcel(
 
     @Column(nullable = false, updatable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),
+
+    // 택배사에서 마지막으로 조회한 단계. 응답에는 currentDeliveryStage를 쓴다.
+    @Enumerated(EnumType.STRING)
+    var deliveryStage: DeliveryStage? = null,
+
+    // 이 컬럼이 생기기 전에 도착한 택배는 null이고, 모두 스캔으로 도착했다.
+    @Enumerated(EnumType.STRING)
+    var arrivalSource: ArrivalSource? = null,
 ) {
+    /** 보여 줄 배송 단계. 도착 처리된 택배는 택배사 조회 결과와 관계없이 배송 완료다. */
+    val currentDeliveryStage: DeliveryStage?
+        get() = if (status == ParcelStatus.PENDING) deliveryStage else DeliveryStage.DELIVERED
+
+    /** 택배사 배송 완료로 도착 처리됐지만 아직 스캔하지 않은 택배인지 여부 */
+    val isAwaitingScan: Boolean
+        get() = status == ParcelStatus.ARRIVED && arrivalSource == ArrivalSource.CARRIER
+
     val unclaimedDays: Int
         get() = if (status == ParcelStatus.ARRIVED && arrivedAt != null) {
             ChronoUnit.DAYS.between(arrivedAt!!.toLocalDate(), LocalDate.now()).toInt()
@@ -60,9 +79,38 @@ class Parcel(
         if (this.status != ParcelStatus.PENDING) {
             throw ParcelException.InvalidStatus("도착 대기(PENDING) 상태의 택배만 스캔 완료할 수 있습니다. (현재 상태: ${this.status})")
         }
+        arrive(ArrivalSource.SCAN)
+        assignedZone?.let { this.zone = it }
+    }
+
+    /** 택배사 배송 완료로 이미 도착한 택배의 첫 스캔을 기록한다. 도착 시각은 바꾸지 않는다. */
+    fun confirmArrivalByScan(assignedZone: Zone? = null) {
+        if (!isAwaitingScan) {
+            throw ParcelException.InvalidStatus("이미 스캔 처리된 택배입니다. (현재 상태: ${this.status})")
+        }
+        this.arrivalSource = ArrivalSource.SCAN
+        assignedZone?.let { this.zone = it }
+    }
+
+    /**
+     * 택배사에서 조회한 단계를 반영하고, 배송 완료면 도착 처리한다. 이미 도착한 택배는 바꾸지 않는다.
+     *
+     * @return 이번 호출로 도착 처리됐으면 true
+     */
+    fun updateDeliveryStage(stage: DeliveryStage): Boolean {
+        if (this.status != ParcelStatus.PENDING) return false
+
+        this.deliveryStage = stage
+        if (stage != DeliveryStage.DELIVERED) return false
+
+        arrive(ArrivalSource.CARRIER)
+        return true
+    }
+
+    private fun arrive(source: ArrivalSource) {
         this.status = ParcelStatus.ARRIVED
         this.arrivedAt = LocalDateTime.now()
-        assignedZone?.let { this.zone = it }
+        this.arrivalSource = source
     }
 
     fun updateZone(newZone: Zone) {

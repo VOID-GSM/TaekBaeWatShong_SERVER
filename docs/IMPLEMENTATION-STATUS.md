@@ -38,7 +38,7 @@ Everything currently implemented:
 | — invoice number | **DONE** | |
 | — arrival state + `arrivedAt` | **DONE** | count-up is rendered client-side from `arrivedAt` |
 | — product name | **DONE** | `alias` |
-| — **delivery progress stage** | **MISSING** | `ParcelStatus` has only PENDING/ARRIVED/CLAIMED; carrier stages are a separate axis |
+| — **delivery progress stage** | **DONE** | `ParcelResponse.deliveryStage`, polled from SmartTaekbae by `ParcelTrackingScheduler` |
 | Zone map with per-zone counts | **PARTIAL** | `GET /parcel/zone` returns counts and parcels; `ParcelZoneMapResponse` (image + labels) exists but **is never used by any controller or service** |
 | Unclaimed TOP 3 | **MISSING** | `unclaimedDays` exists, but no ranking endpoint |
 | Pickup by barcode scan | **DONE** | `PATCH /parcel/claim` by invoice number, with ownership check |
@@ -78,19 +78,17 @@ Rough dependency order for the missing work:
 5. **`driver` aggregate + QR** — blocks two admin pages. Needs open question #5 answered first (is a driver a `User` or its own entity?).
 6. **Bulk arrival** — depends on (5), since the driver list is what it operates on.
 7. ~~**`chat` aggregate**~~ — done (STOMP over WebSocket, in-memory simple broker; swap to a relay broker before running more than one instance).
-8. **Delivery progress stages** — depends on open question #1 and on what the Apick API actually returns.
+8. ~~**Delivery progress stages**~~ — done (`DeliveryStage`, mapped from the SmartTaekbae `level`).
 
 ## Defects and risks found in the current code
 
 Concrete problems, not style. Each is worth a decision before building on top of it.
 
-### 1. Apick tracking silently accepts every invoice number
+### 1. Invoices are accepted unverified when tracking is unavailable
 
-`ApickTrackingService` short-circuits to `return true` when `apick.api-key` is blank or `dummy-key` — and `@Value` defaults it to exactly `dummy-key`. Any environment missing `APICK_API_KEY` therefore treats **every** invoice number as valid, defeating the validation in `registerParcel`. The failure is silent: registration succeeds normally.
+`SmartTaekbaeTrackingService` returns `Unavailable` when `SMART_TAEKBAE_API_KEY` is blank, the carrier is not in `KnownDeliveryCompany`, or the API fails, and `registerParcel` then accepts the invoice. This is deliberate, so an outage does not block registration; the only trace is a log warning. Only error code 104 (400) or a parcel the carrier already reports as delivered (409) rejects an invoice.
 
-The same class also calls `println` instead of a logger, creates its `RestClient` as a field with **no timeouts**, and is invoked **inside** the `@Transactional` write in `registerParcel` — a hanging carrier API holds a database connection for the duration.
-
-Its response DTO uses camelCase field names (`invoiceNo`, `receiverName`) with no `@JsonProperty`, which will not bind if the API returns snake_case.
+The call still runs **inside** the `@Transactional` write in `registerParcel`, so a slow API holds a database connection for up to its timeouts (3s connect, 5s read).
 
 ### 2. `@AuthenticationPrincipal` type mismatch
 

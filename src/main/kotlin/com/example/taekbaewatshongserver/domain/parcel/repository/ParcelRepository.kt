@@ -76,6 +76,16 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     )
     fun countByStatusGroupByZone(@Param("status") status: ParcelStatus): List<ZoneParcelCount>
 
+    fun findAllByStatusAndCreatedAtGreaterThanEqualOrderByIdAsc(status: ParcelStatus, createdAt: LocalDateTime): List<Parcel>
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Parcel p where p.id = :id")
+    fun findByIdForUpdate(@Param("id") id: Long): Parcel?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Parcel p where p.invoiceNumber = :invoiceNumber")
+    fun findByInvoiceNumberForUpdate(@Param("invoiceNumber") invoiceNumber: String): Parcel?
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Parcel p where p.owner = :owner order by p.id asc")
     fun findAllByOwnerForUpdate(@Param("owner") owner: User): List<Parcel>

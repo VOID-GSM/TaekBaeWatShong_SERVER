@@ -31,6 +31,9 @@ Each new aggregate follows the `parcel` layout (`controller/`, `dto/request/`, `
 | `arrivedAt` | `LocalDateTime?` | set on arrival; drives the client count-up timer |
 | `claimedAt` | `LocalDateTime?` | set on pickup; drives the 3-day retention filter |
 | `createdAt` | `LocalDateTime` | `updatable = false` |
+| `deliveryStage` | `DeliveryStage?` | last stage polled from the carrier; responses use `currentDeliveryStage` |
+| `arrivalSource` | `ArrivalSource?` | `SCAN` or `CARRIER`; null on rows that arrived before the column existed (all scans) |
+| `currentDeliveryStage` | computed `DeliveryStage?` | `DELIVERED` once the parcel has left `PENDING`, otherwise `deliveryStage` |
 | `unclaimedDays` | computed `Int` | derived, not stored |
 | `elapsedSeconds(now)` | computed `Long?` | seconds since arrival on the server clock; null unless `ARRIVED` |
 | `isOverdue(now)` | computed `Boolean` | `elapsedSeconds` ≥ 24h (`Parcel.OVERDUE_HOURS`) |
@@ -52,12 +55,14 @@ Transitions are entity methods, each setting the status and its paired timestamp
 | Method | Effect |
 |--------|--------|
 | `markAsArrived(zone?)` | `status = ARRIVED`, `arrivedAt = now()`, optionally assigns the zone |
+| `updateDeliveryStage(stage)` | `PENDING` only: stores the carrier stage; `DELIVERED` also sets `ARRIVED`, `arrivedAt`, and `arrivalSource = CARRIER` |
+| `confirmArrivalByScan(zone?)` | first scan of a parcel that arrived via `CARRIER`: assigns the zone, keeps `arrivedAt` |
 | `updateZone(zone)` | reassigns the zone without touching status |
 | `markAsClaimed()` | `status = CLAIMED`, `claimedAt = now()` |
 
 **No transition currently validates its source state.** `markAsClaimed()` succeeds on a `PENDING` parcel, and `markAsArrived()` succeeds on an already-`CLAIMED` one, overwriting `arrivedAt`. Whether that is acceptable is open product question #3 in PRODUCT.md. If guards are wanted, they belong in the service (which can throw a typed `ParcelException`), not the entity.
 
-The spec's **delivery progress stage** (배송 진행단계) is a *second, finer* axis that this enum does not carry. `ParcelStatus` tracks the parcel's lifecycle **at the school**; the progress stage tracks it **in the carrier's network** (집화 → 간선상차 → 배송출발 …). They are not the same thing and should not be merged into one enum — a parcel can be "out for delivery" in the carrier's system and still `PENDING` here.
+The spec's **delivery progress stage** (배송 진행단계) is a *second, finer* axis carried by `DeliveryStage`, not this enum. `ParcelStatus` tracks the parcel's lifecycle **at the school**; the progress stage tracks it **in the carrier's network** (집화 → 간선상차 → 배송출발 …). They are separate enums (`ParcelStatus`, `DeliveryStage`) with one link: whichever comes first, the arrival scan or the carrier reporting delivery, moves the parcel to `ARRIVED`. A scan wins even while the carrier still says "in transit".
 
 ### Zone
 

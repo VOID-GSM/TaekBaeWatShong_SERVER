@@ -62,7 +62,7 @@ Because there is no `@RestControllerAdvice`, **the thrown type is the HTTP statu
 - The `@ResponseStatus` value and the `status` constructor argument **agree**. `ParcelException` passes the status twice; if they disagree the annotation wins and the property lies. This cannot fail any test.
 - Every failure row in the contract has a matching throw, and every throw has a matching row. A throw with no row is undocumented behavior; a row with no throw is a promise the code does not keep.
 
-Watch for exceptions escaping from a layer that has no mapping: `apickTrackingService` swallows its failures and returns `false`, but an uncaught `RestClient` exception elsewhere becomes a 500.
+Watch for exceptions escaping from a layer that has no mapping: `trackingService` turns its failures into `TrackingResult.Unavailable`, but an uncaught `RestClient` exception elsewhere becomes a 500.
 
 ### 4. `@PreAuthorize` ↔ `SecurityConfig` ↔ roles
 
