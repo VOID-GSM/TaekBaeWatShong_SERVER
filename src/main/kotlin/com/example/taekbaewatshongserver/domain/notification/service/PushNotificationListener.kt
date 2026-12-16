@@ -29,6 +29,7 @@ class PushNotificationListener(
                     put("notificationId", event.notificationId)
                     put("type", event.type.name)
                     put("parcelId", event.parcelId)
+                    event.reportId?.let { put("reportId", it) }
                 },
                 logLabel = "notificationId: ${event.notificationId}",
             )
