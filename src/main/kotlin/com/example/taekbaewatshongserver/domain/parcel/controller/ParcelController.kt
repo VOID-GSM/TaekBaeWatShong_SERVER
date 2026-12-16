@@ -368,6 +368,60 @@ class ParcelController(
     }
 
     @Operation(
+        summary = "택배 삭제",
+        description = """
+            잘못 등록한 택배를 삭제한다. 삭제하면 같은 운송장 번호를 누구든 다시 등록할 수 있다.
+
+            - 본인이 등록한 택배만 삭제할 수 있다.
+            - 도착 전(PENDING)인 택배만 삭제할 수 있다. 도착했거나 수령한 택배는 409이다.
+            - 분실 신고가 접수된 택배는 삭제할 수 없다(409).
+            - 이 택배에 대한 알림(등록 알림, 대리 수령인 지정 알림 등)도 함께 삭제된다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "204", description = "삭제 성공"),
+        ApiResponse(
+            responseCode = "403",
+            description = "본인이 등록한 택배가 아님 / 키오스크 계정(ADMIN + adminType KIOSK)",
+            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "존재하지 않는 택배 ID",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "존재하지 않는 택배 ID입니다."}""")],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "이미 도착했거나 수령한 택배 / 분실 신고가 접수된 택배",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [
+                        ExampleObject(name = "도착 후", value = """{"message": "도착 대기(PENDING) 상태의 택배만 삭제할 수 있습니다. (현재 상태: ARRIVED)"}"""),
+                        ExampleObject(name = "분실 신고 있음", value = """{"message": "분실 신고가 접수된 택배는 삭제할 수 없습니다."}"""),
+                    ],
+                ),
+            ],
+        ),
+    )
+    @PreAuthorize("hasAnyRole('STUDENT', 'TEACHER', 'ADMIN')")
+    @DeleteMapping("/{parcelId}")
+    fun deleteParcel(
+        @AuthenticationPrincipal user: User,
+        @Parameter(description = "택배 ID", example = "1")
+        @PathVariable
+        parcelId: Long,
+    ): ResponseEntity<Void> {
+        parcelEditService.deleteParcel(user, parcelId)
+        return ResponseEntity.noContent().build()
+    }
+
+    @Operation(
         summary = "택배 수령 처리",
         description = """
             택배 주인이 보관함에서 택배를 가져갔음을 처리한다. 상태가 CLAIMED(수령 완료)로 바뀌고 수령 시각이 기록된다.
