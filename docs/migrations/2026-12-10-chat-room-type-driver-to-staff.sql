@@ -15,19 +15,26 @@
 --   #70 파일은 트랜잭션을 연 채로 끝나는데, 이 파일의 CREATE TABLE·ALTER TABLE·START TRANSACTION은 열려 있던 트랜잭션을
 --   암묵적으로 커밋한다. 그대로 이어 실행하면 보정이 틀린 것을 나중에 알아도 ROLLBACK할 수 없다.
 --
+-- 같은 릴리스에서 실행할 다른 SQL과의 순서
+--   서비스 중지 → #70 시각 보정(COMMIT 또는 ROLLBACK까지) → 이 파일(COMMIT까지)
+--   → 2026-12-15-add-council-chat-room-type.sql의 1·2·4단계 → 릴리스 PR 머지
+--   COUNCIL 파일 3단계에도 같은 DRIVER → STAFF 변환이 있지만 백업과 확인 단계가 없으므로, 운영에서는 건너뛰고 이 파일로 변환한다.
+--   COUNCIL 파일 4단계의 ALTER도 열린 트랜잭션을 커밋하므로, 반드시 이 파일을 COMMIT한 뒤에 시작한다.
+--
 -- 실행 순서
 --   1. 운영 앱 서버에서 서비스 중지, 옛 jar를 옮겨 CI 자동 롤백 차단
 --      systemctl --user stop taekbaewatshong
 --      mv /home/ubuntu/taekbaewatshong/app.jar /home/ubuntu/taekbaewatshong/app.jar.before-staff
 --      (#70 절차에서 이미 옮겼으면 건너뛴다. 옛 jar가 다시 뜨면 STAFF 행을 읽지 못한다)
 --   2. 이 스크립트의 0~3 실행. 3의 결과에 DRIVER가 없을 때만 직접 COMMIT;
---   3. 릴리스 PR을 머지해 새 버전을 배포 (CI가 서비스를 다시 띄운다)
+--   3. COUNCIL 파일의 1·2·4단계를 실행한다. 1의 정의에 DRIVER가 남아 있어도 2에서 DRIVER가 0건이면 4로 넘어간다.
+--   4. 릴리스 PR을 머지해 새 버전을 배포 (CI가 서비스를 다시 띄운다)
 --      배포가 실패해도 옛 jar를 다시 띄우지 않는다. 띄워야 하면 먼저 되돌린다:
 --      UPDATE chat_rooms SET type = 'DRIVER' WHERE id IN (SELECT id FROM chat_rooms_backup_issue69 WHERE type = 'DRIVER');
---   4. 앱에서 기존 학생생활안전부 채팅방의 메시지 전송·채팅방 목록·실시간 수신을 확인한다.
+--   5. 앱에서 기존 학생생활안전부 채팅방의 메시지 전송·채팅방 목록·실시간 수신을 확인한다.
 --      확인되면 백업 테이블과 옛 jar를 지운다:
 --      DROP TABLE chat_rooms_backup_issue69;  /  rm /home/ubuntu/taekbaewatshong/app.jar.before-staff
---   5. #69에 실행 시각과 변환한 행 수를 남긴다.
+--   6. #69에 실행 시각과 변환한 행 수를 남긴다.
 --
 -- 변환한 방 중 학생생활안전부가 아닌 관리자(택배기사 등)가 참여한 방은 ChatPolicy.canAccessRoomWith가
 -- 목록·안 읽은 수에서 걸러 내므로 따로 정리하지 않아도 된다.
