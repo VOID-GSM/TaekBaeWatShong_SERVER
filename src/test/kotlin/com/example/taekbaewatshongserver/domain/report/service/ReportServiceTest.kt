@@ -10,7 +10,9 @@ import com.example.taekbaewatshongserver.domain.chat.service.ChatService
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.report.dto.request.ReportCreateRequest
+import com.example.taekbaewatshongserver.domain.report.dto.request.ReportProgressUpdateRequest
 import com.example.taekbaewatshongserver.domain.report.entity.Report
+import com.example.taekbaewatshongserver.domain.report.entity.ReportProgress
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
@@ -24,6 +26,7 @@ import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.security.access.AccessDeniedException
@@ -215,4 +218,28 @@ class ReportServiceTest {
         assertEquals("123456789012", response.invoiceNumber)
     }
 
+    @Test
+    fun `처리 상태가 바뀌면 새 상태로 알림 이벤트를 발행한다`() {
+        val updatedAt = LocalDateTime.of(2026, 11, 9, 9, 0)
+        val report = reportOf(student).apply { this.updatedAt = updatedAt }
+        `when`(reportRepository.findById(7L)).thenReturn(Optional.of(report))
+
+        val response = service.updateProgress(7L, ReportProgressUpdateRequest(ReportProgress.IN_PROGRESS))
+
+        assertEquals(ReportProgress.IN_PROGRESS, response.progress)
+        assertTrue(report.updatedAt.isAfter(updatedAt))
+        verify(eventPublisher).publishEvent(ReportProgressChangedEvent(7L, ReportProgress.IN_PROGRESS))
+    }
+
+    @Test
+    fun `처리 상태가 그대로면 알림 이벤트를 발행하지 않고 수정 시각도 바꾸지 않는다`() {
+        val updatedAt = LocalDateTime.of(2026, 11, 9, 9, 0)
+        val report = reportOf(student).apply { this.updatedAt = updatedAt }
+        `when`(reportRepository.findById(7L)).thenReturn(Optional.of(report))
+
+        service.updateProgress(7L, ReportProgressUpdateRequest(ReportProgress.RECEIVED))
+
+        assertEquals(updatedAt, report.updatedAt)
+        verifyNoInteractions(eventPublisher)
+    }
 }
