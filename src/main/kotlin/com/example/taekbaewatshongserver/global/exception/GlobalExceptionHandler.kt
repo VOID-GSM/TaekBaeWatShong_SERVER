@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.global.exception
 
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -49,5 +50,11 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(UserException::class)
     fun handleUserException(e: UserException): ResponseEntity<Map<String, String>> = ResponseEntity.status(e.status)
+        .body(mapOf("message" to (e.message ?: "알 수 없는 오류가 발생했습니다.")))
+
+    // 사진 조회는 Accept: image/jpeg로 들어올 수 있다. JSON으로 고정하지 않으면 오류 본문 협상에 실패해 500이 된다.
+    @ExceptionHandler(KioskException::class)
+    fun handleKioskException(e: KioskException): ResponseEntity<Map<String, String>> = ResponseEntity.status(e.status)
+        .contentType(MediaType.APPLICATION_JSON)
         .body(mapOf("message" to (e.message ?: "알 수 없는 오류가 발생했습니다.")))
 }
