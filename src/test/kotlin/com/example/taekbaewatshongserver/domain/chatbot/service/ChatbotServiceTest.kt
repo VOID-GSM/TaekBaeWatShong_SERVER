@@ -11,6 +11,7 @@ import com.example.taekbaewatshongserver.domain.chatbot.repository.ChatbotMessag
 import com.example.taekbaewatshongserver.domain.chatbot.repository.ChatbotSessionRepository
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelListResponse
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelResponse
+import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.service.ParcelService
 import com.example.taekbaewatshongserver.domain.report.service.ReportService
@@ -155,6 +156,7 @@ class ChatbotServiceTest {
                         alias = student.name,
                         ownerName = student.name,
                         status = ParcelStatus.ARRIVED,
+                        deliveryStage = DeliveryStage.DELIVERED,
                         arrivedAt = LocalDateTime.now().minusHours(2),
                         unclaimedDays = 0,
                         elapsedSeconds = 7200,

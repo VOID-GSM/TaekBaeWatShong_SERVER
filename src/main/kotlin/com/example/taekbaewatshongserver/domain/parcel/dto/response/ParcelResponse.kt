@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.parcel.dto.response
 
+import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
@@ -22,6 +23,12 @@ data class ParcelResponse(
     val zone: Zone? = null,
     @field:Schema(description = "택배 상태. PENDING(도착 예정) / ARRIVED(도착 완료) / CLAIMED(수령 완료)", example = "ARRIVED")
     val status: ParcelStatus,
+    @field:Schema(
+        description = "배송 진행 단계. PREPARING(배송 준비 중) / COLLECTED(집화 완료) / IN_TRANSIT(배송 중) / AT_BRANCH(지점 도착) / " +
+            "OUT_FOR_DELIVERY(배송 출발) / DELIVERED(배송 완료). 도착 처리된 택배는 항상 DELIVERED이고, 조회된 정보가 없으면 null",
+        example = "DELIVERED",
+    )
+    val deliveryStage: DeliveryStage?,
     @field:Schema(description = "도착 처리 시각 (도착 전이면 null)", example = "2026-11-09T14:30:00")
     val arrivedAt: LocalDateTime? = null,
     @field:Schema(description = "수령 시각 (수령 전이면 null)")
@@ -47,6 +54,7 @@ data class ParcelResponse(
             ownerName = parcel.owner.name,
             zone = parcel.zone,
             status = parcel.status,
+            deliveryStage = parcel.currentDeliveryStage,
             arrivedAt = parcel.arrivedAt,
             claimedAt = parcel.claimedAt,
             unclaimedDays = parcel.unclaimedDays,
