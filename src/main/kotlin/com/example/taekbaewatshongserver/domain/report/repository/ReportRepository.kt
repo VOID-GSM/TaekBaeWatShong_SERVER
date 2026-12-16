@@ -16,6 +16,9 @@ interface ReportRepository : JpaRepository<Report, Long> {
 
     fun existsByParcel(parcel: Parcel): Boolean
 
+    @EntityGraph(attributePaths = ["parcel", "reporter"])
+    fun findWithParcelAndReporterById(id: Long): Report?
+
     @EntityGraph(attributePaths = ["parcel", "chatRoom"])
     fun findAllByReporterOrderByCreatedAtDesc(reporter: User): List<Report>
 
