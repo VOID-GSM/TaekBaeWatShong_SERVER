@@ -10,13 +10,9 @@ import com.example.taekbaewatshongserver.domain.driver.repository.DriverReposito
 import com.example.taekbaewatshongserver.domain.driver.repository.DriverScanLogRepository
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.DriverException
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.client.j2se.MatrixToImageWriter
-import com.google.zxing.qrcode.QRCodeWriter
+import com.example.taekbaewatshongserver.global.qr.QrImageGenerator
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.io.ByteArrayOutputStream
-import java.util.Base64
 import java.util.UUID
 
 @Service
@@ -36,16 +32,7 @@ class DriverService(
             ),
         )
 
-        return DriverQrCreateResponse.from(driver, generateQrImageDataUrl(driver.qrToken))
-    }
-
-    private fun generateQrImageDataUrl(qrToken: String): String {
-        val matrix = QRCodeWriter().encode(qrToken, BarcodeFormat.QR_CODE, QR_IMAGE_SIZE, QR_IMAGE_SIZE)
-        val png = ByteArrayOutputStream().use {
-            MatrixToImageWriter.writeToStream(matrix, "PNG", it)
-            it.toByteArray()
-        }
-        return "data:image/png;base64," + Base64.getEncoder().encodeToString(png)
+        return DriverQrCreateResponse.from(driver, QrImageGenerator.toDataUrl(driver.qrToken))
     }
 
     @Transactional
@@ -55,9 +42,5 @@ class DriverService(
 
         val log = driverScanLogRepository.save(DriverScanLog(driver = driver, scannedBy = user))
         return DriverQrScanResponse.from(log)
-    }
-
-    companion object {
-        private const val QR_IMAGE_SIZE = 300
     }
 }
