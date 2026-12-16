@@ -101,9 +101,10 @@ class ParcelService(
             ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)")
 
         if (parcel.isAwaitingScan) {
-            // 도착 알림은 배송 완료가 조회됐을 때 이미 보냈으므로 구역이 정해진 것만 알린다.
+            // 도착 알림은 배송 완료가 조회됐을 때 이미 보냈으므로 구역이 바뀐 것만 알린다.
+            val zoneChanged = request.zone != null && request.zone != parcel.zone
             parcel.confirmArrivalByScan(request.zone)
-            if (request.zone != null) eventPublisher.publishEvent(ParcelZoneAssignedEvent(parcel.id))
+            if (zoneChanged) eventPublisher.publishEvent(ParcelZoneAssignedEvent(parcel.id))
         } else {
             parcel.markAsArrived(request.zone)
             eventPublisher.publishEvent(ParcelArrivedEvent(parcel.id))

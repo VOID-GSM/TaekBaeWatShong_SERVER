@@ -234,4 +234,15 @@ class ParcelServiceTest {
         verify(eventPublisher).publishEvent(ParcelZoneAssignedEvent(1L))
         assertThrows<ParcelException.InvalidStatus> { service.completeParcelScan(ParcelCompleteRequest("INV1", Zone.C)) }
     }
+
+    @Test
+    fun `자동 도착 후 이미 배정된 구역으로 스캔하면 구역 배정을 다시 알리지 않는다`() {
+        val parcel = parcel(1L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
+        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(parcel)
+
+        service.completeParcelScan(ParcelCompleteRequest("INV1", Zone.A))
+
+        assertFalse(parcel.isAwaitingScan)
+        verify(eventPublisher, never()).publishEvent(ParcelZoneAssignedEvent(1L))
+    }
 }
