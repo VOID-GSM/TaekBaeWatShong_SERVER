@@ -17,7 +17,8 @@
 ## 주요 기능
 
 - **인증**: Google·DataGSM OAuth 로그인을 제공합니다. 로그인 후 일회용 코드를 JWT로 교환합니다. 로그인하면 액세스 토큰(1시간)과 refresh token(30일)을 함께 받고, 앱은 액세스 토큰이 만료되면 `POST /auth/refresh`로 새 토큰을 받아 로그인을 유지합니다. refresh token은 쓸 때마다 새 것으로 바뀌고 만료도 30일 연장되며, 로그아웃(`POST /auth/logout`)하면 폐기됩니다. 사용자 앱과 관리자 앱은 리다이렉트 주소가 따로 있고, 관리자는 DB의 역할(`ADMIN`)로 판별합니다. 처음 관리자로 등록할 때는 첫 관리자 계정이 발급한 초대 코드가 필요합니다. 코드 하나는 발급 시 정한 인원(기본 1명, 최대 20명)까지 사용할 수 있고, 24시간 뒤 만료됩니다. 앱 안에서 회원 탈퇴(`DELETE /api/users/me`)를 하면 택배·알림·신고 등 본인 기록은 삭제되고, 채팅과 운영 기록은 남긴 채 계정을 "탈퇴한 사용자"로 익명화합니다.
-- **택배 등록**: 운송장 번호, 택배사, 상품명(선택)을 입력해 등록합니다. 운송장은 Apick 배송 조회 API로 검증합니다.
+- **택배 등록**: 운송장 번호, 택배사, 상품명(선택)을 입력해 등록합니다. 운송장은 스마트택배 배송 조회 API로 검증합니다.
+- **배송 단계**: 도착 전 택배의 배송 단계(집화, 배송 중 등)를 스마트택배에서 주기적으로 조회해 택배 목록에 내려 줍니다. 배송 완료로 조회되면 스캔하지 않아도 도착 처리되고, 반대로 스캔하면 조회 결과와 관계없이 도착 처리됩니다.
 - **택배 조회**: 내 택배 목록을 볼 수 있고, 관리자는 전체 택배를 상태별로 조회합니다. 수령한 택배는 수령 후 3일 동안만 목록에 나타납니다.
 - **도착 처리**: 관리자 앱에서 바코드 스캐너로 운송장을 찍으면 택배가 도착 처리되고 보관 구역이 지정됩니다.
 - **보관 구역**: 선반 2개 × 3단으로 이루어진 A~F 구역별로 택배 수와 목록을 보여 주며, 구역을 다시 배정할 수 있습니다.
@@ -36,7 +37,7 @@
 | Database | MySQL |
 | Auth | Spring Security, OAuth2 Client (Google, DataGSM), JWT (JJWT 0.12.6) |
 | 실시간 | Spring WebSocket + STOMP (simple broker) |
-| 외부 연동 | Apick 배송 조회 API |
+| 외부 연동 | 스마트택배(스윗트래커) 배송 조회 API |
 | QR 코드 | ZXing |
 | API 문서 | Springdoc OpenAPI (Swagger UI) |
 | Lint | ktlint |
@@ -48,7 +49,7 @@
 ```
 com.example.taekbaewatshongserver
 ├── domain        # 도메인별 controller, dto(request/response), entity, repository, service
-│   ├── parcel        # 택배 등록·도착·구역·수령, Apick 운송장 검증
+│   ├── parcel        # 택배 등록·도착·구역·수령, 스마트택배 운송장 검증·배송 단계 조회
 │   ├── report        # 분실 신고
 │   ├── chat          # 1:1 채팅, 실시간 이벤트 발행
 │   ├── notification  # 알림, 디바이스 토큰, 미수령 재알림 스케줄러
@@ -87,7 +88,8 @@ com.example.taekbaewatshongserver
 | `SESSION_COOKIE_SAME_SITE` | `none` | 로그인 중에만 쓰는 세션 쿠키(JSESSIONID)의 SameSite. Apple 콜백(다른 사이트에서 오는 POST)에 쿠키가 실리려면 `none`이어야 합니다 |
 | `SESSION_COOKIE_SECURE` | `true` | 세션 쿠키 Secure 속성. SameSite=None은 Secure가 필수라 HTTPS(또는 localhost)에서만 동작합니다 |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3001` | CORS·WebSocket 허용 Origin (쉼표로 구분) |
-| `APICK_API_KEY` | (비어 있음) | Apick 배송 조회 API 키. **비어 있으면 운송장 검증을 건너뛰고 모든 운송장을 통과시킵니다.** |
+| `SMART_TAEKBAE_API_KEY` | (비어 있음) | 스마트택배 배송 조회 API 키. **비어 있으면 모든 운송장을 통과시키고 배송 단계도 조회하지 않습니다.** |
+| `PARCEL_TRACKING_CRON` | `0 0 12,18 * * *` | 배송 단계 조회 시각 (매일 12시·18시). 한 번 돌 때마다 도착 전 택배 수만큼 API 사용량을 씁니다. 사용량을 다 쓰면 운송장 검증도 건너뜁니다 |
 | `OPENROUTER_API_KEY` | (비어 있음) | 챗봇이 쓰는 OpenRouter API 키. **비어 있으면 챗봇이 답변 대신 담당자 연결만 안내합니다.** |
 | `CHATBOT_MODEL` | `nvidia/nemotron-3.5-super-vl:free` | 챗봇 모델. function calling을 지원해야 합니다 |
 | `CHATBOT_DAILY_LIMIT_PER_USER` | `10` | 학생 한 명이 하루에 챗봇 답변을 받을 수 있는 질문 수 |
