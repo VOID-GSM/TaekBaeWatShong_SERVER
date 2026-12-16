@@ -70,15 +70,37 @@ class ParcelEventListener(
     fun handleParcelClaimedEvent(event: ParcelClaimedEvent) {
         val parcel = findParcelOrNull(event.parcelId) ?: return
         val owner = parcel.owner
+        val proxy = parcel.claimedBy?.takeIf { it.id != owner.id }
 
         notificationService.create(
             recipient = owner,
             parcel = parcel,
             type = NotificationType.CLAIMED,
-            title = "택배를 수령했습니다",
-            message = "[${parcel.alias}] 택배 수령이 완료되었습니다.",
+            title = if (proxy == null) "택배를 수령했습니다" else "다른 사람이 택배를 수령했습니다",
+            message = if (proxy == null) {
+                "[${parcel.alias}] 택배 수령이 완료되었습니다."
+            } else {
+                "[${parcel.alias}] ${proxy.name}님이 택배를 대신 수령했습니다."
+            },
         )
         log.info("[알림 발생] 수신자: {} | 내용: [{}] 택배 수령이 완료되었습니다.", owner.name, parcel.alias)
+    }
+
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun handleParcelDelegatedEvent(event: ParcelDelegatedEvent) {
+        val parcel = findParcelOrNull(event.parcelId) ?: return
+        // 알림을 만들기 전에 주인이 다른 사람으로 바꾸거나 해제했으면 보내지 않는다.
+        val delegate = parcel.delegate?.takeIf { it.id == event.delegateId } ?: return
+
+        notificationService.create(
+            recipient = delegate,
+            parcel = parcel,
+            type = NotificationType.DELEGATED,
+            title = "택배 대리 수령을 부탁받았습니다",
+            message = "${parcel.owner.name}님이 [${parcel.alias}] 택배의 대리 수령인으로 지정했습니다.",
+        )
+        log.info("[알림 발생] 수신자: {} | 내용: [{}] 대리 수령인으로 지정되었습니다.", delegate.name, parcel.alias)
     }
 
     private fun findParcelOrNull(parcelId: Long): Parcel? {
