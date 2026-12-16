@@ -20,7 +20,7 @@ sealed class AdminInviteCodeException(
     ) : AdminInviteCodeException(HttpStatus.BAD_REQUEST, message)
 
     class AdminTypeRequired(
-        message: String = "관리자 유형(adminType)을 DRIVER(택배기사) 또는 STAFF(학생생활안전부)로 지정해주세요.",
+        message: String = "관리자 유형(adminType)을 DRIVER(택배기사), STAFF(학생생활안전부), KIOSK(택배함 키오스크) 중 하나로 지정해주세요.",
     ) : AdminInviteCodeException(HttpStatus.BAD_REQUEST, message)
 
     class IssuerNotAllowed(

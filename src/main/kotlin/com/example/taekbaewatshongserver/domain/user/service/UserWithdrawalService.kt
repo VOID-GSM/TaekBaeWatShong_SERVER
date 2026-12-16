@@ -12,6 +12,7 @@ import com.example.taekbaewatshongserver.domain.notification.repository.DeviceTo
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationSettingRepository
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
+import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelClaimQrRepository
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
@@ -28,17 +29,19 @@ import java.time.LocalDateTime
 /**
  * 회원 탈퇴.
  *
- * 본인만 쓰는 기록(택배, 알림, 알림 설정, 디바이스 토큰, refresh token, 분실 신고, 채팅 차단, 챗봇 상담)은 지운다.
+ * 본인만 쓰는 기록(택배, 수령 QR, 알림, 알림 설정, 디바이스 토큰, refresh token, 분실 신고, 채팅 차단, 챗봇 상담)은 지운다.
+ * 남의 택배에 대리 수령인으로 지정된 것은 해제한다.
  * 탈퇴자가 담당자로 연결된 남의 챗봇 상담은 그 학생의 기록이라 남긴다.
  * 본인이 한 채팅 신고는 운영 기록으로 남긴다.
  * 채팅방·메시지는 상대의 대화 기록이라 상대가 탈퇴할 때까지 남기고, 상대가 이미 탈퇴한 방은 메시지와 함께 지운다.
- * 운영 기록(택배기사 QR 스캔, 초대 코드 발급·사용)은 남기고, 계정 행의 개인정보를 지워 "탈퇴한 사용자"로 익명화한다.
+ * 운영 기록(남의 택배를 대신 수령한 기록, 택배기사 QR 스캔, 초대 코드 발급·사용)은 남기고, 계정 행의 개인정보를 지워 "탈퇴한 사용자"로 익명화한다.
  */
 @Service
 @Transactional(readOnly = true)
 class UserWithdrawalService(
     private val userRepository: UserRepository,
     private val parcelRepository: ParcelRepository,
+    private val parcelClaimQrRepository: ParcelClaimQrRepository,
     private val notificationRepository: NotificationRepository,
     private val notificationSettingRepository: NotificationSettingRepository,
     private val deviceTokenRepository: DeviceTokenRepository,
@@ -81,6 +84,8 @@ class UserWithdrawalService(
         notificationRepository.deleteAllOf(locked)
         reportRepository.deleteAllOf(locked)
         parcelRepository.deleteAllOf(locked)
+        parcelClaimQrRepository.deleteAllOf(locked)
+        parcelRepository.clearDelegate(locked)
         chatBlockRepository.deleteAllOf(locked)
         // 외래 키를 거스르지 않도록 챗봇 메시지를 상담보다 먼저 지운다.
         chatbotMessageRepository.deleteAllOf(locked)

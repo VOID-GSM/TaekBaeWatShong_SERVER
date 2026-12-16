@@ -16,31 +16,34 @@ import java.util.Optional
 
 interface ParcelRepository : JpaRepository<Parcel, Long> {
 
-    @EntityGraph(attributePaths = ["owner"])
+    @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     override fun findById(id: Long): Optional<Parcel>
 
     fun findByInvoiceNumber(invoiceNumber: String): Parcel?
 
-    @EntityGraph(attributePaths = ["owner"])
+    @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     fun findAllByOwnerOrderByCreatedAtDesc(owner: User): List<Parcel>
 
-    @EntityGraph(attributePaths = ["owner"])
+    @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     fun findAllByOwnerAndStatusOrderByCreatedAtDesc(owner: User, status: ParcelStatus): List<Parcel>
 
-    @EntityGraph(attributePaths = ["owner"])
+    @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     fun findAllByOwnerAndStatusAndClaimedAtGreaterThanEqualOrderByCreatedAtDesc(
         owner: User,
         status: ParcelStatus,
         claimedAt: LocalDateTime,
     ): List<Parcel>
 
-    @EntityGraph(attributePaths = ["owner"])
+    @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
+    fun findAllByDelegateAndStatusNotOrderByCreatedAtDesc(delegate: User, status: ParcelStatus): List<Parcel>
+
+    @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     fun findAllByOrderByCreatedAtDesc(): List<Parcel>
 
-    @EntityGraph(attributePaths = ["owner"])
+    @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     fun findAllByStatusOrderByCreatedAtDesc(status: ParcelStatus): List<Parcel>
 
-    @EntityGraph(attributePaths = ["owner"])
+    @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     @Query(
         """
         SELECT p FROM Parcel p 
@@ -89,6 +92,10 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Parcel p where p.owner = :owner order by p.id asc")
     fun findAllByOwnerForUpdate(@Param("owner") owner: User): List<Parcel>
+
+    @Modifying(flushAutomatically = true)
+    @Query("update Parcel p set p.delegate = null where p.delegate = :user")
+    fun clearDelegate(@Param("user") user: User): Int
 
     @Modifying(flushAutomatically = true)
     @Query("delete from Parcel p where p.owner = :user")

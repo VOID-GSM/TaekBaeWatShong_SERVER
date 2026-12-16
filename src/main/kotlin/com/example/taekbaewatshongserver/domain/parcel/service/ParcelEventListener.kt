@@ -7,6 +7,8 @@ import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelReposito
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
 
@@ -70,15 +72,40 @@ class ParcelEventListener(
     fun handleParcelClaimedEvent(event: ParcelClaimedEvent) {
         val parcel = findParcelOrNull(event.parcelId) ?: return
         val owner = parcel.owner
+        val proxy = parcel.claimedBy?.takeIf { it.id != owner.id }
 
         notificationService.create(
             recipient = owner,
             parcel = parcel,
             type = NotificationType.CLAIMED,
-            title = "택배를 수령했습니다",
-            message = "[${parcel.alias}] 택배 수령이 완료되었습니다.",
+            title = if (proxy == null) "택배를 수령했습니다" else "다른 사람이 택배를 수령했습니다",
+            message = if (proxy == null) {
+                "[${parcel.alias}] 택배 수령이 완료되었습니다."
+            } else {
+                "[${parcel.alias}] ${proxy.name}님이 택배를 대신 수령했습니다."
+            },
         )
         log.info("[알림 발생] 수신자: {} | 내용: [{}] 택배 수령이 완료되었습니다.", owner.name, parcel.alias)
+    }
+
+    // 지정과 해제를 빠르게 반복해도 알림이 하나만 생기도록, 택배를 잠근 채 이미 보냈는지 확인하고 만든다.
+    @Async
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun handleParcelDelegatedEvent(event: ParcelDelegatedEvent) {
+        val parcel = parcelRepository.findByIdForUpdate(event.parcelId) ?: return
+        // 알림을 만들기 전에 주인이 다른 사람으로 바꾸거나 해제했으면 보내지 않는다.
+        val delegate = parcel.delegate?.takeIf { it.id == event.delegateId } ?: return
+        if (notificationService.exists(delegate, parcel, NotificationType.DELEGATED)) return
+
+        notificationService.create(
+            recipient = delegate,
+            parcel = parcel,
+            type = NotificationType.DELEGATED,
+            title = "택배 대리 수령을 부탁받았습니다",
+            message = "${parcel.owner.name}님이 [${parcel.alias}] 택배의 대리 수령인으로 지정했습니다.",
+        )
+        log.info("[알림 발생] 수신자: {} | 내용: [{}] 대리 수령인으로 지정되었습니다.", delegate.name, parcel.alias)
     }
 
     private fun findParcelOrNull(parcelId: Long): Parcel? {

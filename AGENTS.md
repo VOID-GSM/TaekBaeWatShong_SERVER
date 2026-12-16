@@ -149,6 +149,8 @@ Authorities are already `ROLE_${user.role}`, and `hasRole` / `hasAnyRole` add th
 
 Write `hasAnyRole('ADMIN', 'TEACHER')`. Roles are `STUDENT`, `TEACHER`, `ADMIN`, and **there is no hierarchy** — `ADMIN` does not satisfy `hasRole('TEACHER')`. List every permitted role.
 
+Admin sub-types are separate authorities, checked with `hasAuthority`: `ADMIN_STAFF` (STAFF) and `ADMIN_KIOSK` (KIOSK). **A KIOSK account has `role == ADMIN` but does not get `ROLE_ADMIN`** (`UserAuthorities`), so `hasRole('ADMIN')` endpoints reject it by design. In service code, `user.role == Role.ADMIN` still matches it.
+
 ### 4. `ddl-auto: update` is additive only
 
 There is no Flyway or Liquibase. Hibernate reconciles the schema at startup:

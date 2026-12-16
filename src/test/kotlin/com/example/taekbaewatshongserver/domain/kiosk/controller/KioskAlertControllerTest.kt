@@ -72,13 +72,14 @@ class KioskAlertControllerTest {
     }
 
     @Test
-    fun `모든 엔드포인트에 학생생활안전부 관리자 권한이 붙어 있고 principal을 받지 않는다`() {
+    fun `업로드는 키오스크와 학생생활안전부 관리자에게, 조회는 학생생활안전부 관리자에게만 열려 있고 principal을 받지 않는다`() {
         val endpoints = KioskAlertController::class.java.declaredMethods
             .filter { AnnotatedElementUtils.hasAnnotation(it, RequestMapping::class.java) }
 
         assertEquals(3, endpoints.size)
         endpoints.forEach { method ->
-            assertEquals("hasAuthority('ADMIN_STAFF')", method.getAnnotation(PreAuthorize::class.java)?.value, method.name)
+            val expected = if (method.name == "createAlert") "hasAnyAuthority('ADMIN_KIOSK', 'ADMIN_STAFF')" else "hasAuthority('ADMIN_STAFF')"
+            assertEquals(expected, method.getAnnotation(PreAuthorize::class.java)?.value, method.name)
             assertTrue(
                 method.parameters.none { it.isAnnotationPresent(AuthenticationPrincipal::class.java) },
                 "${method.name}에 @AuthenticationPrincipal이 있다",

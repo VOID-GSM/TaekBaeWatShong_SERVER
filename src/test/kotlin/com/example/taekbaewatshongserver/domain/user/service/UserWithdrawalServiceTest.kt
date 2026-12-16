@@ -14,6 +14,7 @@ import com.example.taekbaewatshongserver.domain.notification.repository.Notifica
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationSettingRepository
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
+import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelClaimQrRepository
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
@@ -45,6 +46,7 @@ class UserWithdrawalServiceTest {
 
     private val userRepository = mock(UserRepository::class.java)
     private val parcelRepository = mock(ParcelRepository::class.java)
+    private val parcelClaimQrRepository = mock(ParcelClaimQrRepository::class.java)
     private val notificationRepository = mock(NotificationRepository::class.java)
     private val notificationSettingRepository = mock(NotificationSettingRepository::class.java)
     private val deviceTokenRepository = mock(DeviceTokenRepository::class.java)
@@ -60,6 +62,7 @@ class UserWithdrawalServiceTest {
     private val service = UserWithdrawalService(
         userRepository = userRepository,
         parcelRepository = parcelRepository,
+        parcelClaimQrRepository = parcelClaimQrRepository,
         notificationRepository = notificationRepository,
         notificationSettingRepository = notificationSettingRepository,
         deviceTokenRepository = deviceTokenRepository,
@@ -75,6 +78,7 @@ class UserWithdrawalServiceTest {
     )
 
     private val deletingRepositories = arrayOf(
+        parcelClaimQrRepository,
         notificationRepository,
         notificationSettingRepository,
         deviceTokenRepository,

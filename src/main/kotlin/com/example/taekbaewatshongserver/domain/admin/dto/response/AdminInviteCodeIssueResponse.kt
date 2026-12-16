@@ -13,7 +13,7 @@ data class AdminInviteCodeIssueResponse(
     val expiresAt: LocalDateTime,
     @field:Schema(description = "이 코드로 관리자 등록할 수 있는 인원", example = "3")
     val maxUses: Int,
-    @field:Schema(description = "이 코드로 등록될 관리자 유형. DRIVER(택배기사) / STAFF(학생생활안전부)", example = "STAFF")
+    @field:Schema(description = "이 코드로 등록될 관리자 유형. DRIVER(택배기사) / STAFF(학생생활안전부) / KIOSK(택배함 키오스크)", example = "STAFF")
     val adminType: AdminType,
 ) {
     companion object {

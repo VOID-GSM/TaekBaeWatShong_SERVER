@@ -41,6 +41,16 @@ class Parcel(
 
     var claimedAt: LocalDateTime? = null,
 
+    // 주인이 지정한 대리 수령인. 키오스크에서 주인 대신 이 택배를 가져갈 수 있다.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "delegate_id")
+    var delegate: User? = null,
+
+    // 실제로 가져간 사람. 주인이 아닐 수 있다(대리 수령). 이 컬럼이 생기기 전에 수령한 택배는 null이다.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "claimed_by_id")
+    var claimedBy: User? = null,
+
     @Column(nullable = false, updatable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),
 
@@ -117,12 +127,23 @@ class Parcel(
         this.zone = newZone
     }
 
-    fun markAsClaimed() {
+    /** [newDelegate]가 null이면 지정을 해제한다. */
+    fun changeDelegate(newDelegate: User?) {
+        if (this.status == ParcelStatus.CLAIMED) {
+            throw ParcelException.InvalidStatus("이미 수령 완료된 택배입니다.")
+        }
+        this.delegate = newDelegate
+    }
+
+    fun canBeClaimedBy(user: User): Boolean = user.id == owner.id || (delegate != null && user.id == delegate?.id)
+
+    fun markAsClaimed(claimer: User) {
         if (this.status != ParcelStatus.ARRIVED) {
             throw ParcelException.InvalidStatus("도착 완료(ARRIVED) 상태의 택배만 수령 처리할 수 있습니다. (현재 상태: ${this.status})")
         }
         this.status = ParcelStatus.CLAIMED
         this.claimedAt = LocalDateTime.now()
+        this.claimedBy = claimer
     }
 
     companion object {

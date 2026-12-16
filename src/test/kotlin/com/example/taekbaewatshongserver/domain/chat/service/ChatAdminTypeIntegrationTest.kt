@@ -61,10 +61,11 @@ class ChatAdminTypeIntegrationTest @Autowired constructor(
     }
 
     @Test
-    fun `학생의 채팅 상대에는 학생생활안전부 관리자만 나오고 택배기사·유형 미지정 관리자는 빠진다`() {
+    fun `학생의 채팅 상대에는 학생생활안전부 관리자만 나오고 택배기사·키오스크·유형 미지정 관리자는 빠진다`() {
         val student = newUser(Role.STUDENT)
         val staff = newUser(Role.ADMIN, AdminType.STAFF)
         newUser(Role.ADMIN, AdminType.DRIVER)
+        newUser(Role.ADMIN, AdminType.KIOSK)
         newUser(Role.ADMIN)
 
         val partners = chatService.getPartners(student, runId, null, null).partners
@@ -74,16 +75,19 @@ class ChatAdminTypeIntegrationTest @Autowired constructor(
     }
 
     @Test
-    fun `택배기사는 채팅 상대가 없고 학생과 방을 만들 수 없다`() {
+    fun `택배기사와 키오스크는 채팅 상대가 없고 학생과 방을 만들 수 없다`() {
         val student = newUser(Role.STUDENT)
-        val driver = newUser(Role.ADMIN, AdminType.DRIVER)
 
-        assertTrue(chatService.getPartners(driver, runId, null, null).partners.isEmpty())
-        assertFailsWith<ChatException.NotAllowed> {
-            chatService.createOrGetRoom(student, ChatRoomCreateRequest(partnerId = requireNotNull(driver.id)))
-        }
-        assertFailsWith<ChatException.NotAllowed> {
-            chatService.createOrGetRoom(driver, ChatRoomCreateRequest(partnerId = requireNotNull(student.id)))
+        for (adminType in listOf(AdminType.DRIVER, AdminType.KIOSK)) {
+            val admin = newUser(Role.ADMIN, adminType)
+
+            assertTrue(chatService.getPartners(admin, runId, null, null).partners.isEmpty())
+            assertFailsWith<ChatException.NotAllowed> {
+                chatService.createOrGetRoom(student, ChatRoomCreateRequest(partnerId = requireNotNull(admin.id)))
+            }
+            assertFailsWith<ChatException.NotAllowed> {
+                chatService.createOrGetRoom(admin, ChatRoomCreateRequest(partnerId = requireNotNull(student.id)))
+            }
         }
     }
 

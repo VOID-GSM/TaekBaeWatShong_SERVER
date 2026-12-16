@@ -6,6 +6,7 @@ import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
+import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelClaimQrRepository
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ParcelException
@@ -20,6 +21,7 @@ import java.time.LocalDateTime
 @Transactional(readOnly = true)
 class ParcelService(
     private val parcelRepository: ParcelRepository,
+    private val parcelClaimQrRepository: ParcelClaimQrRepository,
     private val trackingService: SmartTaekbaeTrackingService,
     private val eventPublisher: ApplicationEventPublisher,
 ) {
@@ -103,17 +105,21 @@ class ParcelService(
         val parcel = parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)
             ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)")
 
-        if (parcel.isAwaitingScan) {
-            // 도착 알림은 배송 완료가 조회됐을 때 이미 보냈으므로 구역이 바뀐 것만 알린다.
-            val zoneChanged = request.zone != null && request.zone != parcel.zone
-            parcel.confirmArrivalByScan(request.zone)
-            if (zoneChanged) eventPublisher.publishEvent(ParcelZoneAssignedEvent(parcel.id))
-        } else {
-            parcel.markAsArrived(request.zone)
-            eventPublisher.publishEvent(ParcelArrivedEvent(parcel.id))
-        }
+        arriveByScan(parcel, request.zone)
 
         return ParcelResponse.from(parcel, LocalDateTime.now())
+    }
+
+    private fun arriveByScan(parcel: Parcel, zone: Zone?) {
+        if (parcel.isAwaitingScan) {
+            // 도착 알림은 배송 완료가 조회됐을 때 이미 보냈으므로 구역이 바뀐 것만 알린다.
+            val zoneChanged = zone != null && zone != parcel.zone
+            parcel.confirmArrivalByScan(zone)
+            if (zoneChanged) eventPublisher.publishEvent(ParcelZoneAssignedEvent(parcel.id))
+        } else {
+            parcel.markAsArrived(zone)
+            eventPublisher.publishEvent(ParcelArrivedEvent(parcel.id))
+        }
     }
 
     /** 택배사에서 조회한 배송 단계를 반영한다. 조회하는 사이 도착 처리되거나 삭제된 택배는 건너뛴다. */
@@ -195,17 +201,66 @@ class ParcelService(
 
     @Transactional
     fun claimParcel(user: User, request: ParcelClaimRequest): ParcelClaimResponse {
-        val parcel = parcelRepository.findByInvoiceNumber(Parcel.normalizeInvoiceNumber(request.invoiceNumber))
+        // 키오스크 수령과 겹쳐 가져간 사람 기록을 덮어쓰지 않도록 잠근다.
+        val parcel = parcelRepository.findByInvoiceNumberForUpdate(Parcel.normalizeInvoiceNumber(request.invoiceNumber))
             ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다.")
 
         if (parcel.owner.id != user.id) {
             throw AccessDeniedException("본인의 택배만 회수 처리할 수 있습니다.")
         }
 
-        parcel.markAsClaimed()
+        parcel.markAsClaimed(parcel.owner)
 
         eventPublisher.publishEvent(ParcelClaimedEvent(parcel.id))
 
         return ParcelClaimResponse.from(parcel)
+    }
+
+    /**
+     * 키오스크는 택배 상태를 모르므로, 상태를 보고 도착·수령 중 할 처리를 서버가 고른다.
+     *
+     * 수령은 가져갈 사람의 QR이 있어야 한다. 없으면 바꾸지 않고 QR을 요청하므로, 도착 스캔이 두 번 전송돼도 수령으로 넘어가지 않는다.
+     * 주인과 주인이 지정한 대리 수령인의 QR만 받고, 누가 가져갔는지 기록한다.
+     */
+    @Transactional
+    fun scanAtKiosk(request: ParcelKioskScanRequest): ParcelKioskScanResponse {
+        val invoiceNumber = Parcel.normalizeInvoiceNumber(request.invoiceNumber)
+        val parcel = parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)
+            ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)")
+        val claimerQrToken = request.claimerQrToken?.trim()?.ifEmpty { null }
+
+        val action = when (parcel.status) {
+            ParcelStatus.PENDING -> {
+                if (claimerQrToken != null) {
+                    throw ParcelException.InvalidStatus("아직 도착 처리되지 않은 택배입니다. 도착 처리한 뒤 수령해 주세요.")
+                }
+                arriveByScan(parcel, request.zone)
+                ParcelKioskScanResponse.Action.ARRIVED
+            }
+            ParcelStatus.ARRIVED -> if (claimerQrToken == null && parcel.isAwaitingScan) {
+                // 택배사 배송 완료로 먼저 도착 처리된 택배는 이번이 실물의 첫 스캔이므로 도착과 구역을 기록한다.
+                arriveByScan(parcel, request.zone)
+                ParcelKioskScanResponse.Action.ARRIVED
+            } else if (claimerQrToken == null) {
+                ParcelKioskScanResponse.Action.CLAIMER_REQUIRED
+            } else {
+                val claimQr = parcelClaimQrRepository.findByQrToken(claimerQrToken)
+                    ?.takeUnless { it.isExpired(LocalDateTime.now()) }
+                    ?: throw ParcelException.InvalidClaimQr()
+                if (!parcel.canBeClaimedBy(claimQr.user)) {
+                    throw ParcelException.ClaimerNotAllowed()
+                }
+                // 찍힌 QR로 다른 사람이 또 가져가지 못하게 한 번 쓰면 폐기한다.
+                if (parcelClaimQrRepository.consume(claimerQrToken) == 0) {
+                    throw ParcelException.InvalidClaimQr()
+                }
+                parcel.markAsClaimed(claimQr.user)
+                eventPublisher.publishEvent(ParcelClaimedEvent(parcel.id))
+                ParcelKioskScanResponse.Action.CLAIMED
+            }
+            ParcelStatus.CLAIMED -> throw ParcelException.InvalidStatus("이미 수령 완료된 택배입니다.")
+        }
+
+        return ParcelKioskScanResponse.from(action, parcel, LocalDateTime.now())
     }
 }

@@ -14,6 +14,7 @@ import com.example.taekbaewatshongserver.domain.notification.entity.Notification
 import com.example.taekbaewatshongserver.domain.notification.entity.NotificationSetting
 import com.example.taekbaewatshongserver.domain.notification.entity.NotificationType
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
+import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelClaimQr
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.report.entity.Report
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
@@ -137,6 +138,9 @@ class UserWithdrawalIntegrationTest @Autowired constructor(
                 Report(parcel = claimed, reporter = student, lostEstimatedAt = LocalDateTime.now(), content = "분실", chatRoom = room),
             )
             val partnerParcel = newParcel(partner, ParcelStatus.CLAIMED)
+            partnerParcel.claimedBy = student
+            newParcel(partner, ParcelStatus.ARRIVED).delegate = student
+            entityManager.persist(ParcelClaimQr(user = student, qrToken = unique("claim-qr"), expiresAt = LocalDateTime.now().plusMinutes(5)))
             newNotification(partnerParcel, partner)
             val partnerReport = Report(
                 parcel = partnerParcel,
@@ -161,6 +165,10 @@ class UserWithdrawalIntegrationTest @Autowired constructor(
         assertEquals(0L, count("select count(d) from DeviceToken d where d.owner.id = :id", id))
         assertEquals(0L, count("select count(t) from RefreshToken t where t.user.id = :id", id))
         assertEquals(0L, count("select count(r) from Report r where r.reporter.id = :id", id))
+        assertEquals(0L, count("select count(p) from Parcel p where p.delegate.id = :id", id))
+        assertEquals(0L, count("select count(q) from ParcelClaimQr q where q.user.id = :id", id))
+        // 남의 택배를 대신 수령한 기록은 남고, 이름만 "탈퇴한 사용자"로 보인다.
+        assertEquals(1L, count("select count(p) from Parcel p where p.claimedBy.id = :id", id))
 
         assertEquals(1L, count("select count(c) from ChatRoom c where c.id = :id", fixture.roomId))
         assertEquals(2L, count("select count(m) from ChatMessage m where m.room.id = :id", fixture.roomId))
@@ -168,7 +176,7 @@ class UserWithdrawalIntegrationTest @Autowired constructor(
         assertEquals(1L, count("select count(l) from DriverScanLog l where l.scannedBy.id = :id", id))
 
         assertEquals(1L, count("select count(r) from Report r where r.id = :id and r.chatRoom is not null", fixture.partnerReportId))
-        assertEquals(1L, count("select count(p) from Parcel p where p.owner.id = :id", fixture.partnerId))
+        assertEquals(2L, count("select count(p) from Parcel p where p.owner.id = :id", fixture.partnerId))
         assertEquals(1L, count("select count(n) from Notification n where n.recipient.id = :id", fixture.partnerId))
         assertFalse(detached(fixture.partnerId).isWithdrawn)
 

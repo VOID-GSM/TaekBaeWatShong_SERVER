@@ -62,7 +62,7 @@ class OpenApiConfig {
                 ),
                 Tag().name(ApiTags.DRIVER_QR).description("택배기사 QR 발급·스캔 API. 모두 관리자(ADMIN) 전용."),
                 Tag().name(ApiTags.KIOSK).description(
-                    "택배 보관 장소 키오스크의 미스캔 의심 기록(사진·촬영 시각) 업로드·조회 API. 학생생활안전부 관리자(ADMIN + adminType STAFF) 전용이며, 기록과 사진은 촬영 후 7일이 지나면 삭제된다.",
+                    "택배 보관 장소 키오스크의 미스캔 의심 기록(사진·촬영 시각) 업로드·조회 API. 업로드는 키오스크(ADMIN + adminType KIOSK)와 학생생활안전부 관리자(ADMIN + adminType STAFF)가, 조회는 학생생활안전부 관리자만 할 수 있다. 기록과 사진은 촬영 후 7일이 지나면 삭제된다.",
                 ),
                 Tag().name(ApiTags.ADMIN_INVITE).description("관리자 초대 코드 발급 API. 관리자(ADMIN) 전용이며, 첫 관리자 계정만 발급할 수 있다. 코드 하나를 발급할 때 정한 인원(기본 1명, 최대 20명)까지 쓸 수 있고, 24시간 뒤 만료된다."),
             ),

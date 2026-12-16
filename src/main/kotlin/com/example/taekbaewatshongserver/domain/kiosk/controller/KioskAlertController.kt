@@ -36,7 +36,7 @@ class KioskAlertController(
 ) {
 
     @Operation(
-        summary = "미스캔 의심 기록 업로드 (학생생활안전부 관리자)",
+        summary = "미스캔 의심 기록 업로드 (키오스크·학생생활안전부 관리자)",
         description = """
             키오스크가 택배를 스캔하지 않고 가져간 것으로 의심되는 순간의 사진과 촬영 시각을 올린다. `multipart/form-data`로 보낸다.
 
@@ -76,7 +76,7 @@ class KioskAlertController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
+            description = "키오스크(ADMIN + adminType KIOSK)나 학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
         ApiResponse(
@@ -95,7 +95,8 @@ class KioskAlertController(
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
     )
-    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
+    // 키오스크 계정은 올리기만 한다. 사람이 찍힌 사진이라 조회는 학생생활안전부 관리자만 할 수 있다.
+    @PreAuthorize("hasAnyAuthority('ADMIN_KIOSK', 'ADMIN_STAFF')")
     @PostMapping(consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     fun createAlert(
         @Parameter(description = "JPEG 사진 파일 (2MB 이하)")

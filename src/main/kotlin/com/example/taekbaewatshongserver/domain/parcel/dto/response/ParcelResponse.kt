@@ -33,6 +33,10 @@ data class ParcelResponse(
     val arrivedAt: LocalDateTime? = null,
     @field:Schema(description = "수령 시각 (수령 전이면 null)")
     val claimedAt: LocalDateTime? = null,
+    @field:Schema(description = "주인이 지정한 대리 수령인 이름 (없으면 null)", example = "김철수")
+    val delegateName: String? = null,
+    @field:Schema(description = "실제로 가져간 사람 이름. 대리 수령이면 주인과 다르다. 수령 전이거나 수령자를 기록하기 전에 수령한 택배면 null", example = "김철수")
+    val claimedByName: String? = null,
     @field:Schema(description = "도착 후 찾아가지 않은 일수 (날짜 기준). ARRIVED가 아니면 0", example = "2")
     val unclaimedDays: Int,
     @field:Schema(
@@ -57,6 +61,8 @@ data class ParcelResponse(
             deliveryStage = parcel.currentDeliveryStage,
             arrivedAt = parcel.arrivedAt,
             claimedAt = parcel.claimedAt,
+            delegateName = parcel.delegate?.name,
+            claimedByName = parcel.claimedBy?.name,
             unclaimedDays = parcel.unclaimedDays,
             elapsedSeconds = parcel.elapsedSeconds(now),
             isOverdue = parcel.isOverdue(now),
