@@ -19,8 +19,19 @@ enum class KnownDeliveryCompany(val displayName: String, val smartTaekbaeCode: S
     companion object {
         /** 띄어쓰기는 무시한다. 모르는 이름이면 null. */
         fun find(name: String): KnownDeliveryCompany? {
-            val normalized = name.replace(" ", "")
+            val normalized = name.withoutWhitespace()
             return entries.firstOrNull { it.displayName == normalized || it.shortName == normalized }
         }
+
+        /** 같은 택배사인지. `CJ`와 `CJ대한통운`처럼 표기가 달라도 같고, 목록에 없는 택배사는 공백을 지운 이름이 같아야 같다. */
+        fun isSame(a: String, b: String): Boolean {
+            val knownA = find(a)
+            val knownB = find(b)
+            if (knownA != null || knownB != null) return knownA == knownB
+            return a.withoutWhitespace() == b.withoutWhitespace()
+        }
+
+        // 복사해 붙인 이름에는 줄바꿈 없는 공백(NBSP)이 섞여 들어오므로 일반 공백만이 아니라 모든 공백을 지운다.
+        private fun String.withoutWhitespace(): String = filterNot { it.isWhitespace() }
     }
 }
