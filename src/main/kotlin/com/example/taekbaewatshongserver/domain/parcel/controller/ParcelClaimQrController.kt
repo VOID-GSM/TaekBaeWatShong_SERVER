@@ -34,6 +34,7 @@ class ParcelClaimQrController(
 
             - QR은 **5분 뒤 만료된다.** 앱은 QR 화면을 열 때 호출하고, 화면이 열려 있는 동안 `expiresInSeconds`가 지나기 전에 다시 호출해 QR을 바꾼다.
             - QR은 사용자마다 하나다. 다시 호출하면 **이전 QR은 바로 쓸 수 없게 된다.**
+            - QR 하나로 택배를 **한 번만** 수령할 수 있다. 수령하면 바로 폐기되므로, 여러 개를 가져갈 때는 택배마다 새로 발급한다.
             - 본인 택배와, 주인이 나를 대리 수령인으로 지정한 택배(`PATCH /parcel/{parcelId}/delegate`)를 수령할 수 있다.
             - `qrImageUrl`은 300×300 PNG 이미지의 data URL이므로 `<img src>`에 그대로 넣으면 된다.
         """,

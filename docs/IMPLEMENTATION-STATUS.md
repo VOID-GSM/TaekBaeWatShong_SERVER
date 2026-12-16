@@ -18,7 +18,7 @@ Everything currently implemented:
 | PATCH | `/parcel/{parcelId}/zone` | ADMIN, TEACHER | reassign zone |
 | PATCH | `/parcel/claim` | authenticated + owner | pickup scan by invoice number |
 | PATCH | `/parcel/kiosk/scan` | ADMIN with `adminType` KIOSK or STAFF | kiosk scan: PENDING → ARRIVED; first scan of a carrier-arrived parcel records the scan and zone; ARRIVED → CLAIMED only with the QR token of the owner or the owner's delegate, recorded in `claimedBy` |
-| POST | `/parcel/claim-qr` | STUDENT, TEACHER, ADMIN (not KIOSK) | issue my pickup QR, valid 5 minutes, replaces the old one |
+| POST | `/parcel/claim-qr` | STUDENT, TEACHER, ADMIN (not KIOSK) | issue my pickup QR, valid 5 minutes, single use, replaces the old one |
 | GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN (not KIOSK) | search people by `?keyword=` to delegate pickup to |
 | GET | `/parcel/delegated` | STUDENT, TEACHER, ADMIN (not KIOSK) | uncollected parcels others delegated to me |
 | PATCH / DELETE | `/parcel/{parcelId}/delegate` | parcel owner | set / clear the one delegate who may pick it up |

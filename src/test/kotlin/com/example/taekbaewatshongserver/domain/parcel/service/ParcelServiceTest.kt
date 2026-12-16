@@ -213,6 +213,8 @@ class ParcelServiceTest {
         `when`(parcelClaimQrRepository.findByQrToken("qr-friend"))
             .thenReturn(ParcelClaimQr(user = friend, qrToken = "qr-friend", expiresAt = LocalDateTime.now().plusMinutes(1)))
 
+        `when`(parcelClaimQrRepository.consume("qr-friend")).thenReturn(1)
+
         val response = service.scanAtKiosk(ParcelKioskScanRequest("INV1", Zone.C, " qr-friend\n"))
 
         assertEquals(friend, arrived.claimedBy)
@@ -263,6 +265,8 @@ class ParcelServiceTest {
         `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(parcel)
         `when`(parcelClaimQrRepository.findByQrToken("qr-owner"))
             .thenReturn(ParcelClaimQr(user = owner, qrToken = "qr-owner", expiresAt = LocalDateTime.now().plusMinutes(1)))
+
+        `when`(parcelClaimQrRepository.consume("qr-owner")).thenReturn(1)
 
         val response = service.scanAtKiosk(ParcelKioskScanRequest("INV1", claimerQrToken = "qr-owner"))
 

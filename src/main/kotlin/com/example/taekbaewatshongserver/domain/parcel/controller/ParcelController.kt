@@ -383,6 +383,7 @@ class ParcelController(
             - 스캔까지 끝난 ARRIVED인데 `claimerQrToken`이 없으면 아무것도 바꾸지 않고 `action: CLAIMER_REQUIRED`를 준다. 키오스크는 가져갈 사람의 수령 QR을 읽어 같은 `invoiceNumber`와 함께 다시 보낸다.
             - ARRIVED이고 `claimerQrToken`이 있으면 수령 처리한다. `action`은 `CLAIMED`이고, `parcel.claimedByName`이 가져간 사람이다. `zone`은 무시한다.
             - 주인과 주인이 지정한 대리 수령인(`PATCH /parcel/{parcelId}/delegate`)의 QR만 받는다. 대리 수령이면 주인에게 가는 `CLAIMED` 알림에 가져간 사람의 이름을 넣는다.
+            - 수령 처리에 쓴 QR은 바로 폐기된다. 다음 택배를 수령하려면 새 QR이 필요하다. 400·403·409로 실패하면 폐기되지 않는다.
             - 이미 CLAIMED이면 409이다.
             - 운송장 번호의 공백과 하이픈(대시 문자 포함)은 지우고 비교한다.
         """,
@@ -391,7 +392,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "도착 처리함 / 수령자 QR이 필요함 / 수령 처리함. `action`으로 구분한다."),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함) / 수령 QR이 만료됐거나 유효하지 않음 (재발급으로 폐기된 QR 포함)",
+            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함) / 수령 QR이 만료됐거나 유효하지 않음 (재발급이나 수령으로 폐기된 QR 포함)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),

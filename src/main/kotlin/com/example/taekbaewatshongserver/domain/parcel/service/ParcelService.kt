@@ -250,6 +250,10 @@ class ParcelService(
                 if (!parcel.canBeClaimedBy(claimQr.user)) {
                     throw ParcelException.ClaimerNotAllowed()
                 }
+                // 찍힌 QR로 다른 사람이 또 가져가지 못하게 한 번 쓰면 폐기한다.
+                if (parcelClaimQrRepository.consume(claimerQrToken) == 0) {
+                    throw ParcelException.InvalidClaimQr()
+                }
                 parcel.markAsClaimed(claimQr.user)
                 eventPublisher.publishEvent(ParcelClaimedEvent(parcel.id))
                 ParcelKioskScanResponse.Action.CLAIMED

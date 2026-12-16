@@ -30,6 +30,11 @@ interface ParcelClaimQrRepository : JpaRepository<ParcelClaimQr, Long> {
         @Param("expiresAt") expiresAt: LocalDateTime,
     ): Int
 
+    /** 수령에 쓴 QR을 폐기한다. 같은 QR이 동시에 쓰이면 한쪽만 1을 받는다. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from ParcelClaimQr q where q.qrToken = :qrToken")
+    fun consume(@Param("qrToken") qrToken: String): Int
+
     @Modifying(flushAutomatically = true)
     @Query("delete from ParcelClaimQr q where q.user = :user")
     fun deleteAllOf(@Param("user") user: User): Int
