@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 
 class InvoiceNumberTest {
 
@@ -30,5 +31,21 @@ class InvoiceNumberTest {
             val e = assertThrows<ParcelException.InvalidInvoice> { InvoiceNumber.from(it) }
             assertEquals("운송장 번호를 입력해 주세요.", e.message)
         }
+    }
+
+    @Test
+    fun `fromOrNull은 공백·하이픈만 있는 값이면 예외 없이 null을 돌려준다`() {
+        listOf("", "   ", "-", "- -", "–－").forEach {
+            assertNull(InvoiceNumber.fromOrNull(it), "'$it'")
+        }
+    }
+
+    @Test
+    fun `fromOrNull은 유효한 값이면 from과 같은 규칙으로 정규화한다`() {
+        val invoiceNumber = InvoiceNumber.fromOrNull(" 6041-1234 5678\t")
+
+        assertEquals("604112345678", invoiceNumber?.value)
+        assertEquals(" 6041-1234 5678\t", invoiceNumber?.raw)
+        assertEquals(InvoiceNumber.from(" 6041-1234 5678\t"), invoiceNumber)
     }
 }
