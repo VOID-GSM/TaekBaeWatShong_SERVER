@@ -76,4 +76,42 @@ class InvoiceNumberBackfillPlanTest {
         assertFalse(plan.isEmpty)
         assertTrue(plan.updates.isEmpty())
     }
+
+    @Test
+    fun `예전 행끼리 대소문자만 달라도 DB 콜레이션처럼 같은 값으로 보고 모두 건너뛴다`() {
+        val plan = plan(1L to "ab-1", 2L to "AB 1", 3L to "cd-2")
+
+        assertEquals(listOf(InvoiceNumberBackfillPlan.Collision("ab1", listOf(1L, 2L), emptyList())), plan.collisions)
+        assertEquals(listOf(InvoiceNumberBackfillPlan.Update(3L, "cd-2", "cd2")), plan.updates)
+        assertEquals(2, plan.skippedCount)
+    }
+
+    @Test
+    fun `기존 행과 대소문자만 달라도 겹침으로 보고 건너뛴다`() {
+        val plan = plan(1L to "ab-1", 2L to "AB1")
+
+        assertTrue(plan.updates.isEmpty())
+        assertEquals(listOf(InvoiceNumberBackfillPlan.Collision("ab1", listOf(1L), listOf(2L))), plan.collisions)
+    }
+
+    @Test
+    fun `악센트나 전각만 다른 값도 같은 값으로 본다`() {
+        val plan = plan(1L to "e-1", 2L to "É 1", 3L to "Ａ-1", 4L to "a1")
+
+        assertEquals(
+            listOf(
+                InvoiceNumberBackfillPlan.Collision("e1", listOf(1L, 2L), emptyList()),
+                InvoiceNumberBackfillPlan.Collision("a1", listOf(3L), listOf(4L)),
+            ),
+            plan.collisions,
+        )
+        assertTrue(plan.updates.isEmpty())
+    }
+
+    @Test
+    fun `바꿀 때는 비교 키가 아니라 원래 대소문자를 유지한 정규화 값을 쓴다`() {
+        val plan = plan(1L to "AB-12")
+
+        assertEquals(listOf(InvoiceNumberBackfillPlan.Update(1L, "AB-12", "AB12")), plan.updates)
+    }
 }
