@@ -179,7 +179,7 @@ class ParcelServiceTest {
         assertThrows<ParcelException.InvalidInvoice> { service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "- -")) }
 
         verify(trackingService, never()).track(anyString(), anyString())
-        verify(parcelRepository, never()).save(any(Parcel::class.java))
+        verifyNoInteractions(parcelRepository)
     }
 
     @Test
@@ -187,6 +187,42 @@ class ParcelServiceTest {
         assertThrows<ParcelException.InvalidInvoice> { service.claimParcel(owner, ParcelClaimRequest("-")) }
 
         verifyNoInteractions(parcelRepository)
+    }
+
+    @Test
+    fun `공백·하이픈만 있는 운송장 번호로 도착 처리하면 조회 전에 400 예외를 던진다`() {
+        listOf("", "   ", "-", " - ").forEach {
+            val e = assertThrows<ParcelException.InvalidInvoice> { service.completeParcelScan(ParcelCompleteRequest(it, Zone.A)) }
+            assertEquals("운송장 번호를 입력해 주세요.", e.message)
+        }
+
+        verifyNoInteractions(parcelRepository, eventPublisher)
+    }
+
+    @Test
+    fun `공백·하이픈만 있는 운송장 번호로 키오스크 스캔하면 조회 전에 400 예외를 던진다`() {
+        listOf("", "   ", "-", " - ").forEach {
+            val e = assertThrows<ParcelException.InvalidInvoice> { service.scanAtKiosk(ParcelKioskScanRequest(it, Zone.A, "qr-token")) }
+            assertEquals("운송장 번호를 입력해 주세요.", e.message)
+        }
+
+        verifyNoInteractions(parcelRepository, parcelClaimQrRepository, eventPublisher)
+    }
+
+    @Test
+    fun `도착 처리할 택배가 없으면 정규화한 값이 아니라 보낸 값 그대로 404 메시지에 넣는다`() {
+        val e = assertThrows<ParcelException.NotFound> { service.completeParcelScan(ParcelCompleteRequest("6041-1234 5678")) }
+
+        assertEquals("해당 운송장 번호의 택배를 찾을 수 없습니다. (6041-1234 5678)", e.message)
+        verify(parcelRepository).findByInvoiceNumberForUpdate(InvoiceNumber.from("604112345678"))
+    }
+
+    @Test
+    fun `키오스크에서 등록되지 않은 택배를 스캔하면 보낸 값 그대로 404 메시지에 넣는다`() {
+        val e = assertThrows<ParcelException.NotFound> { service.scanAtKiosk(ParcelKioskScanRequest("6041-1234 5678")) }
+
+        assertEquals("해당 운송장 번호의 택배를 찾을 수 없습니다. (6041-1234 5678)", e.message)
+        verify(parcelRepository).findByInvoiceNumberForUpdate(InvoiceNumber.from("604112345678"))
     }
 
     @Test
