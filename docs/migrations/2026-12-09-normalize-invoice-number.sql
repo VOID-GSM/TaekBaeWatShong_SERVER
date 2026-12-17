@@ -53,10 +53,15 @@ FROM parcels
 WHERE invoice_number REGEXP @invoice_strip;
 
 -- 2. 서버가 건너뛰는 행
+--    유니크 인덱스와 같은 기준으로 묶도록 COLLATE utf8mb4_0900_ai_ci를 명시해 대소문자·악센트를 무시한다.
+--    (패턴이 utf8mb4_bin이라 REGEXP_REPLACE 결과의 콜레이션에 기대지 않는다. 열 콜레이션이 다르면
+--     information_schema.COLUMNS의 COLLATION_NAME으로 바꿔 쓴다.)
+--    서버도 같은 기준(InvoiceNumberBackfillPlan.comparisonKey)으로 겹침을 판단하므로 'ab-1'과 'AB 1',
+--    'ab-1'과 이미 저장된 'AB1'은 여기서 한 묶음으로 나오고 서버는 모두 건너뛴다.
 --    cnt > 1: 같은 택배가 형태만 다르게 두 번 이상 등록된 경우다. 주인·상태·분실 신고(reports.parcel_id)를
 --    확인해 남길 행을 정하고 나머지를 먼저 정리한다.
 --    normalized = '': 공백·대시만 들어 있던 행이다. 실제 운송장 번호를 확인해 고치거나 정리한다.
-SELECT REGEXP_REPLACE(invoice_number, @invoice_strip, '') AS normalized,
+SELECT REGEXP_REPLACE(invoice_number, @invoice_strip, '') COLLATE utf8mb4_0900_ai_ci AS normalized,
        COUNT(*) AS cnt,
        GROUP_CONCAT(id ORDER BY id) AS parcel_ids
 FROM parcels
@@ -69,12 +74,12 @@ START TRANSACTION;
 
 UPDATE parcels p
 JOIN (
-    SELECT REGEXP_REPLACE(invoice_number, @invoice_strip, '') AS normalized
+    SELECT REGEXP_REPLACE(invoice_number, @invoice_strip, '') COLLATE utf8mb4_0900_ai_ci AS normalized
     FROM parcels
     GROUP BY normalized
     HAVING COUNT(*) = 1
-) unique_value ON unique_value.normalized = REGEXP_REPLACE(p.invoice_number, @invoice_strip, '')
-SET p.invoice_number = unique_value.normalized
+) unique_value ON unique_value.normalized = REGEXP_REPLACE(p.invoice_number, @invoice_strip, '') COLLATE utf8mb4_0900_ai_ci
+SET p.invoice_number = REGEXP_REPLACE(p.invoice_number, @invoice_strip, '')
 WHERE p.invoice_number REGEXP @invoice_strip
   AND unique_value.normalized <> '';
 
