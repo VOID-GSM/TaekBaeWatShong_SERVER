@@ -80,6 +80,19 @@ class ParcelTest {
     }
 
     @Test
+    fun `예전 행 정리용 함수는 정규화와 같은 문자를 지우고 빈 값이어도 예외를 던지지 않는다`() {
+        // Char.isWhitespace는 Character.isWhitespace || isSpaceChar라 U+000B, U+001C~U+001F, 줄 바꿈 없는 공백도 지운다.
+        val stripped = listOf('\u000B', '\u001C', '\u001D', '\u001E', '\u001F', '\u00A0', '\u2007', '\u202F', '\u2028', '\u2029', '\u3000')
+        stripped.forEach {
+            assertEquals("AB", Parcel.stripInvoiceNumber("A${it}B"))
+            assertEquals("AB", Parcel.normalizeInvoiceNumber("A${it}B"))
+        }
+        // U+0085(NEL)과 U+200B(zero width space)는 공백으로 보지 않는다. SQL 문자 클래스도 이 둘을 빼야 한다.
+        listOf('\u0085', '\u200B').forEach { assertEquals("A${it}B", Parcel.stripInvoiceNumber("A${it}B")) }
+        assertEquals("", Parcel.stripInvoiceNumber(" - "))
+    }
+
+    @Test
     fun `정규화하고 남는 값이 없으면 400 예외를 던진다`() {
         listOf("", "   ", "-", "- -", "–－").forEach {
             val e = assertThrows<ParcelException.InvalidInvoice> { Parcel.normalizeInvoiceNumber(it) }
