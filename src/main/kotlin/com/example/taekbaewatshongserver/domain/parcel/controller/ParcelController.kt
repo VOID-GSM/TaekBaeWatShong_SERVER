@@ -159,7 +159,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "도착 처리 성공. 변경된 택배 정보를 반환한다."),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함)",
+            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함). 권한 확인 뒤에 검사하므로 관리자가 아니면 403이 먼저 난다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -174,11 +174,11 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "404",
-            description = "해당 운송장 번호로 등록된 택배가 없음",
+            description = "해당 운송장 번호로 등록된 택배가 없음. 괄호 안에는 공백·하이픈을 지우기 전, 보낸 값 그대로를 보여 준다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (123456789012)"}""")],
+                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (1234-5678-9012)"}""")],
                 ),
             ],
         ),
@@ -391,7 +391,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "도착 처리함 / 수령자 QR이 필요함 / 수령 처리함. `action`으로 구분한다."),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함) / 수령 QR이 만료됐거나 유효하지 않음 (재발급이나 수령으로 폐기된 QR 포함)",
+            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함. 권한 확인 뒤에 검사하므로 권한이 없으면 403이 먼저 난다) / 수령 QR이 만료됐거나 유효하지 않음 (재발급이나 수령으로 폐기된 QR 포함)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -416,11 +416,11 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "404",
-            description = "해당 운송장 번호로 등록된 택배가 없음",
+            description = "해당 운송장 번호로 등록된 택배가 없음. 괄호 안에는 공백·하이픈을 지우기 전, 보낸 값 그대로를 보여 준다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (123456789012)"}""")],
+                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (1234-5678-9012)"}""")],
                 ),
             ],
         ),
