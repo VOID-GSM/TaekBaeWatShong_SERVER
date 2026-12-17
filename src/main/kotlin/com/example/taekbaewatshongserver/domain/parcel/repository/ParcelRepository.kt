@@ -93,6 +93,15 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     @Query("select p from Parcel p where p.owner = :owner order by p.id asc")
     fun findAllByOwnerForUpdate(@Param("owner") owner: User): List<Parcel>
 
+    @Query(
+        """
+        SELECT new com.example.taekbaewatshongserver.domain.parcel.repository.ParcelInvoiceNumber(p.id, p.invoiceNumber)
+        FROM Parcel p
+        ORDER BY p.id ASC
+    """,
+    )
+    fun findAllInvoiceNumbers(): List<ParcelInvoiceNumber>
+
     @Modifying(flushAutomatically = true)
     @Query("update Parcel p set p.delegate = null where p.delegate = :user")
     fun clearDelegate(@Param("user") user: User): Int
