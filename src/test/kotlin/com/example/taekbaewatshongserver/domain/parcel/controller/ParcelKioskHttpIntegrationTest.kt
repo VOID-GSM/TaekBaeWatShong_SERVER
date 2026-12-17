@@ -202,9 +202,41 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
     fun `운송장 번호가 비어 있으면 400, 등록되지 않았으면 404다`() {
         val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
 
-        assertEquals(400, scan(kiosk, "").first)
-        assertEquals(400, scan(kiosk, "- -").first)
+        listOf("", "- -").forEach {
+            val (status, body) = scan(kiosk, it)
+            assertEquals(400, status)
+            assertEquals("운송장 번호를 입력해 주세요.", body["message"].textValue())
+        }
         assertEquals(404, scan(kiosk).first)
+    }
+
+    // 빈 값 검사는 요청 DTO가 아니라 서비스의 정규화 한 곳에서 한다. 네 API 모두 같은 400 문구를 줘야 한다.
+    @Test
+    fun `등록·도착 처리·수령 API도 운송장 번호가 비면 같은 400 문구를 준다`() {
+        val student = newUser(Role.STUDENT)
+        val staff = newUser(Role.ADMIN, AdminType.STAFF)
+
+        listOf("", "   ", "-", "–－").forEach { blank ->
+            val invoice = objectMapper.writeValueAsString(blank)
+            listOf(
+                Triple(student, "POST /parcel", """{"deliveryCompany":"CJ대한통운","invoiceNumber":$invoice}"""),
+                Triple(staff, "PATCH /parcel/complete", """{"invoiceNumber":$invoice}"""),
+                Triple(student, "PATCH /parcel/claim", """{"invoiceNumber":$invoice}"""),
+            ).forEach { (user, endpoint, body) ->
+                val (method, path) = endpoint.split(" ")
+                val (status, response) = call(user, method, path, body)
+                assertEquals(400, status, "$method $path '$blank'")
+                assertEquals("운송장 번호를 입력해 주세요.", response["message"].textValue(), "$method $path '$blank'")
+            }
+        }
+    }
+
+    @Test
+    fun `권한이 없으면 운송장 번호가 비어 있어도 403이 먼저 난다`() {
+        val student = newUser(Role.STUDENT)
+
+        assertEquals(403, call(student, "PATCH", "/parcel/complete", """{"invoiceNumber":""}""").first)
+        assertEquals(403, scan(student, "").first)
     }
 
     @Test
