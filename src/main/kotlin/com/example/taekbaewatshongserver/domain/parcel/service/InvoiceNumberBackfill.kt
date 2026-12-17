@@ -4,12 +4,17 @@ import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelReposito
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.context.event.EventListener
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
+import java.sql.SQLException
+import org.hibernate.exception.ConstraintViolationException as HibernateConstraintViolationException
 
 /**
  * PR #68 이전에 공백·대시가 섞인 채 저장된 운송장 번호를 서버가 뜰 때마다 정규화한다 (#87).
  * 이미 정리된 행은 건드리지 않아 매번 실행해도 안전하고, 실패해도 서버 시작을 막지 않는다.
  * 빈 값이 되거나 다른 행과 번호가 겹치는 행은 건너뛰고 WARN으로 남긴다.
+ * 유니크 위반이 아닌 오류(DB 연결 끊김 등)가 나면 남은 행은 시도하지 않고 전체를 멈춘다.
+ * 이미 반영한 행은 행마다 커밋돼 남고, 나머지는 다음 시작 때 이어서 정리된다.
  * 수동 확인·정리는 docs/migrations/2026-12-09-normalize-invoice-number.sql 참고.
  */
 @Component
@@ -57,10 +62,11 @@ class InvoiceNumberBackfill(
                 // 읽은 뒤 다른 요청이 번호를 바꿨으면 원래 값 조건에 걸리지 않아 0건이다.
                 val updated = parcelRepository.replaceInvoiceNumber(update.id, update.original, update.normalized)
                 if (updated > 0) normalized++ else changedMeanwhile++
-            } catch (e: Exception) {
-                // 대소문자를 구분하지 않는 콜레이션이면 계획 단계에서 못 본 중복이 유니크 제약에 걸릴 수 있다.
+            } catch (e: DataIntegrityViolationException) {
+                // 계획 단계 이후 다른 요청이 같은 번호를 등록했거나, 계획의 비교 키가 콜레이션과 어긋난 드문 경우다.
+                // 그 밖의 예외는 잡지 않는다. 연결이 끊긴 채 행마다 커넥션 타임아웃을 기다리면 서버 준비가 늦어진다.
                 failed++
-                log.warn("[운송장 정규화] 반영 실패로 건너뜀. 직접 확인 필요 | parcelId: {} | error: {}", update.id, e.javaClass.simpleName)
+                log.warn("[운송장 정규화] 유니크 제약에 걸려 건너뜀. 직접 확인 필요 | parcelId: {} | cause: {}", update.id, describeCause(e))
             }
         }
 
@@ -71,5 +77,25 @@ class InvoiceNumberBackfill(
             changedMeanwhile,
         )
         return normalized
+    }
+
+    companion object {
+        /**
+         * 유니크 위반의 원인을 운송장 번호 없이 요약한다.
+         * MySQL 메시지("Duplicate entry '<번호>' for key ...")에는 번호가 그대로 들어 있어 메시지는 남기지 않고,
+         * 제약 이름과 SQLState·에러 코드만 남긴다.
+         */
+        fun describeCause(e: DataIntegrityViolationException): String {
+            val causes = generateSequence<Throwable>(e) { it.cause }.take(10).toList()
+            val constraint = causes.filterIsInstance<HibernateConstraintViolationException>()
+                .firstNotNullOfOrNull { it.constraintName }
+            val sql = causes.filterIsInstance<SQLException>().firstOrNull()
+            return listOfNotNull(
+                e.mostSpecificCause.javaClass.simpleName,
+                constraint?.let { "constraint=$it" },
+                sql?.let { "sqlState=${it.sqlState}" },
+                sql?.let { "errorCode=${it.errorCode}" },
+            ).joinToString(", ")
+        }
     }
 }
