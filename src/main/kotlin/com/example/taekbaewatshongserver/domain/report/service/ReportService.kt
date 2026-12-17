@@ -32,7 +32,10 @@ class ReportService(
 
     @Transactional
     fun createReport(user: User, request: ReportCreateRequest): ReportCreateResponse {
-        val parcel = parcelRepository.findByInvoiceNumber(InvoiceNumber.from(request.invoiceNumber))
+        val invoiceNumber = InvoiceNumber.fromOrNull(request.invoiceNumber)
+            ?: throw ReportException.InvalidInvoice()
+
+        val parcel = parcelRepository.findByInvoiceNumber(invoiceNumber)
             ?: throw ReportException.ParcelNotFound()
 
         if (parcel.owner.id != user.id) {
