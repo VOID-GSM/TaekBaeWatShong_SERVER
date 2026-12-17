@@ -3,6 +3,7 @@ package com.example.taekbaewatshongserver.domain.parcel.service
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.*
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.*
 import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
@@ -28,13 +29,13 @@ class ParcelService(
 
     @Transactional
     fun registerParcel(user: User, request: ParcelRegisterRequest): ParcelResponse {
-        val invoiceNumber = Parcel.normalizeInvoiceNumber(request.invoiceNumber)
+        val invoiceNumber = InvoiceNumber.from(request.invoiceNumber)
 
         if (parcelRepository.existsByInvoiceNumber(invoiceNumber)) {
             throw ParcelException.Conflict("이미 등록된 운송장 번호입니다.")
         }
 
-        val tracking = trackingService.track(request.deliveryCompany, invoiceNumber)
+        val tracking = trackingService.track(request.deliveryCompany, invoiceNumber.value)
         if (tracking is TrackingResult.InvalidInvoice) {
             throw ParcelException.InvalidInvoice("유효하지 않은 운송장 번호이거나 조회할 수 없는 택배입니다.")
         }
@@ -47,7 +48,7 @@ class ParcelService(
 
         val parcel = Parcel(
             deliveryCompany = request.deliveryCompany,
-            invoiceNumber = invoiceNumber,
+            invoiceNumber = invoiceNumber.value,
             alias = alias,
             owner = user,
             deliveryStage = stage,
@@ -101,7 +102,7 @@ class ParcelService(
 
     @Transactional
     fun completeParcelScan(request: ParcelCompleteRequest): ParcelResponse {
-        val invoiceNumber = Parcel.normalizeInvoiceNumber(request.invoiceNumber)
+        val invoiceNumber = InvoiceNumber.from(request.invoiceNumber)
         val parcel = parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)
             ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)")
 
@@ -202,7 +203,7 @@ class ParcelService(
     @Transactional
     fun claimParcel(user: User, request: ParcelClaimRequest): ParcelClaimResponse {
         // 키오스크 수령과 겹쳐 가져간 사람 기록을 덮어쓰지 않도록 잠근다.
-        val parcel = parcelRepository.findByInvoiceNumberForUpdate(Parcel.normalizeInvoiceNumber(request.invoiceNumber))
+        val parcel = parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from(request.invoiceNumber))
             ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다.")
 
         if (parcel.owner.id != user.id) {
@@ -224,7 +225,7 @@ class ParcelService(
      */
     @Transactional
     fun scanAtKiosk(request: ParcelKioskScanRequest): ParcelKioskScanResponse {
-        val invoiceNumber = Parcel.normalizeInvoiceNumber(request.invoiceNumber)
+        val invoiceNumber = InvoiceNumber.from(request.invoiceNumber)
         val parcel = parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)
             ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)")
         val claimerQrToken = request.claimerQrToken?.trim()?.ifEmpty { null }

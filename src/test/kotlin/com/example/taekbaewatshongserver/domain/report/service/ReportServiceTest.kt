@@ -7,6 +7,7 @@ import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
 import com.example.taekbaewatshongserver.domain.chat.service.ChatService
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.report.dto.request.ReportCreateRequest
@@ -202,7 +203,7 @@ class ReportServiceTest {
     @Test
     fun `분실 신고도 공백·하이픈을 지운 운송장 번호로 택배를 찾는다`() {
         val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = "123456789012", alias = "운동화", owner = student)
-        `when`(parcelRepository.findByInvoiceNumber("123456789012")).thenReturn(parcel)
+        `when`(parcelRepository.findByInvoiceNumber(InvoiceNumber.from("123456789012"))).thenReturn(parcel)
         `when`(reportRepository.save(ArgumentMatchers.any(Report::class.java))).thenAnswer { it.getArgument<Report>(0) }
 
         val response = service.createReport(
