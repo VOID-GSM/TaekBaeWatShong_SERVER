@@ -21,18 +21,30 @@
 --    ICU [:space:]는 서버가 지우지 않는 U+0085(NEL)까지 지우고, ICU \s는 VT(U+000B)와 U+001C~U+001F를
 --    빠뜨려서 위 조합을 쓴다.
 --    sql_mode의 NO_BACKSLASH_ESCAPES 여부와 관계없이 같게 동작하도록 백슬래시를 쓰지 않는다.
+--    비 ASCII 문자는 CHAR(<UTF-8 바이트열> USING utf8mb4)로 만든다. CHAR()는 255 이하 인자를 1바이트로 내보내므로
+--    USING utf16에 0x00A0 같은 값을 주면 2바이트가 되지 못해 잘못된 문자열(strict 모드에서 NULL)이 된다.
+--    CHAR(9~13, 28~31)은 1바이트 ASCII 제어 문자라 utf8mb4로 그대로 올바르다.
+--    - 0xE28892: U+2212 (−, 마이너스 기호)
 SET @invoice_strip = CONCAT(
     '[',
     CHAR(9, 10, 11, 12, 13, 28, 29, 30, 31 USING utf8mb4),
-    CONVERT(CHAR(0x2212 USING utf16) USING utf8mb4),
+    CHAR(0xE28892 USING utf8mb4),
     '[:Z:][:Pd:]]'
 ) COLLATE utf8mb4_bin;
 
 -- 패턴 확인. 모두 'AB'여야 한다 (GS 구분자, NBSP, 전각 하이픈, 마이너스 기호).
+-- NULL이 나오면 패턴이나 확인용 문자가 잘못 만들어진 것이니 1~3을 실행하지 않는다.
+--    - 0xC2A0: U+00A0 (NBSP), 0xEFBC8D: U+FF0D (－, 전각 하이픈), 0xE28892: U+2212 (−)
 SELECT REGEXP_REPLACE(CONCAT('A', CHAR(29 USING utf8mb4), 'B'), @invoice_strip, '') AS gs,
-       REGEXP_REPLACE(CONCAT('A', CONVERT(CHAR(0x00A0 USING utf16) USING utf8mb4), 'B'), @invoice_strip, '') AS nbsp,
-       REGEXP_REPLACE(CONCAT('A', CONVERT(CHAR(0xFF0D USING utf16) USING utf8mb4), 'B'), @invoice_strip, '') AS fullwidth_hyphen,
-       REGEXP_REPLACE(CONCAT('A', CONVERT(CHAR(0x2212 USING utf16) USING utf8mb4), 'B'), @invoice_strip, '') AS minus_sign;
+       REGEXP_REPLACE(CONCAT('A', CHAR(0xC2A0 USING utf8mb4), 'B'), @invoice_strip, '') AS nbsp,
+       REGEXP_REPLACE(CONCAT('A', CHAR(0xEFBC8D USING utf8mb4), 'B'), @invoice_strip, '') AS fullwidth_hyphen,
+       REGEXP_REPLACE(CONCAT('A', CHAR(0xE28892 USING utf8mb4), 'B'), @invoice_strip, '') AS minus_sign;
+-- 확인용 문자 자체가 올바른지도 본다. 순서대로 1, 1, 1, 1과 C2A0, EFBC8D, E28892여야 한다.
+SELECT CHAR_LENGTH(CHAR(0xC2A0 USING utf8mb4)) AS nbsp_len,
+       CHAR_LENGTH(CHAR(0xEFBC8D USING utf8mb4)) AS fullwidth_hyphen_len,
+       CHAR_LENGTH(CHAR(0xE28892 USING utf8mb4)) AS minus_sign_len,
+       CHAR_LENGTH(CHAR(29 USING utf8mb4)) AS gs_len,
+       HEX(CHAR(0xC2A0 USING utf8mb4)), HEX(CHAR(0xEFBC8D USING utf8mb4)), HEX(CHAR(0xE28892 USING utf8mb4));
 
 -- 1. 정리 대상 행
 SELECT id, invoice_number,
