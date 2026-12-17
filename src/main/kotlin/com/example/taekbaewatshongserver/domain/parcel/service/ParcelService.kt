@@ -104,7 +104,7 @@ class ParcelService(
     fun completeParcelScan(request: ParcelCompleteRequest): ParcelResponse {
         val invoiceNumber = InvoiceNumber.from(request.invoiceNumber)
         val parcel = parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)
-            ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)")
+            ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. (${invoiceNumber.raw})")
 
         arriveByScan(parcel, request.zone)
 
@@ -227,7 +227,7 @@ class ParcelService(
     fun scanAtKiosk(request: ParcelKioskScanRequest): ParcelKioskScanResponse {
         val invoiceNumber = InvoiceNumber.from(request.invoiceNumber)
         val parcel = parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)
-            ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)")
+            ?: throw ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. (${invoiceNumber.raw})")
         val claimerQrToken = request.claimerQrToken?.trim()?.ifEmpty { null }
 
         val action = when (parcel.status) {
