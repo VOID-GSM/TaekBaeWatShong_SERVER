@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 
 /**
  * 실제 MySQL(CI의 mysql:8.0 서비스)에서 [InvoiceNumberBackfill.backfill]을 돌려 행 단위 커밋과 유니크 위반 뒤 계속 진행을 확인한다.
- * 엔티티로 저장하면 운송장 번호가 정규화되므로 예전 행은 네이티브 INSERT로 넣는다.
+ * 정규화는 서비스 계층에서만 일어나므로, 정규화 이전에 저장된 예전 행은 네이티브 INSERT로 그대로 재현한다.
  * 공유 DB라 정리는 다른 테스트의 행도 대상으로 하므로, runId가 들어간 이 테스트의 행만 확인하고 [cleanUp]에서 지운다.
  */
 @SpringBootTest
