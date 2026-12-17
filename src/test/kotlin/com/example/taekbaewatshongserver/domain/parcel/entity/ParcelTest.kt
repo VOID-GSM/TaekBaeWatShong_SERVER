@@ -16,12 +16,14 @@ class ParcelTest {
 
     private val now = LocalDateTime.of(2026, 11, 30, 12, 0)
 
+    private val owner = User(id = 1L, email = "student@gsm.hs.kr", name = "이학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
+
     private fun parcel(status: ParcelStatus, arrivedAt: LocalDateTime?) = Parcel(
         id = 1L,
         deliveryCompany = "CJ대한통운",
         invoiceNumber = "604112345678",
         alias = "운동화",
-        owner = User(id = 1L, email = "student@gsm.hs.kr", name = "이학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT),
+        owner = owner,
         status = status,
         arrivedAt = arrivedAt,
     )
@@ -98,6 +100,35 @@ class ParcelTest {
             val e = assertThrows<ParcelException.InvalidInvoice> { Parcel.normalizeInvoiceNumber(it) }
             assertEquals("운송장 번호를 입력해 주세요.", e.message)
         }
+    }
+
+    @Test
+    fun `택배를 만들 때 운송장 번호를 정규화해 저장한다`() {
+        val parcel = Parcel(deliveryCompany = "CJ대한통운", invoiceNumber = " 6041-1234 5678	", alias = "운동화", owner = owner)
+
+        assertEquals("604112345678", parcel.invoiceNumber)
+    }
+
+    @Test
+    fun `공백·하이픈만 있는 운송장 번호로는 택배를 만들 수 없다`() {
+        listOf("", "   ", "-", " - ").forEach {
+            val e = assertThrows<ParcelException.InvalidInvoice> {
+                Parcel(deliveryCompany = "CJ대한통운", invoiceNumber = it, alias = "운동화", owner = owner)
+            }
+            assertEquals("운송장 번호를 입력해 주세요.", e.message)
+        }
+    }
+
+    @Test
+    fun `JPA가 쓰는 인자 없는 생성자는 정규화 초기화식을 실행하지 않는다`() {
+        // DB에서 읽을 때 Hibernate가 이 생성자로 만든 뒤 필드를 채운다. 초기화식이 실행되면 정규화 이전에 저장된 빈 값 행을 읽다가 예외가 난다.
+        val loaded = Parcel::class.java.getDeclaredConstructor().newInstance()
+        val field = Parcel::class.java.getDeclaredField("invoiceNumber").apply { isAccessible = true }
+        assertNull(field.get(loaded))
+
+        // Hibernate처럼 필드에 예전 값을 넣으면 그대로 읽힌다.
+        field.set(loaded, "6041-1234 5678")
+        assertEquals("6041-1234 5678", loaded.invoiceNumber)
     }
 
     @Test
