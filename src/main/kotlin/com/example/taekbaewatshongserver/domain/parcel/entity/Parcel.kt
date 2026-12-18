@@ -20,7 +20,7 @@ class Parcel(
     @Column(nullable = false)
     val deliveryCompany: String,
 
-    invoiceNumber: String,
+    invoiceNumber: InvoiceNumber,
 
     @Column(nullable = false)
     var alias: String,
@@ -61,10 +61,10 @@ class Parcel(
     @Enumerated(EnumType.STRING)
     var arrivalSource: ArrivalSource? = null,
 ) {
-    // 만들 때 정규화하므로 어느 경로로 만들어도 하이픈·공백이 섞인 값은 저장되지 않는다.
+    // InvoiceNumber를 거쳐 생성되므로 하이픈·공백이 섞인 값은 저장되지 않는다.
     // DB에서 읽을 때는 kotlin-jpa가 만든 인자 없는 생성자를 쓰고 이 초기화식은 실행되지 않아, 정규화 이전에 저장된 행도 예외 없이 읽힌다.
     @Column(nullable = false, unique = true)
-    val invoiceNumber: String = normalizeInvoiceNumber(invoiceNumber)
+    val invoiceNumber: String = invoiceNumber.value
 
     /** 보여 줄 배송 단계. 도착 처리된 택배는 택배사 조회 결과와 관계없이 배송 완료다. */
     val currentDeliveryStage: DeliveryStage?
