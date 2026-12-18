@@ -33,6 +33,21 @@ class InvoiceNumberBackfillPlanTest {
     }
 
     @Test
+    fun `보이지 않는 서식 문자가 섞인 예전 행도 정규화하고 이미 깨끗한 행과 겹치면 건너뛴다`() {
+        val plan = plan(1L to "\u200B604112345678", 2L to "1234\uFEFF5678", 3L to "99\u00AD99", 4L to "9999", 5L to "\u2060")
+
+        assertEquals(
+            listOf(
+                InvoiceNumberBackfillPlan.Update(1L, "\u200B604112345678", "604112345678"),
+                InvoiceNumberBackfillPlan.Update(2L, "1234\uFEFF5678", "12345678"),
+            ),
+            plan.updates,
+        )
+        assertEquals(listOf(InvoiceNumberBackfillPlan.Collision("9999", listOf(3L), listOf(4L))), plan.collisions)
+        assertEquals(listOf(5L), plan.emptyIds)
+    }
+
+    @Test
     fun `정규화하면 빈 값이 되는 행은 건너뛴다`() {
         val plan = plan(1L to "-", 2L to " – ", 3L to "1-2")
 
