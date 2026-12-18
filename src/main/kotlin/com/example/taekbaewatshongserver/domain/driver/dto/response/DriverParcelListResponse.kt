@@ -36,6 +36,12 @@ data class DriverParcelListResponse(
         val deliveryStage: DeliveryStage?,
         @field:Schema(description = "택배사 배송 완료로 자동 도착했지만 아직 스캔하지 않은 택배인지 여부", example = "false")
         val isAwaitingScan: Boolean,
+        @field:Schema(
+            description = "화면에서 기본으로 선택해 둘 택배인지 여부. 택배사 기준으로 지점 도착(AT_BRANCH) 이후이거나 배송 정보가 없는 택배면 true. " +
+                "배송 단계는 하루 두 번(12시·18시)만 갱신되어 실제보다 늦을 수 있으므로 false인 택배도 목록에서 빼지 않는다. 기사가 실제로 가져온 택배인지는 화면에서 확인해야 한다.",
+            example = "true",
+        )
+        val isSuggested: Boolean,
         @field:Schema(description = "등록 시각", example = "2026-11-09T14:30:00")
         val createdAt: LocalDateTime,
     ) {
@@ -49,6 +55,8 @@ data class DriverParcelListResponse(
                 status = parcel.status,
                 deliveryStage = parcel.currentDeliveryStage,
                 isAwaitingScan = parcel.isAwaitingScan,
+                // 자동 도착한 택배는 배송 단계가 DELIVERED라 함께 true가 된다.
+                isSuggested = parcel.currentDeliveryStage.let { it == null || it.level >= DeliveryStage.AT_BRANCH.level },
                 createdAt = parcel.createdAt,
             )
         }
