@@ -89,9 +89,29 @@ class ParcelTest {
             assertEquals("AB", Parcel.stripInvoiceNumber("A${it}B"))
             assertEquals("AB", Parcel.normalizeInvoiceNumber("A${it}B"))
         }
-        // U+0085(NEL)과 U+200B(zero width space)는 공백으로 보지 않는다. SQL 문자 클래스도 이 둘을 빼야 한다.
-        listOf('\u0085', '\u200B').forEach { assertEquals("A${it}B", Parcel.stripInvoiceNumber("A${it}B")) }
+        // U+0085(NEL)은 공백으로 보지 않는다. SQL 문자 클래스도 이것을 빼야 한다.
+        assertEquals("A\u0085B", Parcel.stripInvoiceNumber("A\u0085B"))
         assertEquals("", Parcel.stripInvoiceNumber(" - "))
+    }
+
+    @Test
+    fun `운송장 번호 정규화는 보이지 않는 서식 문자도 지운다`() {
+        // 제로폭 공백, soft hyphen, BOM, word joiner, 제로폭 비결합자, 좌→우 표시
+        listOf('\u200B', '\u00AD', '\uFEFF', '\u2060', '\u200C', '\u200E').forEach {
+            val label = "U+%04X".format(it.code)
+            assertEquals("123456789012", Parcel.stripInvoiceNumber("1234${it}5678${it}9012"), label)
+            assertEquals("123456789012", Parcel.normalizeInvoiceNumber("${it}123456789012$it"), label)
+        }
+        // 보조 평면 서식 문자(U+E0001, 서로게이트 쌍)도 지운다.
+        assertEquals("AB", Parcel.stripInvoiceNumber("A\uDB40\uDC01B"))
+    }
+
+    @Test
+    fun `서식 문자만 있는 운송장 번호는 빈 값으로 400 예외를 던진다`() {
+        listOf("\u200B", "\uFEFF \u00AD", "\u2060-\u200B").forEach {
+            val e = assertThrows<ParcelException.InvalidInvoice> { Parcel.normalizeInvoiceNumber(it) }
+            assertEquals("운송장 번호를 입력해 주세요.", e.message)
+        }
     }
 
     @Test
