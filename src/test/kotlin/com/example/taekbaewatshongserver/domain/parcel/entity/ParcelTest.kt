@@ -79,6 +79,8 @@ class ParcelTest {
         listOf("1234–5678–9012", "1234‐5678‐9012", "1234−5678−9012", "1234－5678－9012", "1234—5678—9012").forEach {
             assertEquals("123456789012", Parcel.normalizeInvoiceNumber(it))
         }
+        // 보조 평면 대시(U+10EAD, 서로게이트 쌍)도 지운다.
+        assertEquals("AB", Parcel.stripInvoiceNumber("A\uD803\uDEADB"))
     }
 
     @Test
