@@ -78,6 +78,7 @@ class NotificationService(
         title: String,
         message: String,
         unclaimedDays: Int? = null,
+        reportId: Long? = null,
     ): Notification {
         val notification = Notification(
             type = type,
@@ -99,6 +100,7 @@ class NotificationService(
                     type = type,
                     title = title,
                     message = message,
+                    reportId = reportId,
                 ),
             )
         }

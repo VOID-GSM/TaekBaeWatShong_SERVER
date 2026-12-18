@@ -177,6 +177,7 @@ class ChatbotToolExecutorTest {
                 listOf(
                     MyReportListResponse.MyReportDetail(
                         id = 3L,
+                        parcelId = 3L,
                         invoiceNumber = "123456789012",
                         alias = student.name,
                         lostEstimatedAt = arrivedAt,

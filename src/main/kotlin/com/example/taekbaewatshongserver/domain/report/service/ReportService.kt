@@ -14,6 +14,7 @@ import com.example.taekbaewatshongserver.domain.report.entity.ReportProgress
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ReportException
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Service
@@ -28,6 +29,7 @@ class ReportService(
     private val parcelRepository: ParcelRepository,
     private val chatService: ChatService,
     private val chatRoomRepository: ChatRoomRepository,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
 
     @Transactional
@@ -86,10 +88,13 @@ class ReportService(
 
     @Transactional
     fun updateProgress(reportId: Long, request: ReportProgressUpdateRequest): ReportProgressResponse {
-        val report = reportRepository.findById(reportId)
-            .orElseThrow { ReportException.NotFound() }
+        // 관리자 두 명이 동시에 같은 상태로 바꿔도 한 요청만 '바뀜'으로 판단해 알림이 한 번만 가도록 잠근다.
+        val report = reportRepository.findByIdForUpdate(reportId)
+            ?: throw ReportException.NotFound()
 
-        report.updateProgress(request.progress)
+        if (report.updateProgress(request.progress)) {
+            eventPublisher.publishEvent(ReportProgressChangedEvent(report.id, report.progress))
+        }
 
         return ReportProgressResponse.from(report)
     }
