@@ -127,6 +127,17 @@ class Parcel(
         this.zone = newZone
     }
 
+    fun changeAlias(newAlias: String) {
+        this.alias = newAlias
+    }
+
+    /** 잘못 등록한 택배를 지우는 용도라, 도착 처리되기 전(PENDING)이 아니면 거부한다. */
+    fun checkDeletable() {
+        if (this.status != ParcelStatus.PENDING) {
+            throw ParcelException.InvalidStatus("도착 대기(PENDING) 상태의 택배만 삭제할 수 있습니다. (현재 상태: ${this.status})")
+        }
+    }
+
     /** [newDelegate]가 null이면 지정을 해제한다. */
     fun changeDelegate(newDelegate: User?) {
         if (this.status == ParcelStatus.CLAIMED) {
