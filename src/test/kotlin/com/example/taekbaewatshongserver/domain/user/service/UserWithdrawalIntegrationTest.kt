@@ -13,6 +13,7 @@ import com.example.taekbaewatshongserver.domain.notification.entity.DeviceToken
 import com.example.taekbaewatshongserver.domain.notification.entity.Notification
 import com.example.taekbaewatshongserver.domain.notification.entity.NotificationSetting
 import com.example.taekbaewatshongserver.domain.notification.entity.NotificationType
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelClaimQr
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
@@ -77,7 +78,7 @@ class UserWithdrawalIntegrationTest @Autowired constructor(
 
     private fun newParcel(owner: User, status: ParcelStatus): Parcel = Parcel(
         deliveryCompany = "CJ대한통운",
-        invoiceNumber = unique("inv"),
+        invoiceNumber = InvoiceNumber.from(unique("inv")),
         alias = "택배",
         owner = owner,
         status = status,

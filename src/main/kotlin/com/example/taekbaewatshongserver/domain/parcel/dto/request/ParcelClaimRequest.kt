@@ -1,7 +1,6 @@
 package com.example.taekbaewatshongserver.domain.parcel.dto.request
 
 import io.swagger.v3.oas.annotations.media.Schema
-import jakarta.validation.constraints.NotBlank
 
 @Schema(description = "택배 수령 처리 요청")
 data class ParcelClaimRequest(
@@ -10,6 +9,5 @@ data class ParcelClaimRequest(
         example = "123456789012",
         requiredMode = Schema.RequiredMode.REQUIRED,
     )
-    @field:NotBlank(message = "운송장 번호를 입력해 주세요.")
     val invoiceNumber: String,
 )

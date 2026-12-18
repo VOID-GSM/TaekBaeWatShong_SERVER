@@ -16,12 +16,14 @@ class ParcelTest {
 
     private val now = LocalDateTime.of(2026, 11, 30, 12, 0)
 
+    private val owner = User(id = 1L, email = "student@gsm.hs.kr", name = "이학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
+
     private fun parcel(status: ParcelStatus, arrivedAt: LocalDateTime?) = Parcel(
         id = 1L,
         deliveryCompany = "CJ대한통운",
-        invoiceNumber = "604112345678",
+        invoiceNumber = InvoiceNumber.from("604112345678"),
         alias = "운동화",
-        owner = User(id = 1L, email = "student@gsm.hs.kr", name = "이학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT),
+        owner = owner,
         status = status,
         arrivedAt = arrivedAt,
     )
@@ -77,6 +79,8 @@ class ParcelTest {
         listOf("1234–5678–9012", "1234‐5678‐9012", "1234−5678−9012", "1234－5678－9012", "1234—5678—9012").forEach {
             assertEquals("123456789012", Parcel.normalizeInvoiceNumber(it))
         }
+        // 보조 평면 대시(U+10EAD, 서로게이트 쌍)도 지운다.
+        assertEquals("AB", Parcel.stripInvoiceNumber("A\uD803\uDEADB"))
     }
 
     @Test
@@ -87,9 +91,29 @@ class ParcelTest {
             assertEquals("AB", Parcel.stripInvoiceNumber("A${it}B"))
             assertEquals("AB", Parcel.normalizeInvoiceNumber("A${it}B"))
         }
-        // U+0085(NEL)과 U+200B(zero width space)는 공백으로 보지 않는다. SQL 문자 클래스도 이 둘을 빼야 한다.
-        listOf('\u0085', '\u200B').forEach { assertEquals("A${it}B", Parcel.stripInvoiceNumber("A${it}B")) }
+        // U+0085(NEL)은 공백으로 보지 않는다. SQL 문자 클래스도 이것을 빼야 한다.
+        assertEquals("A\u0085B", Parcel.stripInvoiceNumber("A\u0085B"))
         assertEquals("", Parcel.stripInvoiceNumber(" - "))
+    }
+
+    @Test
+    fun `운송장 번호 정규화는 보이지 않는 서식 문자도 지운다`() {
+        // 제로폭 공백, soft hyphen, BOM, word joiner, 제로폭 비결합자, 좌→우 표시
+        listOf('\u200B', '\u00AD', '\uFEFF', '\u2060', '\u200C', '\u200E').forEach {
+            val label = "U+%04X".format(it.code)
+            assertEquals("123456789012", Parcel.stripInvoiceNumber("1234${it}5678${it}9012"), label)
+            assertEquals("123456789012", Parcel.normalizeInvoiceNumber("${it}123456789012$it"), label)
+        }
+        // 보조 평면 서식 문자(U+E0001, 서로게이트 쌍)도 지운다.
+        assertEquals("AB", Parcel.stripInvoiceNumber("A\uDB40\uDC01B"))
+    }
+
+    @Test
+    fun `서식 문자만 있는 운송장 번호는 빈 값으로 400 예외를 던진다`() {
+        listOf("\u200B", "\uFEFF \u00AD", "\u2060-\u200B").forEach {
+            val e = assertThrows<ParcelException.InvalidInvoice> { Parcel.normalizeInvoiceNumber(it) }
+            assertEquals("운송장 번호를 입력해 주세요.", e.message)
+        }
     }
 
     @Test
@@ -98,6 +122,35 @@ class ParcelTest {
             val e = assertThrows<ParcelException.InvalidInvoice> { Parcel.normalizeInvoiceNumber(it) }
             assertEquals("운송장 번호를 입력해 주세요.", e.message)
         }
+    }
+
+    @Test
+    fun `택배를 만들 때 운송장 번호를 정규화해 저장한다`() {
+        val parcel = Parcel(deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from(" 6041-1234 5678	"), alias = "운동화", owner = owner)
+
+        assertEquals("604112345678", parcel.invoiceNumber)
+    }
+
+    @Test
+    fun `공백·하이픈만 있는 운송장 번호로는 택배를 만들 수 없다`() {
+        listOf("", "   ", "-", " - ").forEach {
+            val e = assertThrows<ParcelException.InvalidInvoice> {
+                Parcel(deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from(it), alias = "운동화", owner = owner)
+            }
+            assertEquals("운송장 번호를 입력해 주세요.", e.message)
+        }
+    }
+
+    @Test
+    fun `JPA가 쓰는 인자 없는 생성자는 정규화 초기화식을 실행하지 않는다`() {
+        // DB에서 읽을 때 Hibernate가 이 생성자로 만든 뒤 필드를 채운다. 초기화식이 실행되면 정규화 이전에 저장된 빈 값 행을 읽다가 예외가 난다.
+        val loaded = Parcel::class.java.getDeclaredConstructor().newInstance()
+        val field = Parcel::class.java.getDeclaredField("invoiceNumber").apply { isAccessible = true }
+        assertNull(field.get(loaded))
+
+        // Hibernate처럼 필드에 예전 값을 넣으면 그대로 읽힌다.
+        field.set(loaded, "6041-1234 5678")
+        assertEquals("6041-1234 5678", loaded.invoiceNumber)
     }
 
     @Test

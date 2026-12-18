@@ -5,7 +5,7 @@ import java.time.LocalDateTime
 
 @Schema(description = "분실 신고 접수 요청")
 data class ReportCreateRequest(
-    @field:Schema(description = "분실된 택배의 운송장 번호. 본인이 등록한 택배여야 하며, 공백과 하이픈은 지우고 비교한다.", example = "123456789012", requiredMode = Schema.RequiredMode.REQUIRED)
+    @field:Schema(description = "분실된 택배의 운송장 번호. 본인이 등록한 택배여야 한다. 공백과 하이픈은 서버가 지우고 비교하며, 지우고 남는 값이 없으면 400으로 거부한다.", example = "123456789012", requiredMode = Schema.RequiredMode.REQUIRED)
     val invoiceNumber: String,
     @field:Schema(description = "분실 추정 시각 (`yyyy-MM-ddTHH:mm:ss`)", example = "2026-11-08T18:00:00", requiredMode = Schema.RequiredMode.REQUIRED)
     val lostEstimatedAt: LocalDateTime,
