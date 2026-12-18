@@ -10,7 +10,7 @@ import java.sql.SQLException
 import org.hibernate.exception.ConstraintViolationException as HibernateConstraintViolationException
 
 /**
- * PR #68 이전에 공백·대시가 섞인 채 저장된 운송장 번호를 서버가 뜰 때마다 정규화한다 (#87).
+ * 정규화 규칙이 생기기 전에 공백·대시·보이지 않는 서식 문자가 섞인 채 저장된 운송장 번호를 서버가 뜰 때마다 정규화한다 (#87, #91).
  * 이미 정리된 행은 건드리지 않아 매번 실행해도 안전하고, 실패해도 서버 시작을 막지 않는다.
  * 빈 값이 되거나 다른 행과 번호가 겹치는 행은 건너뛰고 WARN으로 남긴다.
  * 유니크 위반이 아닌 오류(DB 연결 끊김 등)가 나면 남은 행은 시도하지 않고 전체를 멈춘다.
@@ -44,7 +44,7 @@ class InvoiceNumberBackfill(
             log.warn("[운송장 정규화] 빈 값으로 저장돼 조회되지 않는 택배. 직접 확인 필요 | parcelIds: {}", plan.alreadyEmptyIds)
         }
         if (plan.emptyIds.isNotEmpty()) {
-            log.warn("[운송장 정규화] 공백·대시를 지우면 빈 값이 되어 건너뜀. 직접 확인 필요 | parcelIds: {}", plan.emptyIds)
+            log.warn("[운송장 정규화] 공백·대시·서식 문자를 지우면 빈 값이 되어 건너뜀. 직접 확인 필요 | parcelIds: {}", plan.emptyIds)
         }
         plan.collisions.forEach {
             log.warn(
