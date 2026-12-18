@@ -9,7 +9,7 @@ Verification for a layered Spring server. The defects that actually reach produc
 
 ## Why the build is not the check
 
-Most tests under `src/test` are Mockito unit tests that stub the layer below — they pass even when the seam between two layers is broken. The tests that boot the full Spring context (`contextLoads()` and the `@SpringBootTest` integration tests) require a reachable MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (≥32 bytes), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Two consequences:
+Most tests under `src/test` are Mockito unit tests that stub the layer below — they pass even when the seam between two layers is broken. The tests that boot the full Spring context (`contextLoads()` and the `@SpringBootTest` integration tests) require a reachable MySQL plus every environment variable `application.yml` reads without a default (currently 12 — the `env` block of `.github/workflows/ci-cd.yml` is the list; `APPLE_PRIVATE_KEY` must be a valid P-256 key, so reuse the CI one). Two consequences:
 
 - If those are unavailable, the build fails for reasons unrelated to the change. **Report that as "could not verify", never as a code failure and never as a pass.**
 - If they are available and pass, only the paths those tests exercise were proven. Check whether the changed endpoint, role, or query is actually among them before counting it as verified.

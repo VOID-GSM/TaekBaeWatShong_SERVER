@@ -130,7 +130,7 @@ Use `--comment`. Do not use `--approve` or `--request-changes` unless the user e
 - <실행/검증하지 못한 항목과 이유>
 ```
 
-The last section matters here. The Mockito unit tests stub the layer below, and the integration tests that exercise real wiring need a live MySQL plus six environment variables, so most runtime behavior cannot be verified by review. Say what you could not check rather than implying the whole PR was validated.
+The last section matters here. The Mockito unit tests stub the layer below, and the integration tests that exercise real wiring need a live MySQL plus every environment variable `application.yml` reads without a default, so most runtime behavior cannot be verified by review. Say what you could not check rather than implying the whole PR was validated.
 
 ## Rules
 

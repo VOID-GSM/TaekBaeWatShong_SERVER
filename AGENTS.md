@@ -48,7 +48,7 @@ Built by **VOID** (`VOID-GSM`).
 ./gradlew build           # compile + test
 ```
 
-**A green build proves less than it looks.** Most tests are Mockito unit tests with no database. `contextLoads()` and the `@SpringBootTest` integration tests boot the full Spring context, so they need a reachable MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (≥32 bytes), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. CI provides MySQL 8.0 and runs `./gradlew test` on pull requests to `develop` and `main`, so those tests run there even when they cannot run locally.
+**A green build proves less than it looks.** Most tests are Mockito unit tests with no database. `contextLoads()` and the `@SpringBootTest` integration tests boot the full Spring context, so they need a reachable MySQL plus every environment variable `application.yml` reads without a default — currently 12; take the list from the `env` block of `.github/workflows/ci-cd.yml` rather than from memory. `APPLE_PRIVATE_KEY` is format-checked at startup and must be a valid P-256 key, so reuse the CI one rather than a dummy string. CI provides MySQL 8.0 and runs `./gradlew test` on pull requests to `develop` and `main`, so those tests run there even when they cannot run locally.
 
 - If those are missing, the build fails for reasons unrelated to your change. Report that as **"could not verify"** — never as a code failure, never as a pass.
 - Never report `compileKotlin` success as "tests pass".

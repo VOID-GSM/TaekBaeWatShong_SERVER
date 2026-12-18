@@ -96,7 +96,7 @@ Check the boxes: these are things that were done, and they are done.
 
 When a box is left unchecked, say why in 기타 참고사항. An unchecked box with an explanation is useful information; a checked box that is false is a lie a reviewer will act on.
 
-Remember that `contextLoads()` and the `@SpringBootTest` integration tests need a live MySQL plus six environment variables, and CI runs them only on pull requests to `develop` or `main`. If it could not run, that belongs in the notes.
+Remember that `contextLoads()` and the `@SpringBootTest` integration tests need a live MySQL plus every environment variable `application.yml` reads without a default (the `env` block of `.github/workflows/ci-cd.yml`), and CI runs them only on pull requests to `develop` or `main`. If it could not run, that belongs in the notes.
 
 ### 📸 스크린샷 / 시연
 
