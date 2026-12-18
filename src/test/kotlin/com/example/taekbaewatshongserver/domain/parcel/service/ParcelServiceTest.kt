@@ -29,13 +29,17 @@ import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.verifyNoMoreInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.dao.CannotAcquireLockException
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder
 import org.springframework.security.access.AccessDeniedException
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.SimpleTransactionStatus
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -49,11 +53,15 @@ class ParcelServiceTest {
     private val parcelClaimQrRepository: ParcelClaimQrRepository = mock(ParcelClaimQrRepository::class.java)
     private val trackingService: SmartTaekbaeTrackingService = mock(SmartTaekbaeTrackingService::class.java)
     private val eventPublisher: ApplicationEventPublisher = mock(ApplicationEventPublisher::class.java)
+    private val transactionManager: PlatformTransactionManager = mock(PlatformTransactionManager::class.java).also {
+        `when`(it.getTransaction(any())).thenReturn(SimpleTransactionStatus())
+    }
     private val service = ParcelService(
         parcelRepository,
         parcelClaimQrRepository,
         trackingService,
         eventPublisher,
+        transactionManager,
     )
     private val objectMapper = Jackson2ObjectMapperBuilder.json().build<ObjectMapper>()
 
@@ -446,5 +454,24 @@ class ParcelServiceTest {
         val order = inOrder(parcelRepository)
         listOf("A1", "B2", "C3").forEach { order.verify(parcelRepository).findByInvoiceNumberForUpdate(it) }
         verifyNoMoreInteractions(parcelRepository)
+    }
+
+    @Test
+    fun `일괄 도착 처리는 운송장마다 따로 커밋해 잠금을 얻지 못한 운송장만 실패시킨다`() {
+        val first = parcel(1L, ParcelStatus.PENDING)
+        val third = parcel(3L, ParcelStatus.PENDING)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(first)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV2")).thenThrow(CannotAcquireLockException("Lock wait timeout exceeded"))
+        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV3")).thenReturn(third)
+
+        val response = service.completeParcelScans(ParcelBulkCompleteRequest(listOf("INV1", "INV2", "INV3")))
+
+        assertEquals(listOf(1L, 3L), response.arrived.map { it.id })
+        assertEquals(listOf("INV2" to ParcelBulkCompleteResponse.Reason.LOCK_CONFLICT), response.failed.map { it.invoiceNumber to it.reason })
+        assertEquals(ParcelStatus.ARRIVED, first.status)
+        assertEquals(ParcelStatus.ARRIVED, third.status)
+        verify(transactionManager, times(3)).getTransaction(any())
+        verify(transactionManager, times(2)).commit(any())
+        verify(transactionManager).rollback(any())
     }
 }
