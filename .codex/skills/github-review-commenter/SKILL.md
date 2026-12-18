@@ -18,7 +18,7 @@ Leave a comment when the answer is yes:
 | The code is wrong for a concrete input | It differs from how you would have written it |
 | A convention in this codebase is violated | A general best practice that this codebase does not follow anywhere |
 | A failure path is unhandled or returns the wrong status | Naming that is merely not your preference |
-| A security or access rule is missing or wrong | Formatting a linter would catch — there is no linter here, but this is still noise |
+| A security or access rule is missing or wrong | Formatting that ktlint already catches — CI runs `ktlintCheck` first |
 | A boundary between layers disagrees | Something already flagged in another comment |
 | Something is genuinely unclear and you need an answer | A restatement of what the diff obviously does |
 
