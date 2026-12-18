@@ -222,7 +222,7 @@ class ReportServiceTest {
     fun `처리 상태가 바뀌면 새 상태로 알림 이벤트를 발행한다`() {
         val updatedAt = LocalDateTime.of(2026, 11, 9, 9, 0)
         val report = reportOf(student).apply { this.updatedAt = updatedAt }
-        `when`(reportRepository.findById(7L)).thenReturn(Optional.of(report))
+        `when`(reportRepository.findByIdForUpdate(7L)).thenReturn(report)
 
         val response = service.updateProgress(7L, ReportProgressUpdateRequest(ReportProgress.IN_PROGRESS))
 
@@ -235,11 +235,18 @@ class ReportServiceTest {
     fun `처리 상태가 그대로면 알림 이벤트를 발행하지 않고 수정 시각도 바꾸지 않는다`() {
         val updatedAt = LocalDateTime.of(2026, 11, 9, 9, 0)
         val report = reportOf(student).apply { this.updatedAt = updatedAt }
-        `when`(reportRepository.findById(7L)).thenReturn(Optional.of(report))
+        `when`(reportRepository.findByIdForUpdate(7L)).thenReturn(report)
 
         service.updateProgress(7L, ReportProgressUpdateRequest(ReportProgress.RECEIVED))
 
         assertEquals(updatedAt, report.updatedAt)
+        verifyNoInteractions(eventPublisher)
+    }
+
+    @Test
+    fun `없는 신고의 처리 상태를 바꾸면 404 예외를 던진다`() {
+        assertThrows<ReportException.NotFound> { service.updateProgress(7L, ReportProgressUpdateRequest(ReportProgress.DONE)) }
+
         verifyNoInteractions(eventPublisher)
     }
 }
