@@ -18,9 +18,6 @@ interface ReportRepository : JpaRepository<Report, Long> {
 
     fun existsByParcel(parcel: Parcel): Boolean
 
-    @EntityGraph(attributePaths = ["parcel", "reporter"])
-    fun findWithParcelAndReporterById(id: Long): Report?
-
     /**
      * 처리 상태 변경과 상태 변경 알림 생성이 같은 신고를 차례로 다루도록 행을 잠가 읽는다.
      * 택배·사용자 행까지 잠그지 않도록 연관은 fetch join하지 않는다.

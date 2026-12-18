@@ -6,6 +6,8 @@ import com.example.taekbaewatshongserver.domain.report.repository.ReportReposito
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
 
@@ -16,12 +18,22 @@ class ReportEventListener(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * 상태를 빠르게 연달아 바꾸면 이벤트가 병렬로 처리되므로, 신고를 잠근 채 지금 상태가 이벤트의 상태와 같을 때만 알림을 만든다.
+     * 이미 더 새 상태로 바뀌었으면 그 변경의 이벤트가 알림을 만들므로 건너뛴다. 상태 변경도 같은 행을 잠그므로
+     * 알림은 상태가 바뀐 순서대로 만들어지고, 알림 목록의 최신 항목이 실제 신고 상태와 어긋나지 않는다.
+     */
     @Async
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun handleReportProgressChangedEvent(event: ReportProgressChangedEvent) {
-        val report = reportRepository.findWithParcelAndReporterById(event.reportId)
+        val report = reportRepository.findByIdForUpdate(event.reportId)
         if (report == null) {
             log.warn("[알림 발생 실패] 분실 신고를 찾을 수 없습니다. reportId: {}", event.reportId)
+            return
+        }
+        if (report.progress != event.progress) {
+            log.info("[알림 건너뜀] 분실 신고가 이미 다른 상태로 바뀌었습니다. reportId: {} | 이벤트: {} | 현재: {}", report.id, event.progress, report.progress)
             return
         }
         val reporter = report.reporter

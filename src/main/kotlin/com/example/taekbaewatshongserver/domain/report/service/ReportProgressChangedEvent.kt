@@ -2,7 +2,7 @@ package com.example.taekbaewatshongserver.domain.report.service
 
 import com.example.taekbaewatshongserver.domain.report.entity.ReportProgress
 
-/** 빠르게 두 번 바뀌어도 알림마다 그때 바뀐 상태를 쓰도록 새 상태를 함께 담는다. */
+/** 리스너가 알림을 만들 때 신고가 아직 이 상태인지 확인하도록 바뀐 상태를 함께 담는다. */
 data class ReportProgressChangedEvent(
     val reportId: Long,
     val progress: ReportProgress,
