@@ -48,7 +48,7 @@ class ParcelController(
         ApiResponse(responseCode = "201", description = "등록 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있거나(공백·하이픈뿐인 경우 포함), 유효하지 않거나 배송 조회가 되지 않는 택배",
+            description = "운송장 번호가 비어 있거나(공백·하이픈·보이지 않는 문자뿐인 경우 포함), 유효하지 않거나 배송 조회가 되지 않는 택배",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -160,7 +160,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "도착 처리 성공. 변경된 택배 정보를 반환한다."),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함)",
+            description = "운송장 번호가 비어 있음 (공백·하이픈·보이지 않는 문자뿐인 경우 포함)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -330,7 +330,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "수령 처리 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "`invoiceNumber`가 비어 있음 (공백·하이픈뿐인 경우 포함)",
+            description = "`invoiceNumber`가 비어 있음 (공백·하이픈·보이지 않는 문자뿐인 경우 포함)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -392,7 +392,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "도착 처리함 / 수령자 QR이 필요함 / 수령 처리함. `action`으로 구분한다."),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함) / 수령 QR이 만료됐거나 유효하지 않음 (재발급이나 수령으로 폐기된 QR 포함)",
+            description = "운송장 번호가 비어 있음 (공백·하이픈·보이지 않는 문자뿐인 경우 포함) / 수령 QR이 만료됐거나 유효하지 않음 (재발급이나 수령으로 폐기된 QR 포함)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),

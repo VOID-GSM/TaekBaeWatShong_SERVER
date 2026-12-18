@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotBlank
 
 @Schema(description = "키오스크 바코드 스캔 요청")
 data class ParcelKioskScanRequest(
-    @field:Schema(description = "스캔한 운송장 번호. 공백과 하이픈은 서버가 지우고 비교한다.", example = "123456789012", requiredMode = Schema.RequiredMode.REQUIRED)
+    @field:Schema(description = "스캔한 운송장 번호. 공백·하이픈·보이지 않는 문자는 서버가 지우고 비교한다.", example = "123456789012", requiredMode = Schema.RequiredMode.REQUIRED)
     @field:NotBlank(message = "운송장 번호를 입력해 주세요.")
     val invoiceNumber: String,
     @field:Schema(description = "보관 구역 (선택). A~F. 도착 처리할 때만 쓰고, 수령 처리할 때는 무시한다.", example = "A")
