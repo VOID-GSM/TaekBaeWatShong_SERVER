@@ -88,8 +88,9 @@ class ReportService(
 
     @Transactional
     fun updateProgress(reportId: Long, request: ReportProgressUpdateRequest): ReportProgressResponse {
-        val report = reportRepository.findById(reportId)
-            .orElseThrow { ReportException.NotFound() }
+        // 관리자 두 명이 동시에 같은 상태로 바꿔도 한 요청만 '바뀜'으로 판단해 알림이 한 번만 가도록 잠근다.
+        val report = reportRepository.findByIdForUpdate(reportId)
+            ?: throw ReportException.NotFound()
 
         if (report.updateProgress(request.progress)) {
             eventPublisher.publishEvent(ReportProgressChangedEvent(report.id, report.progress))
