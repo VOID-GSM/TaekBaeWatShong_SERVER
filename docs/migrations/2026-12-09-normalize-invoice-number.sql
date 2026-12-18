@@ -23,6 +23,8 @@
 --      서버도 보조 평면 Cf(U+E0001 등)까지 코드 포인트 단위로 지운다.
 --      utf8mb4_0900_ai_ci는 이 문자들을 비교에서 무시하므로 = 비교로는 이미 같은 행이 찾아질 수 있지만,
 --      저장된 값에는 남아 택배사 조회 등에 그대로 쓰이므로 지운다.
+--      MySQL에 번들된 ICU의 유니코드 버전이 서버 JDK보다 낮으면, 최근에 Cf로 추가된 일부 문자(U+0890, U+0891,
+--      U+13439~U+1343F 등)는 서버만 지운다. 운송장 번호에 나올 문자가 아니라 무시해도 된다.
 --    ICU [:space:]는 서버가 지우지 않는 U+0085(NEL)까지 지우고, ICU \s는 VT(U+000B)와 U+001C~U+001F를
 --    빠뜨려서 위 조합을 쓴다.
 --    sql_mode의 NO_BACKSLASH_ESCAPES 여부와 관계없이 같게 동작하도록 백슬래시를 쓰지 않는다.
@@ -37,25 +39,30 @@ SET @invoice_strip = CONCAT(
     '[:Z:][:Pd:][:Cf:]]'
 ) COLLATE utf8mb4_bin;
 
--- 패턴 확인. 모두 'AB'여야 한다 (GS 구분자, NBSP, 전각 하이픈, 마이너스 기호, 제로폭 공백, BOM).
+-- 패턴 확인. 모두 'AB'여야 한다 (GS 구분자, NBSP, 전각 하이픈, 마이너스 기호, 제로폭 공백, BOM, soft hyphen, 보조 평면 서식 문자).
 -- NULL이 나오면 패턴이나 확인용 문자가 잘못 만들어진 것이니 1~3을 실행하지 않는다.
 --    - 0xC2A0: U+00A0 (NBSP), 0xEFBC8D: U+FF0D (－, 전각 하이픈), 0xE28892: U+2212 (−)
---    - 0xE2808B: U+200B (제로폭 공백), 0xEFBBBF: U+FEFF (BOM)
+--    - 0xE2808B: U+200B (제로폭 공백), 0xEFBBBF: U+FEFF (BOM), 0xC2AD: U+00AD (soft hyphen), 0xF3A08081: U+E0001 (language tag)
 SELECT REGEXP_REPLACE(CONCAT('A', CHAR(29 USING utf8mb4), 'B'), @invoice_strip, '') AS gs,
        REGEXP_REPLACE(CONCAT('A', CHAR(0xC2A0 USING utf8mb4), 'B'), @invoice_strip, '') AS nbsp,
        REGEXP_REPLACE(CONCAT('A', CHAR(0xEFBC8D USING utf8mb4), 'B'), @invoice_strip, '') AS fullwidth_hyphen,
        REGEXP_REPLACE(CONCAT('A', CHAR(0xE28892 USING utf8mb4), 'B'), @invoice_strip, '') AS minus_sign,
        REGEXP_REPLACE(CONCAT('A', CHAR(0xE2808B USING utf8mb4), 'B'), @invoice_strip, '') AS zero_width_space,
-       REGEXP_REPLACE(CONCAT('A', CHAR(0xEFBBBF USING utf8mb4), 'B'), @invoice_strip, '') AS bom;
--- 확인용 문자 자체가 올바른지도 본다. 순서대로 1, 1, 1, 1, 1, 1과 C2A0, EFBC8D, E28892, E2808B, EFBBBF여야 한다.
+       REGEXP_REPLACE(CONCAT('A', CHAR(0xEFBBBF USING utf8mb4), 'B'), @invoice_strip, '') AS bom,
+       REGEXP_REPLACE(CONCAT('A', CHAR(0xC2AD USING utf8mb4), 'B'), @invoice_strip, '') AS soft_hyphen,
+       REGEXP_REPLACE(CONCAT('A', CHAR(0xF3A08081 USING utf8mb4), 'B'), @invoice_strip, '') AS language_tag;
+-- 확인용 문자 자체가 올바른지도 본다. 순서대로 1, 1, 1, 1, 1, 1, 1, 1과 C2A0, EFBC8D, E28892, E2808B, EFBBBF, C2AD, F3A08081이어야 한다.
 SELECT CHAR_LENGTH(CHAR(0xC2A0 USING utf8mb4)) AS nbsp_len,
        CHAR_LENGTH(CHAR(0xEFBC8D USING utf8mb4)) AS fullwidth_hyphen_len,
        CHAR_LENGTH(CHAR(0xE28892 USING utf8mb4)) AS minus_sign_len,
        CHAR_LENGTH(CHAR(29 USING utf8mb4)) AS gs_len,
        CHAR_LENGTH(CHAR(0xE2808B USING utf8mb4)) AS zero_width_space_len,
        CHAR_LENGTH(CHAR(0xEFBBBF USING utf8mb4)) AS bom_len,
+       CHAR_LENGTH(CHAR(0xC2AD USING utf8mb4)) AS soft_hyphen_len,
+       CHAR_LENGTH(CHAR(0xF3A08081 USING utf8mb4)) AS language_tag_len,
        HEX(CHAR(0xC2A0 USING utf8mb4)), HEX(CHAR(0xEFBC8D USING utf8mb4)), HEX(CHAR(0xE28892 USING utf8mb4)),
-       HEX(CHAR(0xE2808B USING utf8mb4)), HEX(CHAR(0xEFBBBF USING utf8mb4));
+       HEX(CHAR(0xE2808B USING utf8mb4)), HEX(CHAR(0xEFBBBF USING utf8mb4)), HEX(CHAR(0xC2AD USING utf8mb4)),
+       HEX(CHAR(0xF3A08081 USING utf8mb4));
 
 -- 1. 정리 대상 행
 SELECT id, invoice_number,
