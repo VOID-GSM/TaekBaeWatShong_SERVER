@@ -7,7 +7,7 @@ description: "Baseline coding conventions for the TaekBaeWatShong Spring Boot 3.
 
 Shared baseline for every agent that touches Kotlin code in this repository. Read it before writing code, not after.
 
-The rules below are extracted from the existing `parcel` and `user` domains. The goal is that a reviewer cannot tell which file is new. Consistency matters more here than any individual improvement, because this project has no global exception handler and no validation layer — the patterns *are* the contract.
+The rules below are extracted from the existing `parcel` and `user` domains. The goal is that a reviewer cannot tell which file is new. Consistency matters more here than any individual improvement, because the controllers, DTOs, and exception hierarchies in those domains are what every new endpoint is compared against — the patterns *are* the contract.
 
 ## Stack facts
 
