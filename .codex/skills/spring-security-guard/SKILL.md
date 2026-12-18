@@ -161,7 +161,7 @@ For every endpoint being added or changed:
 
 ## Verification
 
-There is no security test suite — `spring-security-test` is on the classpath but unused, and the only test is `contextLoads()`. So a security change cannot be validated by running the build.
+There is no dedicated security test suite. A few `@SpringBootTest` integration tests exercise endpoints over HTTP with real tokens (e.g. `ParcelKioskHttpIntegrationTest`), but they need MySQL and run only in CI; locally the build cannot boot the context. So a security change usually cannot be validated by running the build locally.
 
 Verify by reading, and say that is what you did:
 

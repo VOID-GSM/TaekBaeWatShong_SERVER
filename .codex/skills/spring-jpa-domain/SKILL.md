@@ -174,7 +174,7 @@ Do not add `@EnableAsync`/`@Async` to work around a slow listener without raisin
 
 1. `domain/<name>/entity/<Name>.kt` — plus status/other enums in the same package.
 2. `domain/<name>/repository/<Name>Repository.kt` — `JpaRepository<Name, Long>`.
-3. `global/exception/<Name>Exception.kt` — sealed, nested subclasses, `@ResponseStatus` + matching `status`.
+3. `global/exception/<Name>Exception.kt` — sealed, nested subclasses each passing their `status`; register the sealed parent in `GlobalExceptionHandler` or it surfaces as a 500.
 4. `domain/<name>/service/<Name>Service.kt` — `@Transactional(readOnly = true)` at class level.
 5. DTOs under `dto/request/` and `dto/response/` (the `parcel` layout, not `user`'s flat one).
 6. Controller last, from the contract.

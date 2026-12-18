@@ -56,10 +56,14 @@ Also verify the `from()` factory maps **every** constructor parameter, and that 
 |---|---|
 | every `throw` on the code path | the contract's failure table |
 
-Because there is no `@RestControllerAdvice`, **the thrown type is the HTTP status.** Verify for each throw:
+`GlobalExceptionHandler` (`@RestControllerAdvice`) maps each sealed exception parent to its `status` property with a `{ "message" }` body. **The thrown type decides the status only if the handler knows that type.** Verify for each throw:
 
-- The exception class carries a `@ResponseStatus`, or it will surface as 500. A bare `RuntimeException`, `IllegalArgumentException`, or `IllegalStateException` from a service is a 500 — flag it.
-- The `@ResponseStatus` value and the `status` constructor argument **agree**. `ParcelException` passes the status twice; if they disagree the annotation wins and the property lies. This cannot fail any test.
+- The exception's sealed parent has an `@ExceptionHandler` in `GlobalExceptionHandler`; a newly added sealed class that is not registered there is a 500. A bare `RuntimeException`, `IllegalArgumentException`, or `IllegalStateException` from a service is a 500 — flag it.
+- The subclass passes the status the contract promises as its `status` argument, and its default message matches the documented example. This cannot fail a unit test that only checks the exception type.
+- The thrown type belongs to the aggregate whose endpoint throws it (a report endpoint throws `ReportException`, not `ParcelException`).
+- `ResponseStatusException` bypasses the handler and returns Spring's default error body without the reason text — if the contract documents a `{ "message" }` body for that path, it is wrong.
+- Bean-validation failures (`@Valid`) become 400 `{ "message" }` and run **before** `@PreAuthorize`; a check moved from the DTO into the service runs **after** it, so an unauthorized caller gets 403 instead of 400. Confirm the docs state whichever order the code has.
+- Every `@ApiResponses` entry on the controller matches a row in the contract and a real throw (status, body schema `ErrorResponse` vs `DefaultErrorResponse`, example text). Docs drift is invisible to the build.
 - Every failure row in the contract has a matching throw, and every throw has a matching row. A throw with no row is undocumented behavior; a row with no throw is a promise the code does not keep.
 
 Watch for exceptions escaping from a layer that has no mapping: `trackingService` turns its failures into `TrackingResult.Unavailable`, but an uncaught `RestClient` exception elsewhere becomes a 500.

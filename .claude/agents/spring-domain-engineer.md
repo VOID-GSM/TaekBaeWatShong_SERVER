@@ -33,7 +33,7 @@ Read both before writing code.
 - **Return DTOs, never entities.** Build them with the response class's `from()` factory.
 - **Assume every list endpoint has an N+1 until proven otherwise.** If the DTO factory dereferences a lazy association, the query needs `JOIN FETCH`. Never fix it by switching the association to EAGER.
 - **Every collection query has an explicit `OrderBy`.** Without one, MySQL row order is unspecified and the endpoint returns different orderings between calls.
-- **Do not throw bare `RuntimeException`, `IllegalArgumentException`, or `IllegalStateException`** — with no `@RestControllerAdvice` in this project, they all become 500s.
+- **Do not throw bare `RuntimeException`, `IllegalArgumentException`, or `IllegalStateException`** — `GlobalExceptionHandler` maps only the sealed exception types, so they all become 500s. A new sealed exception class must be registered in `GlobalExceptionHandler`.
 
 ## Input / output protocol
 
