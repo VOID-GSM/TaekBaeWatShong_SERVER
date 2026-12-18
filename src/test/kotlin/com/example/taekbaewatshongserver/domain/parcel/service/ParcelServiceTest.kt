@@ -6,6 +6,7 @@ import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelKioskSc
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelRegisterRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelKioskScanResponse
 import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelClaimQr
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
@@ -143,7 +144,7 @@ class ParcelServiceTest {
     @Test
     fun `카메라로 읽은 운송장 번호에 공백이나 하이픈이 있어도 수령 처리한다`() {
         val arrived = parcel(1L, ParcelStatus.ARRIVED, arrivedAt = LocalDateTime.now().minusHours(1))
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(arrived)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(arrived)
 
         val response = service.claimParcel(owner, ParcelClaimRequest(" IN-V1\n"))
 
@@ -156,7 +157,7 @@ class ParcelServiceTest {
     fun `다른 사람의 택배는 바코드를 찍어도 수령 처리하지 않는다`() {
         val other = User(id = 2L, email = "other@gsm.hs.kr", name = "김학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
         val arrived = parcel(1L, ParcelStatus.ARRIVED, arrivedAt = LocalDateTime.now().minusHours(1))
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(arrived)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(arrived)
 
         assertThrows<AccessDeniedException> { service.claimParcel(other, ParcelClaimRequest("INV1")) }
         assertEquals(ParcelStatus.ARRIVED, arrived.status)
@@ -170,7 +171,7 @@ class ParcelServiceTest {
         val response = service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "1234-5678 9012"))
 
         assertEquals("123456789012", response.invoiceNumber)
-        verify(parcelRepository).existsByInvoiceNumber("123456789012")
+        verify(parcelRepository).existsByInvoiceNumber(InvoiceNumber.from("123456789012"))
     }
 
     @Test
@@ -178,20 +179,56 @@ class ParcelServiceTest {
         assertThrows<ParcelException.InvalidInvoice> { service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "- -")) }
 
         verify(trackingService, never()).track(anyString(), anyString())
-        verify(parcelRepository, never()).save(any(Parcel::class.java))
+        verifyNoInteractions(parcelRepository)
     }
 
     @Test
     fun `하이픈만 찍힌 바코드로 수령하면 404가 아니라 400 예외를 던진다`() {
         assertThrows<ParcelException.InvalidInvoice> { service.claimParcel(owner, ParcelClaimRequest("-")) }
 
-        verify(parcelRepository, never()).findByInvoiceNumberForUpdate(anyString())
+        verifyNoInteractions(parcelRepository)
+    }
+
+    @Test
+    fun `공백·하이픈만 있는 운송장 번호로 도착 처리하면 조회 전에 400 예외를 던진다`() {
+        listOf("", "   ", "-", " - ").forEach {
+            val e = assertThrows<ParcelException.InvalidInvoice> { service.completeParcelScan(ParcelCompleteRequest(it, Zone.A)) }
+            assertEquals("운송장 번호를 입력해 주세요.", e.message)
+        }
+
+        verifyNoInteractions(parcelRepository, eventPublisher)
+    }
+
+    @Test
+    fun `공백·하이픈만 있는 운송장 번호로 키오스크 스캔하면 조회 전에 400 예외를 던진다`() {
+        listOf("", "   ", "-", " - ").forEach {
+            val e = assertThrows<ParcelException.InvalidInvoice> { service.scanAtKiosk(ParcelKioskScanRequest(it, Zone.A, "qr-token")) }
+            assertEquals("운송장 번호를 입력해 주세요.", e.message)
+        }
+
+        verifyNoInteractions(parcelRepository, parcelClaimQrRepository, eventPublisher)
+    }
+
+    @Test
+    fun `도착 처리할 택배가 없으면 정규화한 값이 아니라 보낸 값 그대로 404 메시지에 넣는다`() {
+        val e = assertThrows<ParcelException.NotFound> { service.completeParcelScan(ParcelCompleteRequest("6041-1234 5678")) }
+
+        assertEquals("해당 운송장 번호의 택배를 찾을 수 없습니다. (6041-1234 5678)", e.message)
+        verify(parcelRepository).findByInvoiceNumberForUpdate(InvoiceNumber.from("604112345678"))
+    }
+
+    @Test
+    fun `키오스크에서 등록되지 않은 택배를 스캔하면 보낸 값 그대로 404 메시지에 넣는다`() {
+        val e = assertThrows<ParcelException.NotFound> { service.scanAtKiosk(ParcelKioskScanRequest("6041-1234 5678")) }
+
+        assertEquals("해당 운송장 번호의 택배를 찾을 수 없습니다. (6041-1234 5678)", e.message)
+        verify(parcelRepository).findByInvoiceNumberForUpdate(InvoiceNumber.from("604112345678"))
     }
 
     @Test
     fun `키오스크에서 도착 전 택배를 스캔하면 구역을 배정해 도착 처리하고 도착 이벤트를 발행한다`() {
         val pending = parcel(1L, ParcelStatus.PENDING)
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(pending)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(pending)
 
         val response = service.scanAtKiosk(ParcelKioskScanRequest(" IN-V1\n", Zone.C))
 
@@ -206,7 +243,7 @@ class ParcelServiceTest {
     @Test
     fun `키오스크에서 보관 중인 택배와 수령 QR을 스캔하면 가져간 사람을 기록하고 수령 이벤트를 발행한다`() {
         val arrived = parcel(1L, ParcelStatus.ARRIVED, arrivedAt = LocalDateTime.now().minusHours(1))
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(arrived)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(arrived)
 
         val friend = User(id = 2L, email = "friend@gsm.hs.kr", name = "김친구", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
         arrived.delegate = friend
@@ -231,7 +268,7 @@ class ParcelServiceTest {
     @Test
     fun `수령 QR 없이 보관 중인 택배를 스캔하면 바꾸지 않고 QR을 요청한다`() {
         val arrived = parcel(1L, ParcelStatus.ARRIVED, arrivedAt = LocalDateTime.now().minusHours(1))
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(arrived)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(arrived)
 
         listOf(null, "", " ").forEach { token ->
             val response = service.scanAtKiosk(ParcelKioskScanRequest("INV1", Zone.C, token))
@@ -246,7 +283,7 @@ class ParcelServiceTest {
     @Test
     fun `자동 도착한 택배의 키오스크 첫 스캔은 도착과 구역을 기록하고 다음 스캔부터 QR을 요청한다`() {
         val parcel = parcel(1L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(parcel)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(parcel)
 
         val first = service.scanAtKiosk(ParcelKioskScanRequest("INV1", Zone.C))
         val second = service.scanAtKiosk(ParcelKioskScanRequest("INV1", Zone.D))
@@ -262,7 +299,7 @@ class ParcelServiceTest {
     @Test
     fun `자동 도착한 뒤 스캔하지 않은 택배도 주인의 QR이 있으면 바로 수령한다`() {
         val parcel = parcel(1L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(parcel)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(parcel)
         `when`(parcelClaimQrRepository.findByQrToken("qr-owner"))
             .thenReturn(ParcelClaimQr(user = owner, qrToken = "qr-owner", expiresAt = LocalDateTime.now().plusMinutes(1)))
 
@@ -280,7 +317,7 @@ class ParcelServiceTest {
     fun `대리 수령인으로 지정되지 않은 사람의 QR이나 만료된 QR로는 수령할 수 없다`() {
         val arrived = parcel(1L, ParcelStatus.ARRIVED, arrivedAt = LocalDateTime.now().minusHours(1))
         val stranger = User(id = 3L, email = "stranger@gsm.hs.kr", name = "박학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(arrived)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(arrived)
         `when`(parcelClaimQrRepository.findByQrToken("qr-stranger"))
             .thenReturn(ParcelClaimQr(user = stranger, qrToken = "qr-stranger", expiresAt = LocalDateTime.now().plusMinutes(1)))
         `when`(parcelClaimQrRepository.findByQrToken("qr-expired"))
@@ -297,8 +334,8 @@ class ParcelServiceTest {
     fun `모르는 수령 QR이거나 도착 전 택배에 수령 QR을 찍으면 상태를 바꾸지 않는다`() {
         val arrived = parcel(1L, ParcelStatus.ARRIVED, arrivedAt = LocalDateTime.now().minusHours(1))
         val pending = parcel(2L, ParcelStatus.PENDING)
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(arrived)
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV2")).thenReturn(pending)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(arrived)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV2"))).thenReturn(pending)
 
         assertThrows<ParcelException.InvalidClaimQr> { service.scanAtKiosk(ParcelKioskScanRequest("INV1", claimerQrToken = "unknown")) }
         assertThrows<ParcelException.InvalidStatus> { service.scanAtKiosk(ParcelKioskScanRequest("INV2", claimerQrToken = "unknown")) }
@@ -312,7 +349,7 @@ class ParcelServiceTest {
     fun `키오스크에서 이미 수령한 택배나 등록되지 않은 택배를 스캔하면 이벤트 없이 예외를 던진다`() {
         val now = LocalDateTime.now()
         val claimed = parcel(1L, ParcelStatus.CLAIMED, now.minusHours(2), now.minusHours(1))
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(claimed)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(claimed)
 
         assertThrows<ParcelException.InvalidStatus> { service.scanAtKiosk(ParcelKioskScanRequest("INV1")) }
         assertThrows<ParcelException.NotFound> { service.scanAtKiosk(ParcelKioskScanRequest("INV2")) }
@@ -354,7 +391,7 @@ class ParcelServiceTest {
     @Test
     fun `택배사가 배송 중이어도 스캔하면 완료로 응답한다`() {
         val pending = parcel(1L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.IN_TRANSIT) }
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(pending)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(pending)
 
         val response = service.completeParcelScan(ParcelCompleteRequest("INV1", Zone.B))
 
@@ -367,7 +404,7 @@ class ParcelServiceTest {
     fun `배송 완료가 조회되면 도착 알림을 보내고 이후 스캔은 구역 배정만 알린다`() {
         val parcel = parcel(1L, ParcelStatus.PENDING)
         `when`(parcelRepository.findByIdForUpdate(1L)).thenReturn(parcel)
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(parcel)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(parcel)
 
         service.applyDeliveryStage(1L, DeliveryStage.DELIVERED)
         service.applyDeliveryStage(1L, DeliveryStage.DELIVERED)
@@ -382,7 +419,7 @@ class ParcelServiceTest {
     @Test
     fun `자동 도착 후 이미 배정된 구역으로 스캔하면 구역 배정을 다시 알리지 않는다`() {
         val parcel = parcel(1L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(parcel)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(parcel)
 
         service.completeParcelScan(ParcelCompleteRequest("INV1", Zone.A))
 
