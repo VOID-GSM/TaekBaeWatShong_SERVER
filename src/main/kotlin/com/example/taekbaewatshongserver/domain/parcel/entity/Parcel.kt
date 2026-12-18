@@ -154,7 +154,7 @@ class Parcel(
         const val OVERDUE_HOURS = 24L
 
         /**
-         * 카메라·스캐너로 읽은 값과 직접 입력한 값이 같은 택배를 가리키도록 공백과 하이픈을 지운다.
+         * 카메라·스캐너로 읽은 값과 직접 입력한 값이 같은 택배를 가리키도록 공백, 하이픈, 보이지 않는 서식 문자를 지운다.
          * 지우고 나서 남는 값이 없으면 400으로 거부한다.
          */
         fun normalizeInvoiceNumber(raw: String): String = stripInvoiceNumber(raw)
@@ -164,7 +164,14 @@ class Parcel(
          * [normalizeInvoiceNumber]와 같은 규칙으로 지우기만 하고, 남는 값이 없어도 예외를 던지지 않는다.
          * 정규화 이전에 저장된 행을 정리할 때 빈 값을 건너뛰려고 쓴다.
          */
-        fun stripInvoiceNumber(raw: String): String = raw.filterNot { it.isWhitespace() || it.isDash() }
+        fun stripInvoiceNumber(raw: String): String = buildString {
+            raw.codePoints().forEach { if (!it.isStripped()) appendCodePoint(it) }
+        }
+
+        // 복사한 값이나 바코드 payload에는 제로폭 공백(U+200B)·BOM(U+FEFF)·soft hyphen(U+00AD) 같은 서식 문자(Cf)가 섞여 들어온다.
+        // Cf는 보조 평면에도 있어서(U+E0001 등) Char가 아니라 코드 포인트로 본다. 공백·대시는 모두 BMP 문자다.
+        private fun Int.isStripped(): Boolean = Character.getType(this) == Character.FORMAT.toInt() ||
+            (Character.isBmpCodePoint(this) && toChar().let { it.isWhitespace() || it.isDash() })
 
         // 쇼핑몰에서 복사하거나 IME로 입력하면 en dash(–), 전각 하이픈(－), 마이너스 기호(−)가 섞여 들어온다.
         private fun Char.isDash(): Boolean = category == CharCategory.DASH_PUNCTUATION || this == '−'
