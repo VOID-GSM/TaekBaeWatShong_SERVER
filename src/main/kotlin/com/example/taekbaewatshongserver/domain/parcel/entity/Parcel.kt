@@ -169,11 +169,11 @@ class Parcel(
         }
 
         // 복사한 값이나 바코드 payload에는 제로폭 공백(U+200B)·BOM(U+FEFF)·soft hyphen(U+00AD) 같은 서식 문자(Cf)가 섞여 들어온다.
-        // Cf는 보조 평면에도 있어서(U+E0001 등) Char가 아니라 코드 포인트로 본다. 공백·대시는 모두 BMP 문자다.
-        private fun Int.isStripped(): Boolean = Character.getType(this) == Character.FORMAT.toInt() ||
-            (Character.isBmpCodePoint(this) && toChar().let { it.isWhitespace() || it.isDash() })
-
+        // 서식 문자와 대시는 보조 평면에도 있어서(U+E0001, U+10EAD 등) Char가 아니라 코드 포인트로 본다. 공백은 모두 BMP 문자다.
         // 쇼핑몰에서 복사하거나 IME로 입력하면 en dash(–), 전각 하이픈(－), 마이너스 기호(−)가 섞여 들어온다.
-        private fun Char.isDash(): Boolean = category == CharCategory.DASH_PUNCTUATION || this == '−'
+        private fun Int.isStripped(): Boolean = when (Character.getType(this).toByte()) {
+            Character.FORMAT, Character.DASH_PUNCTUATION -> true
+            else -> this == '−'.code || (Character.isBmpCodePoint(this) && toChar().isWhitespace())
+        }
     }
 }
