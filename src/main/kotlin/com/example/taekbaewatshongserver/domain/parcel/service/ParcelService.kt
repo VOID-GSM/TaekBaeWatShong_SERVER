@@ -12,9 +12,14 @@ import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ParcelException
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.PessimisticLockingFailureException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
 
 @Service
@@ -24,7 +29,12 @@ class ParcelService(
     private val parcelClaimQrRepository: ParcelClaimQrRepository,
     private val trackingService: SmartTaekbaeTrackingService,
     private val eventPublisher: ApplicationEventPublisher,
+    transactionManager: PlatformTransactionManager,
 ) {
+    // 일괄 도착 처리에서 운송장마다 따로 커밋하려고 쓴다.
+    private val separateTransaction = TransactionTemplate(transactionManager).apply {
+        propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+    }
 
     @Transactional
     fun registerParcel(user: User, request: ParcelRegisterRequest): ParcelResponse {
@@ -113,13 +123,16 @@ class ParcelService(
     /**
      * 여러 택배를 한 번에 도착 처리한다. 택배마다 [completeParcelScan]과 같은 규칙(도착 알림, 자동 도착 택배의 첫 스캔)을 적용한다.
      * 처리할 수 없는 택배는 건너뛰고 실패 목록에 담으며, 나머지는 그대로 처리한다.
+     *
+     * 운송장마다 따로 커밋하므로 하나가 잠금 대기 시간 초과 등으로 실패해도 앞서 처리한 택배는 되돌리지 않는다.
+     * 한 트랜잭션이 잠그는 택배는 하나뿐이라 다른 요청과 교착되지 않고, 키오스크 스캔도 일괄 처리 전체를 기다리지 않는다.
      */
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun completeParcelScans(request: ParcelBulkCompleteRequest): ParcelBulkCompleteResponse {
         val arrived = mutableListOf<ParcelBulkCompleteResponse.ArrivedParcel>()
         val failed = mutableListOf<ParcelBulkCompleteResponse.FailedInvoice>()
 
-        // 다른 일괄 처리와 서로 잠금을 기다리다 교착되지 않도록, 정규화한 운송장 번호 순으로 잠근다.
+        // 결과를 운송장 번호 순으로 돌려주고 같은 운송장을 한 번만 처리하도록 정규화한 값으로 모은다.
         val invoiceNumbers = sortedSetOf<String>()
         request.invoiceNumbers.forEach { raw: String? ->
             try {
@@ -130,21 +143,33 @@ class ParcelService(
         }
 
         invoiceNumbers.forEach { invoiceNumber ->
-            val parcel = parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)
-            if (parcel == null) {
+            val result = try {
+                separateTransaction.execute {
+                    parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)?.let { parcel ->
+                        arriveByScan(parcel, request.zone)
+                        ParcelBulkCompleteResponse.ArrivedParcel.from(parcel)
+                    }
+                }
+            } catch (e: ParcelException.InvalidStatus) {
+                failed += ParcelBulkCompleteResponse.FailedInvoice(invoiceNumber, ParcelBulkCompleteResponse.Reason.INVALID_STATUS, e.message.orEmpty())
+                return@forEach
+            } catch (e: PessimisticLockingFailureException) {
+                failed += ParcelBulkCompleteResponse.FailedInvoice(
+                    invoiceNumber,
+                    ParcelBulkCompleteResponse.Reason.LOCK_CONFLICT,
+                    "다른 요청이 이 택배를 처리하고 있어 도착 처리하지 못했습니다. 다시 시도해 주세요.",
+                )
+                return@forEach
+            }
+
+            if (result == null) {
                 failed += ParcelBulkCompleteResponse.FailedInvoice(
                     invoiceNumber,
                     ParcelBulkCompleteResponse.Reason.NOT_FOUND,
                     "해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)",
                 )
-                return@forEach
-            }
-
-            try {
-                arriveByScan(parcel, request.zone)
-                arrived += ParcelBulkCompleteResponse.ArrivedParcel.from(parcel)
-            } catch (e: ParcelException.InvalidStatus) {
-                failed += ParcelBulkCompleteResponse.FailedInvoice(invoiceNumber, ParcelBulkCompleteResponse.Reason.INVALID_STATUS, e.message.orEmpty())
+            } else {
+                arrived += result
             }
         }
 

@@ -40,7 +40,7 @@ data class ParcelBulkCompleteResponse(
     data class FailedInvoice(
         @field:Schema(description = "운송장 번호. 공백·하이픈을 지운 값이다. INVALID_INVOICE면 보낸 값 그대로이고(null이었으면 빈 문자열), 같은 값을 여러 번 보냈으면 그만큼 담긴다.", example = "123456789012")
         val invoiceNumber: String,
-        @field:Schema(description = "실패 사유. INVALID_INVOICE(빈 운송장 번호) / NOT_FOUND(등록되지 않은 운송장) / INVALID_STATUS(이미 스캔했거나 수령함)", example = "INVALID_STATUS")
+        @field:Schema(description = "실패 사유. INVALID_INVOICE(빈 운송장 번호) / NOT_FOUND(등록되지 않은 운송장) / INVALID_STATUS(이미 스캔했거나 수령함) / LOCK_CONFLICT(다른 요청이 같은 택배를 처리하는 중이라 잠금을 얻지 못함. 다시 시도하면 된다)", example = "INVALID_STATUS")
         val reason: Reason,
         @field:Schema(description = "사유 문구", example = "도착 대기(PENDING) 상태의 택배만 스캔 완료할 수 있습니다. (현재 상태: CLAIMED)")
         val message: String,
@@ -50,5 +50,6 @@ data class ParcelBulkCompleteResponse(
         INVALID_INVOICE, // 빈 운송장 번호
         NOT_FOUND, // 등록되지 않은 운송장
         INVALID_STATUS, // 이미 스캔했거나 수령함
+        LOCK_CONFLICT, // 다른 요청이 같은 택배를 잠그고 있어 기다리다 실패함
     }
 }
