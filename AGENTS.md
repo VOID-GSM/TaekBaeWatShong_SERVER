@@ -48,7 +48,7 @@ Built by **VOID** (`VOID-GSM`).
 ./gradlew build           # compile + test
 ```
 
-**A green build proves less than it looks.** Most tests are Mockito unit tests with no database. `TaekBaeWatShongServerApplicationTests.contextLoads()` is the only one that boots the full context, so it needs a reachable MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (≥32 bytes), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. CI provides MySQL 8.0, so `contextLoads` runs there even when it cannot run locally.
+**A green build proves less than it looks.** Most tests are Mockito unit tests with no database. `contextLoads()` and the `@SpringBootTest` integration tests boot the full Spring context, so they need a reachable MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (≥32 bytes), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. CI provides MySQL 8.0 and runs `./gradlew test` on pull requests to `develop` and `main`, so those tests run there even when they cannot run locally.
 
 - If those are missing, the build fails for reasons unrelated to your change. Report that as **"could not verify"** — never as a code failure, never as a pass.
 - Never report `compileKotlin` success as "tests pass".
@@ -208,7 +208,7 @@ Commit in dependency order so each commit compiles on its own: entity → reposi
 Follow `.github/PULL_REQUEST_TEMPLATE.md`, written in Korean. Fill every section.
 
 - **The template hardcodes `Closes #3`** — a leftover. Replace it with the real issue number or write `- 없음`, or merging will close an unrelated issue.
-- **Only check a test checklist box if it is actually true.** Given the single `contextLoads()` test, "단위 테스트 작성 및 통과" is almost never true. An unchecked box with a stated reason is useful; a checked box that is false gets a defect merged.
+- **Only check a test checklist box if it is actually true.** Check "단위 테스트 작성 및 통과" only when you ran the unit tests that cover the change and they passed — name them. Tests that boot the Spring context need MySQL and usually run only in CI; leave those unchecked and say so. An unchecked box with a stated reason is useful; a checked box that is false gets a defect merged.
 - Put schema impact, unverified checks, and assumed answers to open product questions in 기타 참고사항.
 - One PR per branch — update it, never open a second.
 

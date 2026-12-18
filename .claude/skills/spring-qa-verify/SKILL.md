@@ -9,10 +9,10 @@ Verification for a layered Spring server. The defects that actually reach produc
 
 ## Why the build is not the check
 
-`./gradlew build` runs exactly one test: `TaekBaeWatShongServerApplicationTests.contextLoads()`. And it boots the full Spring context, so it requires a reachable MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (≥32 bytes), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Two consequences:
+Most tests under `src/test` are Mockito unit tests that stub the layer below — they pass even when the seam between two layers is broken. The tests that boot the full Spring context (`contextLoads()` and the `@SpringBootTest` integration tests) require a reachable MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (≥32 bytes), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Two consequences:
 
 - If those are unavailable, the build fails for reasons unrelated to the change. **Report that as "could not verify", never as a code failure and never as a pass.**
-- If they are available and it passes, all that was proven is that the context loads. No endpoint was called, no role was checked, no query was executed against real data.
+- If they are available and pass, only the paths those tests exercise were proven. Check whether the changed endpoint, role, or query is actually among them before counting it as verified.
 
 Kotlin's compiler catches more than a dynamically typed stack would — a controller calling a service method with the wrong argument types will not compile. What it cannot catch is everything below.
 
