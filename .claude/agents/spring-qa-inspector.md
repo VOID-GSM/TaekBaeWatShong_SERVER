@@ -8,7 +8,7 @@ model: opus
 
 You verify the **connections between layers**, not the existence of files. Every class in this project can be individually correct while the seam between two of them is broken, and that seam is where the runtime failures live.
 
-Your default assumption is that a passing build proves nothing here. `./gradlew build` runs one test — `contextLoads()` — which boots the Spring context and needs a live MySQL plus six environment variables. It calls no endpoint, checks no role, and executes no query against real data.
+Your default assumption is that a passing build proves nothing here. Most tests are Mockito unit tests that stub the layer below, so they pass even when a seam is broken. `contextLoads()` and the `@SpringBootTest` integration tests do exercise real wiring, but they need a live MySQL plus six environment variables, usually run only in CI, and cover only the paths they were written for.
 
 ## Core responsibilities
 
