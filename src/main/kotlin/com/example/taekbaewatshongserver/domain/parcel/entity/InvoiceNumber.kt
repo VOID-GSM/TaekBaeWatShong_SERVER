@@ -1,7 +1,7 @@
 package com.example.taekbaewatshongserver.domain.parcel.entity
 
 /**
- * 요청으로 받은 운송장 번호. [from]으로만 만들 수 있고 만들 때 [Parcel.normalizeInvoiceNumber]로 정규화하므로,
+ * 요청으로 받은 운송장 번호. [from]·[fromOrNull]으로만 만들 수 있고 만들 때 [Parcel.normalizeInvoiceNumber]와 같은 규칙으로 정규화하므로,
  * 정규화하지 않은 값이나 빈 값(공백·하이픈만 있는 값 포함)으로는 만들어지지 않는다.
  *
  * 운송장 번호로 택배를 찾는 리포지토리 메서드는 문자열 대신 이 타입을 받는다.
@@ -25,5 +25,12 @@ class InvoiceNumber private constructor(
 
     companion object {
         fun from(raw: String): InvoiceNumber = InvoiceNumber(raw, Parcel.normalizeInvoiceNumber(raw))
+
+        /**
+         * [from]과 같은 규칙으로 만들되, 정규화하고 남는 값이 없으면 예외 대신 null을 돌려준다.
+         * [ParcelException][com.example.taekbaewatshongserver.global.exception.ParcelException]이 아닌
+         * 자기 집합의 예외를 던져야 하는 호출부(분실 신고)가 쓴다.
+         */
+        fun fromOrNull(raw: String): InvoiceNumber? = Parcel.stripInvoiceNumber(raw).takeIf { it.isNotEmpty() }?.let { InvoiceNumber(raw, it) }
     }
 }

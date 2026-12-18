@@ -210,9 +210,9 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
         assertEquals(404, scan(kiosk).first)
     }
 
-    // 빈 값 검사는 요청 DTO가 아니라 서비스의 정규화 한 곳에서 한다. 네 API 모두 같은 400 문구를 줘야 한다.
+    // 빈 값 검사는 요청 DTO가 아니라 서비스의 정규화 한 곳에서 한다. 분실 신고까지 다섯 API 모두 같은 400 문구를 줘야 한다.
     @Test
-    fun `등록·도착 처리·수령 API도 운송장 번호가 비면 같은 400 문구를 준다`() {
+    fun `등록·도착 처리·수령·분실 신고 API도 운송장 번호가 비면 같은 400 문구를 준다`() {
         val student = newUser(Role.STUDENT)
         val staff = newUser(Role.ADMIN, AdminType.STAFF)
 
@@ -222,6 +222,7 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
                 Triple(student, "POST /parcel", """{"deliveryCompany":"CJ대한통운","invoiceNumber":$invoice}"""),
                 Triple(staff, "PATCH /parcel/complete", """{"invoiceNumber":$invoice}"""),
                 Triple(student, "PATCH /parcel/claim", """{"invoiceNumber":$invoice}"""),
+                Triple(student, "POST /report", """{"invoiceNumber":$invoice,"lostEstimatedAt":"2026-12-10T18:00:00","content":"없어요"}"""),
             ).forEach { (user, endpoint, body) ->
                 val (method, path) = endpoint.split(" ")
                 val (status, response) = call(user, method, path, body)
