@@ -3,6 +3,7 @@ package com.example.taekbaewatshongserver.domain.parcel.service
 import com.example.taekbaewatshongserver.TaekBaeWatShongServerApplication
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelCompleteRequest
 import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
@@ -40,7 +41,7 @@ class ParcelTrackingIntegrationTest @Autowired constructor(
     private fun <T> tx(block: () -> T): T = transactionTemplate.execute { block() } as T
 
     private fun newParcel(suffix: String, createdAt: LocalDateTime = LocalDateTime.now()): Parcel = tx {
-        Parcel(deliveryCompany = "CJ", invoiceNumber = "$runId$suffix", alias = "운동화", owner = owner, createdAt = createdAt)
+        Parcel(deliveryCompany = "CJ", invoiceNumber = InvoiceNumber.from("$runId$suffix"), alias = "운동화", owner = owner, createdAt = createdAt)
             .also { entityManager.persist(it) }
     }
 

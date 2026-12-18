@@ -12,6 +12,7 @@ import com.example.taekbaewatshongserver.domain.chatbot.repository.ChatbotSessio
 import com.example.taekbaewatshongserver.domain.notification.repository.DeviceTokenRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationSettingRepository
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelClaimQrRepository
@@ -99,7 +100,7 @@ class UserWithdrawalServiceTest {
 
     private fun parcel(owner: User, status: ParcelStatus) = Parcel(
         deliveryCompany = "CJ",
-        invoiceNumber = "inv-${owner.id}-$status",
+        invoiceNumber = InvoiceNumber.from("inv-${owner.id}-$status"),
         alias = "택배",
         owner = owner,
         status = status,

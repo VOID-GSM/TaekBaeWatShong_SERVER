@@ -2,6 +2,7 @@ package com.example.taekbaewatshongserver.domain.parcel.controller
 
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatBlock
 import com.example.taekbaewatshongserver.domain.notification.entity.NotificationType
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
@@ -68,7 +69,7 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
     private fun newParcel(owner: User, invoiceNumber: String = "K$runId"): Parcel = tx {
         Parcel(
             deliveryCompany = "CJ대한통운",
-            invoiceNumber = invoiceNumber,
+            invoiceNumber = InvoiceNumber.from(invoiceNumber),
             alias = "운동화",
             owner = entityManager.getReference(User::class.java, owner.id),
         ).also { entityManager.persist(it) }

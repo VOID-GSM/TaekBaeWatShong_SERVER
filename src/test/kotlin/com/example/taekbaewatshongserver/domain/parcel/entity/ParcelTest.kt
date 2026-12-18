@@ -21,7 +21,7 @@ class ParcelTest {
     private fun parcel(status: ParcelStatus, arrivedAt: LocalDateTime?) = Parcel(
         id = 1L,
         deliveryCompany = "CJ대한통운",
-        invoiceNumber = "604112345678",
+        invoiceNumber = InvoiceNumber.from("604112345678"),
         alias = "운동화",
         owner = owner,
         status = status,
@@ -104,7 +104,7 @@ class ParcelTest {
 
     @Test
     fun `택배를 만들 때 운송장 번호를 정규화해 저장한다`() {
-        val parcel = Parcel(deliveryCompany = "CJ대한통운", invoiceNumber = " 6041-1234 5678	", alias = "운동화", owner = owner)
+        val parcel = Parcel(deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from(" 6041-1234 5678	"), alias = "운동화", owner = owner)
 
         assertEquals("604112345678", parcel.invoiceNumber)
     }
@@ -113,7 +113,7 @@ class ParcelTest {
     fun `공백·하이픈만 있는 운송장 번호로는 택배를 만들 수 없다`() {
         listOf("", "   ", "-", " - ").forEach {
             val e = assertThrows<ParcelException.InvalidInvoice> {
-                Parcel(deliveryCompany = "CJ대한통운", invoiceNumber = it, alias = "운동화", owner = owner)
+                Parcel(deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from(it), alias = "운동화", owner = owner)
             }
             assertEquals("운송장 번호를 입력해 주세요.", e.message)
         }

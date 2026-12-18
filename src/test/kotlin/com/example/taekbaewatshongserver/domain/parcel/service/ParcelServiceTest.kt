@@ -58,7 +58,7 @@ class ParcelServiceTest {
     private fun parcel(id: Long, status: ParcelStatus, arrivedAt: LocalDateTime? = null, claimedAt: LocalDateTime? = null) = Parcel(
         id = id,
         deliveryCompany = "CJ대한통운",
-        invoiceNumber = "INV$id",
+        invoiceNumber = InvoiceNumber.from("INV$id"),
         alias = "운동화",
         owner = owner,
         zone = Zone.A,

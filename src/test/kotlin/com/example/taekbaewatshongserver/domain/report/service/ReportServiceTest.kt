@@ -58,7 +58,7 @@ class ReportServiceTest {
 
     private fun reportOf(reporter: User, chatRoom: ChatRoom? = null) = Report(
         id = 7L,
-        parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = "604112345678", alias = "운동화", owner = reporter),
+        parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from("604112345678"), alias = "운동화", owner = reporter),
         reporter = reporter,
         lostEstimatedAt = LocalDateTime.of(2026, 11, 8, 18, 0),
         content = "보관함에 택배가 없습니다.",
@@ -204,7 +204,7 @@ class ReportServiceTest {
 
     @Test
     fun `분실 신고도 공백·하이픈을 지운 운송장 번호로 택배를 찾는다`() {
-        val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = "123456789012", alias = "운동화", owner = student)
+        val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from("123456789012"), alias = "운동화", owner = student)
         `when`(parcelRepository.findByInvoiceNumber(InvoiceNumber.from("123456789012"))).thenReturn(parcel)
         `when`(reportRepository.save(ArgumentMatchers.any(Report::class.java))).thenAnswer { it.getArgument<Report>(0) }
 
