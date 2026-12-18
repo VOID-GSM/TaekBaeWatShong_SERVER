@@ -42,6 +42,21 @@ class InvoiceNumberBackfillPlanTest {
     }
 
     @Test
+    fun `보이지 않는 서식 문자가 섞인 행도 정규화 대상이다`() {
+        val plan = plan(1L to "1234\u200B5678", 2L to "\uFEFF9012", 3L to "\u200B\u00AD", 4L to "AB\u2060", 5L to "AB")
+
+        assertEquals(
+            listOf(
+                InvoiceNumberBackfillPlan.Update(1L, "1234\u200B5678", "12345678"),
+                InvoiceNumberBackfillPlan.Update(2L, "\uFEFF9012", "9012"),
+            ),
+            plan.updates,
+        )
+        assertEquals(listOf(3L), plan.emptyIds)
+        assertEquals(listOf(InvoiceNumberBackfillPlan.Collision("ab", listOf(4L), listOf(5L))), plan.collisions)
+    }
+
+    @Test
     fun `이미 정규화된 값으로 저장된 행이 있으면 예전 행을 건너뛴다`() {
         val plan = plan(1L to "1234-5678", 2L to "12345678")
 
