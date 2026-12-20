@@ -18,7 +18,7 @@ Leave a comment when the answer is yes:
 | The code is wrong for a concrete input | It differs from how you would have written it |
 | A convention in this codebase is violated | A general best practice that this codebase does not follow anywhere |
 | A failure path is unhandled or returns the wrong status | Naming that is merely not your preference |
-| A security or access rule is missing or wrong | Formatting a linter would catch — there is no linter here, but this is still noise |
+| A security or access rule is missing or wrong | Formatting that ktlint already catches — CI runs `ktlintCheck` first |
 | A boundary between layers disagrees | Something already flagged in another comment |
 | Something is genuinely unclear and you need an answer | A restatement of what the diff obviously does |
 
@@ -130,7 +130,7 @@ Use `--comment`. Do not use `--approve` or `--request-changes` unless the user e
 - <실행/검증하지 못한 항목과 이유>
 ```
 
-The last section matters here. `./gradlew build` runs only `contextLoads()` and needs a live MySQL plus six environment variables, so most runtime behavior cannot be verified by review. Say what you could not check rather than implying the whole PR was validated.
+The last section matters here. The Mockito unit tests stub the layer below, and the integration tests that exercise real wiring need a live MySQL plus every environment variable `application.yml` reads without a default, so most runtime behavior cannot be verified by review. Say what you could not check rather than implying the whole PR was validated.
 
 ## Rules
 

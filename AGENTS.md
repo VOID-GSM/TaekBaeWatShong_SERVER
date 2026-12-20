@@ -48,9 +48,10 @@ Built by **VOID** (`VOID-GSM`).
 ./gradlew build           # compile + test
 ```
 
-**A green build proves less than it looks.** Most tests are Mockito unit tests with no database. `TaekBaeWatShongServerApplicationTests.contextLoads()` is the only one that boots the full context, so it needs a reachable MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (≥32 bytes), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. CI provides MySQL 8.0, so `contextLoads` runs there even when it cannot run locally.
+**A green build proves less than it looks.** Most tests are Mockito unit tests with no database. `contextLoads()` and the `@SpringBootTest` tests whose `classes =` is absent or names `TaekBaeWatShongServerApplication` (e.g. `ChatbotHttpIntegrationTest`, `ParcelTrackingIntegrationTest`) boot the whole application, so they need a reachable MySQL plus every environment variable `application.yml` reads without a default — currently 12; take the list from the `env` block of `.github/workflows/ci-cd.yml` rather than from memory. `APPLE_PRIVATE_KEY` is format-checked at startup and must be a valid P-256 key, so reuse the CI one rather than a dummy string. Slice tests such as `WebSocketConfigTest` and `TaskExecutionConfigTest` (`@SpringBootTest(classes = [<Test>.TestApplication::class])` with their own `properties` and `@MockBean`s) need neither and run locally. CI provides MySQL 8.0 and runs `ktlintCheck` and `./gradlew test` on pushes to and pull requests into `develop` or `main` only, so those tests run there even when they cannot run locally. A PR based on any other branch (a stacked PR) gets no CI at all — run `./gradlew compileTestKotlin ktlintCheck` and the affected unit tests yourself before pushing it.
 
-- If those are missing, the build fails for reasons unrelated to your change. Report that as **"could not verify"** — never as a code failure, never as a pass.
+- If those are missing, the whole-application tests fail for reasons unrelated to your change — report **only those** as **"could not verify"**, never as a code failure, never as a pass. `./gradlew test` runs everything together, so a red build alone tells you nothing: check `build/reports/tests/` or run the unit tests on their own with `./gradlew test --tests '<Class>'`. A failing Mockito unit test or slice test is a real failure, never "could not verify".
+- **Run the whole-application tests only against a disposable local MySQL** (e.g. `docker run -e MYSQL_ROOT_PASSWORD=test -e MYSQL_DATABASE=taekbaewatshong -p 3306:3306 mysql:8.0`, matching CI). Never point `DB_URL` at the development or production database: the integration tests write and delete rows, `InvoiceNumberBackfillIntegrationTest` rewrites the invoice number of every parcel, and `ddl-auto: update` alters the schema as soon as the context boots.
 - Never report `compileKotlin` success as "tests pass".
 - Derived repository query names are validated at **context startup**, not compile time. If you cannot boot the context, verify them by hand against entity property names and say the check was manual.
 
@@ -208,7 +209,7 @@ Commit in dependency order so each commit compiles on its own: entity → reposi
 Follow `.github/PULL_REQUEST_TEMPLATE.md`, written in Korean. Fill every section.
 
 - **The template hardcodes `Closes #3`** — a leftover. Replace it with the real issue number or write `- 없음`, or merging will close an unrelated issue.
-- **Only check a test checklist box if it is actually true.** Given the single `contextLoads()` test, "단위 테스트 작성 및 통과" is almost never true. An unchecked box with a stated reason is useful; a checked box that is false gets a defect merged.
+- **Only check a test checklist box if it is actually true.** Check "단위 테스트 작성 및 통과" only when you ran the unit tests that cover the change and they passed — name them. Tests that boot the whole application need MySQL and usually run only in CI; leave those unchecked and say so. Slice tests such as `WebSocketConfigTest` run locally — run and name them like unit tests. An unchecked box with a stated reason is useful; a checked box that is false gets a defect merged.
 - Put schema impact, unverified checks, and assumed answers to open product questions in 기타 참고사항.
 - One PR per branch — update it, never open a second.
 
