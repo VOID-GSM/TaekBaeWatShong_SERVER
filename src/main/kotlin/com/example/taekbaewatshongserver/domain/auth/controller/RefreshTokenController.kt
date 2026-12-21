@@ -35,7 +35,7 @@ class RefreshTokenController(
             refresh token으로 새 액세스 토큰과 새 refresh token을 받는다. 토큰 없이 호출한다. (`Authorization` 헤더는 보내도 무시된다)
 
             **언제 호출하나**
-            - 로그인이 필요한 API가 **302**(`Location: /login`, `fetch`·`axios`라면 JSON이 아닌 로그인 HTML 페이지) 또는 **401**을 돌려주면 액세스 토큰이 만료된 것으로 보고 이 API를 호출한다. 성공하면 새 `token`으로 원래 요청을 다시 보낸다.
+            - 로그인이 필요한 API가 **401**(`{"message": "로그인이 필요합니다."}`)을 돌려주면 액세스 토큰이 만료된 것으로 보고 이 API를 호출한다. 성공하면 새 `token`으로 원래 요청을 다시 보낸다.
             - 이 API가 401을 돌려주면 사유와 관계없이 로그인 화면으로 보낸다.
 
             **회전**

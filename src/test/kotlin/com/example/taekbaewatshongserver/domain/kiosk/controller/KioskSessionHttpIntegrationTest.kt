@@ -342,8 +342,10 @@ class KioskSessionHttpIntegrationTest @Autowired constructor(
         assertEquals(204, call(staff, "DELETE", "/admin/kiosks/${kiosk.id}").first)
 
         assertEquals(0L, sessionCountOf(kiosk))
-        assertEquals(302, call(kiosk, "GET", "/parcel/kiosk/claimable", session = session).first)
-        assertEquals(302, call(kiosk, "GET", "/api/users/me").first)
+        assertEquals(401, call(kiosk, "GET", "/parcel/kiosk/claimable", session = session).first)
+        val (meStatus, me) = call(kiosk, "GET", "/api/users/me")
+        assertEquals(401, meStatus)
+        assertEquals("로그인이 필요합니다.", me["message"].textValue())
         assertTrue(call(staff, "GET", "/admin/kiosks").second["kiosks"].none { it["userId"].asLong() == kiosk.id })
         val (againStatus, again) = call(staff, "DELETE", "/admin/kiosks/${kiosk.id}")
         assertEquals(404, againStatus)
