@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.global.config
 
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
+import com.example.taekbaewatshongserver.global.security.JsonAuthenticationEntryPoint
 import com.example.taekbaewatshongserver.global.security.UserAuthorities
 import com.example.taekbaewatshongserver.global.security.jwt.JwtAuthenticationFilter
 import com.example.taekbaewatshongserver.global.security.jwt.JwtTokenProvider
@@ -10,6 +11,7 @@ import com.example.taekbaewatshongserver.global.security.oauth.CustomOAuth2UserS
 import com.example.taekbaewatshongserver.global.security.oauth.DelegatingAuthorizationCodeTokenResponseClient
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationFailureHandler
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationSuccessHandler
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
@@ -41,6 +43,7 @@ class SecurityConfig(
     private val userRepository: UserRepository,
     private val corsAllowedOrigins: CorsAllowedOrigins,
     private val appleClientSecretGenerator: AppleClientSecretGenerator,
+    private val objectMapper: ObjectMapper,
 ) {
 
     @Bean
@@ -91,6 +94,8 @@ class SecurityConfig(
                 oauth2.successHandler(oAuth2AuthenticationSuccessHandler)
                 oauth2.failureHandler(oAuth2AuthenticationFailureHandler)
             }
+            // 지정하지 않으면 oauth2Login 기본 진입점이 쓰여 인증 실패가 302 /login 이 된다. 권한 부족(403)은 기본 처리 그대로 둔다.
+            .exceptionHandling { it.authenticationEntryPoint(JsonAuthenticationEntryPoint(objectMapper)) }
             .addFilterBefore(
                 JwtAuthenticationFilter(jwtTokenProvider, userRepository),
                 UsernamePasswordAuthenticationFilter::class.java,
