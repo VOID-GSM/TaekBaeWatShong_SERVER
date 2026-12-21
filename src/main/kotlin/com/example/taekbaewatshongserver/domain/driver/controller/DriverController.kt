@@ -33,9 +33,9 @@ class DriverController(
 ) {
 
     @Operation(
-        summary = "택배기사 QR 발급 (관리자)",
+        summary = "택배기사 QR 발급 (관리자·학생)",
         description = """
-            택배기사 정보를 등록하고 그 기사를 식별하는 QR 코드를 발급한다.
+            택배기사 정보를 등록하고 그 기사를 식별하는 QR 코드를 발급한다. 관리자와 학생이 발급할 수 있다.
 
             - 호출할 때마다 새 기사와 새 QR 토큰(UUID)이 만들어진다. 같은 이름으로 다시 호출해도 기존 QR을 돌려주지 않는다.
             - `qrImageUrl`은 300×300 PNG 이미지의 data URL이므로 `<img src>`에 그대로 넣으면 된다.
@@ -55,11 +55,11 @@ class DriverController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아님",
+            description = "관리자나 학생이 아님 (선생님, 키오스크 계정 등)",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
     )
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STUDENT')")
     @PostMapping
     fun createQr(
         @Valid @RequestBody request: DriverQrCreateRequest,
