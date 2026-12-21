@@ -2,9 +2,12 @@ package com.example.taekbaewatshongserver.domain.notification.controller
 
 import com.example.taekbaewatshongserver.domain.notification.dto.request.DeviceTokenDeleteRequest
 import com.example.taekbaewatshongserver.domain.notification.dto.request.DeviceTokenRegisterRequest
+import com.example.taekbaewatshongserver.domain.notification.dto.request.NotificationDeleteRequest
 import com.example.taekbaewatshongserver.domain.notification.dto.request.NotificationSettingUpdateRequest
 import com.example.taekbaewatshongserver.domain.notification.dto.response.DeviceTokenResponse
+import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationDeleteResponse
 import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationListResponse
+import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationReadAllResponse
 import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationReadResponse
 import com.example.taekbaewatshongserver.domain.notification.dto.response.NotificationSettingResponse
 import com.example.taekbaewatshongserver.domain.notification.service.DeviceTokenService
@@ -22,6 +25,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
@@ -99,6 +103,97 @@ class NotificationController(
         notificationId: Long,
     ): ResponseEntity<NotificationReadResponse> {
         val response = notificationService.markAsRead(user, notificationId)
+        return ResponseEntity.ok(response)
+    }
+
+    @Operation(
+        summary = "알림 모두 읽음 처리",
+        description = """
+            로그인한 사용자가 받은 안 읽은 알림을 한 번에 모두 읽음 처리한다.
+
+            - 안 읽은 알림이 없어도 200으로 같은 형태를 돌려준다(`updatedCount: 0`).
+            - 지운 알림은 건드리지 않는다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "처리 성공"),
+    )
+    @PatchMapping("/read-all")
+    fun markAllAsRead(
+        @AuthenticationPrincipal user: User,
+    ): ResponseEntity<NotificationReadAllResponse> {
+        val response = notificationService.markAllAsRead(user)
+        return ResponseEntity.ok(response)
+    }
+
+    @Operation(
+        summary = "알림 한 건 삭제",
+        description = """
+            알림 한 건을 지운다. 지운 알림은 목록과 `unreadCount`에서 빠진다.
+
+            - 본인의 알림만 지울 수 있다.
+            - 이미 지운 알림은 없는 알림과 같게 404다. 지운 알림의 푸시를 눌러 읽음 처리(`PATCH /notification/{notificationId}/read`)해도 404다.
+            - 지워도 같은 택배의 방치 재알림·대리 수령인 지정 알림이 다시 가지는 않는다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "204", description = "삭제 성공"),
+        ApiResponse(
+            responseCode = "403",
+            description = "본인의 알림이 아님",
+            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "존재하지 않거나 이미 지운 알림",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "해당 알림을 찾을 수 없습니다."}""")],
+                ),
+            ],
+        ),
+    )
+    @DeleteMapping("/{notificationId}")
+    fun deleteNotification(
+        @AuthenticationPrincipal user: User,
+        @Parameter(description = "알림 ID", example = "1")
+        @PathVariable
+        notificationId: Long,
+    ): ResponseEntity<Void> {
+        notificationService.delete(user, notificationId)
+        return ResponseEntity.noContent().build()
+    }
+
+    @Operation(
+        summary = "알림 여러 건·전체 삭제",
+        description = """
+            로그인한 사용자가 받은 알림을 지운다.
+
+            - 본문 없이(또는 `notificationIds` 없이) 보내면 받은 알림을 **모두** 지운다.
+            - `notificationIds`를 보내면 그 알림만 지운다(1~100개). 본인 알림이 아니거나 이미 지운 ID는 오류 없이 건너뛰고, `deletedCount`에 들어가지 않는다.
+            - 지워도 같은 택배의 방치 재알림·대리 수령인 지정 알림이 다시 가지는 않는다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "삭제 성공 (지운 알림이 없어도 200)"),
+        ApiResponse(
+            responseCode = "400",
+            description = "`notificationIds`가 비었거나 100개를 넘음, 또는 요청 본문을 JSON으로 읽을 수 없음",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "지울 알림은 1개 이상 100개 이하로 선택해 주세요."}""")],
+                ),
+            ],
+        ),
+    )
+    @DeleteMapping
+    fun deleteNotifications(
+        @AuthenticationPrincipal user: User,
+        @RequestBody(required = false) @Valid request: NotificationDeleteRequest?,
+    ): ResponseEntity<NotificationDeleteResponse> {
+        val response = notificationService.deleteAll(user, request?.notificationIds)
         return ResponseEntity.ok(response)
     }
 
