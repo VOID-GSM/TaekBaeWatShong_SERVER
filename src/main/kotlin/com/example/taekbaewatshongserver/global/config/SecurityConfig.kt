@@ -72,6 +72,7 @@ class SecurityConfig(
                 // 키오스크 계정이 쓰는 API. 메서드 보안(@PreAuthorize)은 그대로 따로 건다.
                 it.requestMatchers(HttpMethod.PATCH, "/parcel/kiosk/scan").authenticated()
                 it.requestMatchers(HttpMethod.POST, "/parcel/kiosk/alerts").authenticated()
+                it.requestMatchers(HttpMethod.DELETE, "/parcel/kiosk/session").authenticated()
                 it.requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
                 it.anyRequest().access(authenticatedExceptKiosk())
             }
