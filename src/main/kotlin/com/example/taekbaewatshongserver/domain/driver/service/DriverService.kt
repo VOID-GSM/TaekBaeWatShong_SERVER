@@ -36,11 +36,14 @@ class DriverService(
     }
 
     @Transactional
-    fun scan(user: User, request: DriverQrScanRequest): DriverQrScanResponse {
-        val driver = driverRepository.findByQrToken(request.qrToken)
+    fun scan(user: User, request: DriverQrScanRequest): DriverQrScanResponse = DriverQrScanResponse.from(recordScan(user, request.qrToken))
+
+    /** 관리자 앱과 키오스크가 같은 규칙으로 기사를 찾고 스캔 기록을 남긴다. 키오스크에서는 [user]가 키오스크 계정이다. */
+    @Transactional
+    fun recordScan(user: User, qrToken: String): DriverScanLog {
+        val driver = driverRepository.findByQrToken(qrToken)
             ?: throw DriverException.NotFound()
 
-        val log = driverScanLogRepository.save(DriverScanLog(driver = driver, scannedBy = user))
-        return DriverQrScanResponse.from(log)
+        return driverScanLogRepository.save(DriverScanLog(driver = driver, scannedBy = user))
     }
 }
