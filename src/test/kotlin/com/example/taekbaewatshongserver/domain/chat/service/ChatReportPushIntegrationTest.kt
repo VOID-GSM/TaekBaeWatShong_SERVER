@@ -10,6 +10,7 @@ import com.example.taekbaewatshongserver.domain.notification.service.ExpoPushCli
 import com.example.taekbaewatshongserver.domain.notification.service.ExpoPushMessage
 import com.example.taekbaewatshongserver.domain.notification.service.ExpoPushTicket
 import com.example.taekbaewatshongserver.domain.notification.service.NotificationSettingService
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.report.dto.request.ReportProgressUpdateRequest
 import com.example.taekbaewatshongserver.domain.report.entity.Report
@@ -164,7 +165,7 @@ class ChatReportPushIntegrationTest @Autowired constructor(
         val student = newUser(Role.STUDENT)
         val token = tokenOf(student)
         val report = tx {
-            val parcel = Parcel(deliveryCompany = "CJ", invoiceNumber = "P$runId", alias = "운동화", owner = entityManager.getReference(User::class.java, student.id))
+            val parcel = Parcel(deliveryCompany = "CJ", invoiceNumber = InvoiceNumber.from("P$runId"), alias = "운동화", owner = entityManager.getReference(User::class.java, student.id))
                 .also { entityManager.persist(it) }
             Report(
                 parcel = parcel,
