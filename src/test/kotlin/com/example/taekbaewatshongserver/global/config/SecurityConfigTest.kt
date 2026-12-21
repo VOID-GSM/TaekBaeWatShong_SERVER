@@ -3,6 +3,7 @@ package com.example.taekbaewatshongserver.global.config
 import com.example.taekbaewatshongserver.domain.kiosk.controller.KioskAlertController
 import com.example.taekbaewatshongserver.domain.kiosk.controller.KioskSessionController
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResponse
+import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResult
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertListResponse
 import com.example.taekbaewatshongserver.domain.kiosk.service.KioskAlertService
 import com.example.taekbaewatshongserver.domain.kiosk.service.KioskSessionService
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.eq
+import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.reset
 import org.mockito.Mockito.verify
@@ -191,7 +193,7 @@ class SecurityConfigTest {
     @Test
     fun `키오스크 기록 API 3개는 모두 학생생활안전부 관리자를 통과시킨다`() {
         givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
-        `when`(kioskAlertService.createAlert(any(), any())).thenReturn(KioskAlertCreateResponse(id = 1L))
+        `when`(kioskAlertService.createAlert(any(), any(), any())).thenReturn(KioskAlertCreateResult(KioskAlertCreateResponse(id = 1L), created = true))
         `when`(kioskAlertService.getAlerts()).thenReturn(KioskAlertListResponse(alerts = emptyList()))
         `when`(kioskAlertService.getAlertImage(1L)).thenReturn(JPEG_BYTES)
         val token = validToken(ADMIN_ID)
@@ -206,7 +208,7 @@ class SecurityConfigTest {
         mockMvc.get(KIOSK_ALERT_IMAGE) { header("Authorization", "Bearer $token") }
             .andExpect { status { isOk() } }
 
-        verify(kioskAlertService).createAlert(any(), eq("2026-12-16T14:30:00"))
+        verify(kioskAlertService).createAlert(any(), eq("2026-12-16T14:30:00"), isNull())
         verify(kioskAlertService).getAlerts()
         verify(kioskAlertService).getAlertImage(1L)
     }
@@ -214,7 +216,7 @@ class SecurityConfigTest {
     @Test
     fun `키오스크 계정은 기록을 올릴 수만 있고 목록과 사진은 볼 수 없다`() {
         givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
-        `when`(kioskAlertService.createAlert(any(), any())).thenReturn(KioskAlertCreateResponse(id = 1L))
+        `when`(kioskAlertService.createAlert(any(), any(), any())).thenReturn(KioskAlertCreateResult(KioskAlertCreateResponse(id = 1L), created = true))
         val token = validToken(KIOSK_ADMIN_ID)
 
         mockMvc.multipart(KIOSK_ALERTS) {
@@ -227,7 +229,7 @@ class SecurityConfigTest {
                 .andExpect { status { isForbidden() } }
         }
 
-        verify(kioskAlertService).createAlert(any(), eq("2026-12-16T14:30:00"))
+        verify(kioskAlertService).createAlert(any(), eq("2026-12-16T14:30:00"), isNull())
         verifyNoMoreInteractions(kioskAlertService)
     }
 

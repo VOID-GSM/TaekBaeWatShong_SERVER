@@ -13,4 +13,6 @@ data class NotificationCreatedEvent(
     val type: NotificationType,
     val title: String,
     val message: String,
+    /** 분실 신고 알림일 때 푸시를 눌러 신고 화면으로 가도록 담는다. 알림 목록에는 저장하지 않는다. */
+    val reportId: Long? = null,
 )

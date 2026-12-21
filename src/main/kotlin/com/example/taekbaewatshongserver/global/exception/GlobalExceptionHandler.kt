@@ -7,6 +7,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.MultipartException
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
@@ -64,4 +65,11 @@ class GlobalExceptionHandler {
     fun handleMaxUploadSizeExceededException(e: MaxUploadSizeExceededException): ResponseEntity<Map<String, String>> = ResponseEntity
         .status(HttpStatus.PAYLOAD_TOO_LARGE)
         .body(mapOf("message" to "파일 크기는 2MB 이하여야 합니다."))
+
+    // 경계 문자열이 없거나 본문이 잘린 multipart 요청. 컨트롤러 호출 전 파싱 단계에서 나므로 서버 오류(500)가 아니라 요청 오류로 돌려준다.
+    // 크기 초과(MaxUploadSizeExceededException)도 이 예외의 하위 타입이지만, 더 구체적인 위 핸들러가 먼저 선택된다.
+    @ExceptionHandler(MultipartException::class)
+    fun handleMultipartException(e: MultipartException): ResponseEntity<Map<String, String>> = ResponseEntity
+        .status(HttpStatus.BAD_REQUEST)
+        .body(mapOf("message" to "multipart 요청 형식이 올바르지 않습니다."))
 }

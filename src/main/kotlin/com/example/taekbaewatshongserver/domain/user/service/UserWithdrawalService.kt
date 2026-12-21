@@ -117,7 +117,8 @@ class UserWithdrawalService(
         if (locked.provider != AuthProvider.LOCAL && adminBootstrap.isBootstrapEmail(locked.email)) {
             throw UserException.InviteCodeIssuer()
         }
-        if (activeAdmins.none { it.id != userId }) {
+        // 키오스크 계정은 관리자 API를 쓸 수 없으므로, 키오스크만 남으면 관리자가 없는 것과 같다. 키오스크 자신은 이 검사 대상이 아니다.
+        if (!locked.isKiosk && activeAdmins.none { it.id != userId && !it.isKiosk }) {
             throw UserException.LastAdmin()
         }
         return locked

@@ -41,8 +41,12 @@ class Report(
     @Column(nullable = false)
     var updatedAt: LocalDateTime = LocalDateTime.now(),
 ) {
-    fun updateProgress(newProgress: ReportProgress) {
+    /** @return 상태가 실제로 바뀌었으면 true. 같은 상태면 수정 시각도 바꾸지 않는다. */
+    fun updateProgress(newProgress: ReportProgress): Boolean {
+        if (this.progress == newProgress) return false
+
         this.progress = newProgress
         this.updatedAt = LocalDateTime.now()
+        return true
     }
 }

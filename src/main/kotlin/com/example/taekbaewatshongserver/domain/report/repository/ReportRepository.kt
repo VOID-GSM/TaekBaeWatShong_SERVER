@@ -5,8 +5,10 @@ import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.report.entity.Report
 import com.example.taekbaewatshongserver.domain.report.entity.ReportProgress
 import com.example.taekbaewatshongserver.domain.user.entity.User
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
@@ -15,6 +17,14 @@ import java.time.LocalDateTime
 interface ReportRepository : JpaRepository<Report, Long> {
 
     fun existsByParcel(parcel: Parcel): Boolean
+
+    /**
+     * 처리 상태 변경과 상태 변경 알림 생성이 같은 신고를 차례로 다루도록 행을 잠가 읽는다.
+     * 택배·사용자 행까지 잠그지 않도록 연관은 fetch join하지 않는다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Report r where r.id = :id")
+    fun findByIdForUpdate(@Param("id") id: Long): Report?
 
     @EntityGraph(attributePaths = ["parcel", "chatRoom"])
     fun findAllByReporterOrderByCreatedAtDesc(reporter: User): List<Report>

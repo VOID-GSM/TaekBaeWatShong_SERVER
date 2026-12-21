@@ -2,12 +2,15 @@ package com.example.taekbaewatshongserver.domain.driver.service
 
 import com.example.taekbaewatshongserver.domain.driver.dto.request.DriverQrCreateRequest
 import com.example.taekbaewatshongserver.domain.driver.dto.request.DriverQrScanRequest
+import com.example.taekbaewatshongserver.domain.driver.dto.response.DriverParcelListResponse
 import com.example.taekbaewatshongserver.domain.driver.dto.response.DriverQrCreateResponse
 import com.example.taekbaewatshongserver.domain.driver.dto.response.DriverQrScanResponse
 import com.example.taekbaewatshongserver.domain.driver.entity.Driver
 import com.example.taekbaewatshongserver.domain.driver.entity.DriverScanLog
 import com.example.taekbaewatshongserver.domain.driver.repository.DriverRepository
 import com.example.taekbaewatshongserver.domain.driver.repository.DriverScanLogRepository
+import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
+import com.example.taekbaewatshongserver.domain.parcel.service.KnownDeliveryCompany
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.DriverException
 import com.example.taekbaewatshongserver.global.qr.QrImageGenerator
@@ -20,6 +23,7 @@ import java.util.UUID
 class DriverService(
     private val driverRepository: DriverRepository,
     private val driverScanLogRepository: DriverScanLogRepository,
+    private val parcelRepository: ParcelRepository,
 ) {
 
     @Transactional
@@ -45,5 +49,19 @@ class DriverService(
             ?: throw DriverException.NotFound()
 
         return driverScanLogRepository.save(DriverScanLog(driver = driver, scannedBy = user))
+    }
+
+    /**
+     * 택배와 기사를 잇는 정보가 없으므로, 기사와 같은 택배사의 택배 중 도착 스캔이 필요한 것을 그 기사의 택배로 본다.
+     * 택배사 이름은 자유 입력이라 [KnownDeliveryCompany.isSame]으로 비교한다.
+     */
+    fun getParcels(driverId: Long): DriverParcelListResponse {
+        val driver = driverRepository.findById(driverId)
+            .orElseThrow { DriverException.NotFound("존재하지 않는 택배기사입니다.") }
+
+        val parcels = parcelRepository.findAllAwaitingArrivalScan()
+            .filter { KnownDeliveryCompany.isSame(it.deliveryCompany, driver.deliveryCompany) }
+
+        return DriverParcelListResponse.of(driver, parcels)
     }
 }
