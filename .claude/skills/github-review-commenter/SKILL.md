@@ -18,7 +18,7 @@ Leave a comment when the answer is yes:
 | The code is wrong for a concrete input | It differs from how you would have written it |
 | A convention in this codebase is violated | A general best practice that this codebase does not follow anywhere |
 | A failure path is unhandled or returns the wrong status | Naming that is merely not your preference |
-| A security or access rule is missing or wrong | Formatting a linter would catch — there is no linter here, but this is still noise |
+| A security or access rule is missing or wrong | Formatting that ktlint already catches — CI runs `ktlintCheck` first |
 | A boundary between layers disagrees | Something already flagged in another comment |
 | Something is genuinely unclear and you need an answer | A restatement of what the diff obviously does |
 
@@ -33,7 +33,7 @@ Ordered by how often they actually break things here. See the `spring-qa-verify`
 1. **`@AuthenticationPrincipal` type** — `JwtAuthenticationFilter` sets the raw `User`; OAuth2 sets `UserPrincipal`. A mismatch injects `null`, so it surfaces as an NPE, not a 401. Highest-value single check.
 2. **Missing `@Transactional` on a write method.** The class default is `readOnly = true`; a write without the override is silently discarded — no exception, no log.
 3. **`ROLE_` prefix inside `hasRole` / `hasAnyRole`.** Fails closed, so it will not show up in testing.
-4. **Exceptions with no `@ResponseStatus`,** or a `@ResponseStatus` disagreeing with the `status` property. With no `@RestControllerAdvice`, the thrown type *is* the status; a bare `RuntimeException` is a 500.
+4. **Exceptions the handler does not map.** `GlobalExceptionHandler` maps each sealed exception parent's `status` property; a new sealed class not registered there, or a bare `RuntimeException`, is a 500. Also: `@ApiResponses` docs that no longer match the thrown exception's status or message.
 5. **N+1** — a DTO `from()` factory dereferencing a `LAZY` association in a list endpoint.
 6. **Missing `OrderBy`** on a collection query. MySQL row order is otherwise unspecified.
 7. **Unsafe schema change under `ddl-auto: update`** — a rename orphans the old column, a non-null addition fails on a populated table.
@@ -69,7 +69,7 @@ Structure: what is wrong → why it matters → what to do. Concrete beats gener
 
 - `이거 좀 이상한 것 같아요` — 무엇이, 왜인지 없음
 - `트랜잭션 처리 필요` — 어디에 왜 필요한지 없음
-- `@Valid 붙여주세요` — 이 프로젝트엔 validation 의존성이 없어서 동작하지 않음
+- `@Valid 붙여주세요` — 어느 필드의 어떤 입력이 왜 문제인지 없음. 서비스에서 이미 같은 규칙을 검사한다면 중복 검증이 됨
 
 Tone: polite 해요체, direct about the problem, not about the person. Write `이 메서드는 ~합니다`, not `왜 이렇게 하셨나요`.
 
@@ -130,7 +130,7 @@ Use `--comment`. Do not use `--approve` or `--request-changes` unless the user e
 - <실행/검증하지 못한 항목과 이유>
 ```
 
-The last section matters here. `./gradlew build` runs only `contextLoads()` and needs a live MySQL plus six environment variables, so most runtime behavior cannot be verified by review. Say what you could not check rather than implying the whole PR was validated.
+The last section matters here. The Mockito unit tests stub the layer below, and the integration tests that exercise real wiring need a live MySQL plus every environment variable `application.yml` reads without a default, so most runtime behavior cannot be verified by review. Say what you could not check rather than implying the whole PR was validated.
 
 ## Rules
 

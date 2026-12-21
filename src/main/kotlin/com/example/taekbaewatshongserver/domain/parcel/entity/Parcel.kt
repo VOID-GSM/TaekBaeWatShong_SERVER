@@ -20,8 +20,7 @@ class Parcel(
     @Column(nullable = false)
     val deliveryCompany: String,
 
-    @Column(nullable = false, unique = true)
-    val invoiceNumber: String,
+    invoiceNumber: InvoiceNumber,
 
     @Column(nullable = false)
     var alias: String,
@@ -62,6 +61,11 @@ class Parcel(
     @Enumerated(EnumType.STRING)
     var arrivalSource: ArrivalSource? = null,
 ) {
+    // InvoiceNumber를 거쳐 생성되므로 하이픈·공백이 섞인 값은 저장되지 않는다.
+    // DB에서 읽을 때는 kotlin-jpa가 만든 인자 없는 생성자를 쓰고 이 초기화식은 실행되지 않아, 정규화 이전에 저장된 행도 예외 없이 읽힌다.
+    @Column(nullable = false, unique = true)
+    val invoiceNumber: String = invoiceNumber.value
+
     /** 보여 줄 배송 단계. 도착 처리된 택배는 택배사 조회 결과와 관계없이 배송 완료다. */
     val currentDeliveryStage: DeliveryStage?
         get() = if (status == ParcelStatus.PENDING) deliveryStage else DeliveryStage.DELIVERED
@@ -150,13 +154,26 @@ class Parcel(
         const val OVERDUE_HOURS = 24L
 
         /**
-         * 카메라·스캐너로 읽은 값과 직접 입력한 값이 같은 택배를 가리키도록 공백과 하이픈을 지운다.
+         * 카메라·스캐너로 읽은 값과 직접 입력한 값이 같은 택배를 가리키도록 공백, 하이픈, 보이지 않는 서식 문자를 지운다.
          * 지우고 나서 남는 값이 없으면 400으로 거부한다.
          */
-        fun normalizeInvoiceNumber(raw: String): String = raw.filterNot { it.isWhitespace() || it.isDash() }
+        fun normalizeInvoiceNumber(raw: String): String = stripInvoiceNumber(raw)
             .ifEmpty { throw ParcelException.InvalidInvoice("운송장 번호를 입력해 주세요.") }
 
+        /**
+         * [normalizeInvoiceNumber]와 같은 규칙으로 지우기만 하고, 남는 값이 없어도 예외를 던지지 않는다.
+         * 정규화 이전에 저장된 행을 정리할 때 빈 값을 건너뛰려고 쓴다.
+         */
+        fun stripInvoiceNumber(raw: String): String = buildString {
+            raw.codePoints().forEach { if (!it.isStripped()) appendCodePoint(it) }
+        }
+
+        // 복사한 값이나 바코드 payload에는 제로폭 공백(U+200B)·BOM(U+FEFF)·soft hyphen(U+00AD) 같은 서식 문자(Cf)가 섞여 들어온다.
+        // 서식 문자와 대시는 보조 평면에도 있어서(U+E0001, U+10EAD 등) Char가 아니라 코드 포인트로 본다. 공백은 모두 BMP 문자다.
         // 쇼핑몰에서 복사하거나 IME로 입력하면 en dash(–), 전각 하이픈(－), 마이너스 기호(−)가 섞여 들어온다.
-        private fun Char.isDash(): Boolean = category == CharCategory.DASH_PUNCTUATION || this == '−'
+        private fun Int.isStripped(): Boolean = when (Character.getType(this).toByte()) {
+            Character.FORMAT, Character.DASH_PUNCTUATION -> true
+            else -> this == '−'.code || (Character.isBmpCodePoint(this) && toChar().isWhitespace())
+        }
     }
 }

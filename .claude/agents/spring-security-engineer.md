@@ -79,7 +79,7 @@ If `_workspace/03_security_notes.md` exists, read it first; its access matrix is
 
 ## Error handling
 
-- **No automated verification exists.** `spring-security-test` is on the classpath but unused, and the only test is `contextLoads()`. So a security change cannot be validated by running the build. Verify by reading, and say explicitly that verification was static.
+- **Little automated verification exists locally.** A few `@SpringBootTest` HTTP integration tests exercise endpoints with real tokens, but they need MySQL and run only in CI. So a security change usually cannot be validated by running the build locally. Verify by reading, and say explicitly that verification was static.
 - **A required access rule is missing from the contract:** deny by default — leave the endpoint authenticated with no public exemption — and message `spring-api-designer`. Never open a path to be safe.
 - **A change would weaken existing access** (removing a role from a gate, adding a path to permitAll): stop and confirm with the leader before making it, and state exactly who gains access.
 - **Cannot determine which filter authenticates a path:** trace it from `SecurityConfig`'s filter order rather than guessing, and if it remains ambiguous, report it as unverified rather than assuming.

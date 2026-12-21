@@ -9,10 +9,11 @@ Verification for a layered Spring server. The defects that actually reach produc
 
 ## Why the build is not the check
 
-`./gradlew build` runs exactly one test: `TaekBaeWatShongServerApplicationTests.contextLoads()`. And it boots the full Spring context, so it requires a reachable MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (≥32 bytes), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Two consequences:
+Most tests under `src/test` are Mockito unit tests that stub the layer below — they pass even when the seam between two layers is broken. The tests that boot the whole application (`contextLoads()` and every `@SpringBootTest` whose `classes =` is absent or names `TaekBaeWatShongServerApplication`, such as `ChatbotHttpIntegrationTest` and `ParcelTrackingIntegrationTest`) require a reachable MySQL plus every environment variable `application.yml` reads without a default (currently 12 — the `env` block of `.github/workflows/ci-cd.yml` is the list; `APPLE_PRIVATE_KEY` must be a valid P-256 key, so reuse the CI one). Slice tests such as `WebSocketConfigTest` and `TaskExecutionConfigTest` (`@SpringBootTest(classes = [<Test>.TestApplication::class])` with their own `properties` and `@MockBean`s) need neither and run locally — run them whenever `WebSocketConfig`, `TaskExecutionConfig`, or `StompAuthChannelInterceptor` changes. Two consequences for the whole-application tests:
 
-- If those are unavailable, the build fails for reasons unrelated to the change. **Report that as "could not verify", never as a code failure and never as a pass.**
-- If they are available and it passes, all that was proven is that the context loads. No endpoint was called, no role was checked, no query was executed against real data.
+- If those are unavailable, the whole-application tests fail for reasons unrelated to the change — **report only those as "could not verify", never as a code failure and never as a pass.** `./gradlew test` runs them together with everything else, so check which tests failed in `build/reports/tests/`, or run the unit tests alone with `./gradlew test --tests '<Class>'`. A failing Mockito unit test or slice test is a real failure, never "could not verify".
+- Run them only against a disposable local MySQL (e.g. `docker run -e MYSQL_ROOT_PASSWORD=test -e MYSQL_DATABASE=taekbaewatshong -p 3306:3306 mysql:8.0`, matching CI). **Never point `DB_URL` at the development or production database:** the integration tests write and delete rows, `InvoiceNumberBackfillIntegrationTest` rewrites every parcel's invoice number, and `ddl-auto: update` alters the schema as soon as the context boots.
+- If they are available and pass, only the paths those tests exercise were proven. Check whether the changed endpoint, role, or query is actually among them before counting it as verified.
 
 Kotlin's compiler catches more than a dynamically typed stack would — a controller calling a service method with the wrong argument types will not compile. What it cannot catch is everything below.
 
@@ -56,10 +57,14 @@ Also verify the `from()` factory maps **every** constructor parameter, and that 
 |---|---|
 | every `throw` on the code path | the contract's failure table |
 
-Because there is no `@RestControllerAdvice`, **the thrown type is the HTTP status.** Verify for each throw:
+`GlobalExceptionHandler` (`@RestControllerAdvice`) maps each sealed exception parent to its `status` property with a `{ "message" }` body. **The thrown type decides the status only if the handler knows that type.** Verify for each throw:
 
-- The exception class carries a `@ResponseStatus`, or it will surface as 500. A bare `RuntimeException`, `IllegalArgumentException`, or `IllegalStateException` from a service is a 500 — flag it.
-- The `@ResponseStatus` value and the `status` constructor argument **agree**. `ParcelException` passes the status twice; if they disagree the annotation wins and the property lies. This cannot fail any test.
+- The exception's sealed parent has an `@ExceptionHandler` in `GlobalExceptionHandler`; a newly added sealed class that is not registered there is a 500. A bare `RuntimeException`, `IllegalArgumentException`, or `IllegalStateException` from a service is a 500 — flag it.
+- The subclass passes the status the contract promises as its `status` argument, and its default message matches the documented example. This cannot fail a unit test that only checks the exception type.
+- The thrown type belongs to the aggregate whose endpoint throws it (a report endpoint throws `ReportException`, not `ParcelException`).
+- `ResponseStatusException` bypasses the handler and returns Spring's default error body without the reason text — if the contract documents a `{ "message" }` body for that path, it is wrong.
+- Bean-validation failures (`@Valid`) become 400 `{ "message" }` and run **before** `@PreAuthorize`; a check moved from the DTO into the service runs **after** it, so an unauthorized caller gets 403 instead of 400. Confirm the docs state whichever order the code has.
+- Every `@ApiResponses` entry on the controller matches a row in the contract and a real throw (status, body schema `ErrorResponse` vs `DefaultErrorResponse`, example text). Docs drift is invisible to the build.
 - Every failure row in the contract has a matching throw, and every throw has a matching row. A throw with no row is undocumented behavior; a row with no throw is a promise the code does not keep.
 
 Watch for exceptions escaping from a layer that has no mapping: `trackingService` turns its failures into `TrackingResult.Unavailable`, but an uncaught `RestClient` exception elsewhere becomes a 500.
