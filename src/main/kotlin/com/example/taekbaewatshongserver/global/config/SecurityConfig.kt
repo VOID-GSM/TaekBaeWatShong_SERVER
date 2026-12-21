@@ -74,6 +74,9 @@ class SecurityConfig(
                 it.requestMatchers(HttpMethod.POST, "/parcel/kiosk/alerts").authenticated()
                 it.requestMatchers(HttpMethod.DELETE, "/parcel/kiosk/session").authenticated()
                 it.requestMatchers(HttpMethod.POST, "/parcel/kiosk/driver/scan").authenticated()
+                it.requestMatchers(HttpMethod.POST, "/parcel/kiosk/claimer/scan").authenticated()
+                it.requestMatchers(HttpMethod.GET, "/parcel/kiosk/claimable").authenticated()
+                it.requestMatchers(HttpMethod.PATCH, "/parcel/kiosk/claim").authenticated()
                 it.requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
                 it.anyRequest().access(authenticatedExceptKiosk())
             }
