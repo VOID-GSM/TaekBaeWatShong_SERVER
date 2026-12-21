@@ -23,6 +23,10 @@ sealed class KioskException(
         message: String = "사건 ID(eventId)는 64자 이하여야 합니다.",
     ) : KioskException(HttpStatus.BAD_REQUEST, message)
 
+    class InvalidSession(
+        message: String = "키오스크 세션이 없거나 만료되었습니다. QR을 다시 스캔해 주세요.",
+    ) : KioskException(HttpStatus.UNAUTHORIZED, message)
+
     class NotFound(
         message: String = "존재하지 않거나 보관 기간이 지난 기록입니다.",
     ) : KioskException(HttpStatus.NOT_FOUND, message)

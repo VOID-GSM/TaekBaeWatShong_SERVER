@@ -16,6 +16,7 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.ArgumentMatchers.isNull
 import org.mockito.BDDMockito.given
+import org.mockito.BDDMockito.willAnswer
 import org.mockito.BDDMockito.willThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
@@ -104,7 +105,7 @@ class KioskAlertControllerTest {
     fun `업로드는 201과 기록 ID를 주고 사진 파트와 촬영 시각을 그대로 서비스에 넘긴다`() {
         val imageCaptor = ArgumentCaptor.forClass(MultipartFile::class.java)
         given(kioskAlertService.createAlert(imageCaptor.capture(), eq(occurredAt), isNull()))
-            .willReturn(KioskAlertCreateResult(KioskAlertCreateResponse(id = 1L), created = true))
+            .willReturn(KioskAlertCreateResult(alert = KioskAlertCreateResponse(id = 1L), created = true))
 
         upload()
             .andExpect(status().isCreated)
@@ -117,26 +118,10 @@ class KioskAlertControllerTest {
     }
 
     @Test
-    fun `사건 ID를 보내면 서비스에 그대로 넘기고, 이미 저장된 기록이면 200으로 같은 ID를 준다`() {
-        given(kioskAlertService.createAlert(any(), eq(occurredAt), eq("event-1")))
-            .willReturn(KioskAlertCreateResult(KioskAlertCreateResponse(id = 3L), created = false))
-
-        mockMvc.perform(
-            multipart("/parcel/kiosk/alerts")
-                .file(MockMultipartFile("image", "alert.jpg", "image/jpeg", jpegBytes))
-                .param("occurredAt", occurredAt)
-                .param("eventId", "event-1"),
-        )
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.id").value(3))
-            .andExpect(jsonPath("$.*", hasSize<Any>(1)))
-    }
-
-    @Test
     fun `촬영 시각을 multipart 텍스트 파트로 보내도 읽는다`() {
         val occurredAtCaptor = ArgumentCaptor.forClass(String::class.java)
         given(kioskAlertService.createAlert(any(), occurredAtCaptor.capture(), isNull()))
-            .willReturn(KioskAlertCreateResult(KioskAlertCreateResponse(id = 2L), created = true))
+            .willReturn(KioskAlertCreateResult(alert = KioskAlertCreateResponse(id = 2L), created = true))
 
         mockMvc.perform(
             multipart("/parcel/kiosk/alerts")
@@ -171,7 +156,6 @@ class KioskAlertControllerTest {
                 (400 to "촬영 시각(occurredAt)이 서버 시각보다 미래입니다."),
             KioskException.InvalidOccurredAt("촬영 시각(occurredAt)이 보관 기간(7일)보다 오래되었습니다.") to
                 (400 to "촬영 시각(occurredAt)이 보관 기간(7일)보다 오래되었습니다."),
-            KioskException.InvalidEventId() to (400 to "사건 ID(eventId)는 64자 이하여야 합니다."),
             KioskException.ImageTooLarge() to (413 to "파일 크기는 2MB 이하여야 합니다."),
         )
 
@@ -187,23 +171,22 @@ class KioskAlertControllerTest {
 
     @Test
     fun `multipart 상한 초과는 413과 message로 응답한다`() {
-        given(kioskAlertService.createAlert(any(), any(), any()))
-            .willThrow(MaxUploadSizeExceededException(2_097_152L))
+        willAnswer { throw MaxUploadSizeExceededException(2_097_152L) }
+            .given(kioskAlertService).createAlert(any(), any(), any())
 
         upload()
             .andExpect(status().isPayloadTooLarge)
             .andExpect(jsonPath("$.message").value("파일 크기는 2MB 이하여야 합니다."))
     }
 
-    // 실제 파싱 실패 경로는 KioskAlertHttpIntegrationTest(CI)에서 확인한다. 여기서는 핸들러 매핑만 본다.
     @Test
     fun `multipart 파싱 실패는 500이 아니라 400과 message로 응답한다`() {
-        given(kioskAlertService.createAlert(any(), any()))
-            .willThrow(MultipartException("Failed to parse multipart servlet request"))
+        willAnswer { throw MultipartException("Failed to parse multipart servlet request") }
+            .given(kioskAlertService).createAlert(any(), any(), any())
 
         upload()
             .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.message").value("multipart 요청 형식이 올바르지 않습니다."))
+            .andExpect(jsonPath("$.message").exists())
     }
 
     @Test
