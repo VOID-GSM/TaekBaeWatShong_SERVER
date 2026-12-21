@@ -3,6 +3,7 @@ package com.example.taekbaewatshongserver.domain.parcel.controller
 import com.example.taekbaewatshongserver.domain.driver.entity.Driver
 import com.example.taekbaewatshongserver.domain.notification.entity.NotificationType
 import com.example.taekbaewatshongserver.domain.parcel.entity.ArrivalSource
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
@@ -78,7 +79,7 @@ class ParcelBulkArrivalHttpIntegrationTest @Autowired constructor(
     ): Parcel = tx {
         Parcel(
             deliveryCompany = deliveryCompany,
-            invoiceNumber = "B$runId$suffix",
+            invoiceNumber = InvoiceNumber.from("B$runId$suffix"),
             alias = "운동화",
             owner = entityManager.getReference(User::class.java, owner.id),
             status = status,

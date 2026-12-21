@@ -4,6 +4,7 @@ import com.example.taekbaewatshongserver.domain.driver.entity.Driver
 import com.example.taekbaewatshongserver.domain.driver.repository.DriverRepository
 import com.example.taekbaewatshongserver.domain.driver.repository.DriverScanLogRepository
 import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
@@ -27,7 +28,7 @@ class DriverServiceTest {
     private fun parcel(id: Long, deliveryCompany: String, stage: DeliveryStage? = null) = Parcel(
         id = id,
         deliveryCompany = deliveryCompany,
-        invoiceNumber = "INV$id",
+        invoiceNumber = InvoiceNumber.from("INV$id"),
         alias = "운동화",
         owner = owner,
         deliveryStage = stage,

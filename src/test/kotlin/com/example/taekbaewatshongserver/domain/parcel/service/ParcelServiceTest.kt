@@ -444,9 +444,9 @@ class ParcelServiceTest {
         val carrierArrived = parcel(2L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
         val arrivedAt = carrierArrived.arrivedAt
         val claimed = parcel(3L, ParcelStatus.CLAIMED)
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(pending)
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV2")).thenReturn(carrierArrived)
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV3")).thenReturn(claimed)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(pending)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV2"))).thenReturn(carrierArrived)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV3"))).thenReturn(claimed)
 
         val response = service.completeParcelScans(
             ParcelBulkCompleteRequest(listOf("INV3", "INV-1", "INV1", "INV2", "NONE", " - "), Zone.B),
@@ -476,7 +476,7 @@ class ParcelServiceTest {
     fun `일괄 도착 처리 요청에 null 운송장이 섞여 오면 빈 운송장으로 실패 처리한다`() {
         @Suppress("UNCHECKED_CAST")
         val invoiceNumbers = listOf("INV1", null) as List<String>
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(parcel(1L, ParcelStatus.PENDING))
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(parcel(1L, ParcelStatus.PENDING))
 
         val response = service.completeParcelScans(ParcelBulkCompleteRequest(invoiceNumbers))
 
@@ -489,7 +489,7 @@ class ParcelServiceTest {
         service.completeParcelScans(ParcelBulkCompleteRequest(listOf("C3", "A-1", "B2", "A1")))
 
         val order = inOrder(parcelRepository)
-        listOf("A1", "B2", "C3").forEach { order.verify(parcelRepository).findByInvoiceNumberForUpdate(it) }
+        listOf("A1", "B2", "C3").forEach { order.verify(parcelRepository).findByInvoiceNumberForUpdate(InvoiceNumber.from(it)) }
         verifyNoMoreInteractions(parcelRepository)
     }
 
@@ -497,9 +497,9 @@ class ParcelServiceTest {
     fun `일괄 도착 처리는 운송장마다 따로 커밋해 잠금을 얻지 못한 운송장만 실패시킨다`() {
         val first = parcel(1L, ParcelStatus.PENDING)
         val third = parcel(3L, ParcelStatus.PENDING)
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV1")).thenReturn(first)
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV2")).thenThrow(CannotAcquireLockException("Lock wait timeout exceeded"))
-        `when`(parcelRepository.findByInvoiceNumberForUpdate("INV3")).thenReturn(third)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(first)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV2"))).thenThrow(CannotAcquireLockException("Lock wait timeout exceeded"))
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV3"))).thenReturn(third)
 
         val response = service.completeParcelScans(ParcelBulkCompleteRequest(listOf("INV1", "INV2", "INV3")))
 
