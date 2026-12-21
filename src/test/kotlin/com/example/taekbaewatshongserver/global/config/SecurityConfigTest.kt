@@ -12,18 +12,21 @@ import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
+import com.example.taekbaewatshongserver.global.security.JsonAuthenticationEntryPoint
 import com.example.taekbaewatshongserver.global.security.jwt.JwtTokenProvider
 import com.example.taekbaewatshongserver.global.security.oauth.AppleClientSecretGenerator
 import com.example.taekbaewatshongserver.global.security.oauth.AppleOAuth2Properties
 import com.example.taekbaewatshongserver.global.security.oauth.CustomOAuth2UserService
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationFailureHandler
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationSuccessHandler
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.reset
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
@@ -33,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.config.oauth2.client.CommonOAuth2Provider
@@ -41,6 +45,7 @@ import org.springframework.security.oauth2.client.registration.InMemoryClientReg
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.multipart
@@ -56,8 +61,10 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.context.WebApplicationContext
 import org.springframework.web.servlet.config.annotation.EnableWebMvc
+import java.time.LocalDateTime
 import java.util.Optional
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * 실제 [SecurityConfig] 필터 체인만 띄워 접근 규칙을 확인한다. 컨트롤러는 경로만 같은 대역이거나 서비스를 목으로 둔 실제 컨트롤러라 DB가 필요 없다.
@@ -77,6 +84,9 @@ class SecurityConfigTest {
     @Autowired
     private lateinit var kioskSessionService: KioskSessionService
 
+    @Autowired
+    private lateinit var oAuth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler
+
     private lateinit var mockMvc: MockMvc
 
     private val expiredToken = JwtTokenProvider(SECRET, -60_000L).createToken(USER_ID, "user@gsm.hs.kr")
@@ -84,7 +94,7 @@ class SecurityConfigTest {
 
     @BeforeEach
     fun setUp() {
-        reset(userRepository, kioskAlertService, kioskSessionService)
+        reset(userRepository, kioskAlertService, kioskSessionService, oAuth2AuthenticationFailureHandler)
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
     }
 
@@ -120,12 +130,51 @@ class SecurityConfigTest {
     }
 
     @Test
-    fun `허용 목록에 없는 경로는 만료 토큰이면 지금처럼 로그인 페이지로 302 리다이렉트된다`() {
-        mockMvc.post("/protected") { header("Authorization", "Bearer $expiredToken") }
-            .andExpect {
-                status { isFound() }
-                redirectedUrlPattern("**/login")
-            }
+    fun `허용 목록에 없는 경로는 토큰이 없거나 만료·위조면 리다이렉트 없이 401과 message 본문을 준다`() {
+        listOf(null, expiredToken, forgedToken, "not-a-jwt").forEach { token ->
+            mockMvc.post("/protected") { token?.let { header("Authorization", "Bearer $it") } }
+                .andExpectUnauthorized()
+        }
+    }
+
+    @Test
+    fun `탈퇴한 계정의 남은 액세스 토큰은 401이다`() {
+        givenUser(STUDENT_ID, Role.STUDENT).withdrawnAt = LocalDateTime.now()
+
+        mockMvc.post("/protected") { header("Authorization", "Bearer ${validToken(STUDENT_ID)}") }
+            .andExpectUnauthorized()
+    }
+
+    @Test
+    fun `DB에 없는 사용자의 토큰은 401이다`() {
+        mockMvc.post("/protected") { header("Authorization", "Bearer ${validToken(USER_ID)}") }
+            .andExpectUnauthorized()
+    }
+
+    @Test
+    fun `소셜 로그인 시작 경로는 401이 아니라 그대로 provider 인가 화면으로 302 리다이렉트된다`() {
+        mockMvc.get("/oauth2/authorization/google").andExpect {
+            status { isFound() }
+            redirectedUrlPattern("https://accounts.google.com/**")
+        }
+    }
+
+    @Test
+    fun `소셜 로그인 콜백은 401 진입점이 아니라 실패 핸들러로 간다`() {
+        mockMvc.get("/login/oauth2/code/google") {
+            param("code", "code")
+            param("state", "state")
+        }.andExpect { status { isOk() } }
+
+        val calledHandler = mockingDetails(oAuth2AuthenticationFailureHandler).invocations
+            .any { it.method.name == "onAuthenticationFailure" }
+        assertTrue(calledHandler, "실패 핸들러가 호출되지 않음")
+    }
+
+    @Test
+    fun `진입점을 지정했으므로 Spring 기본 로그인 페이지는 만들어지지 않는다`() {
+        val body = mockMvc.get("/login").andReturn().response.contentAsString
+        assertTrue("<form" !in body, body)
     }
 
     @Test
@@ -151,21 +200,15 @@ class SecurityConfigTest {
     }
 
     @Test
-    fun `챗봇 경로는 허용 목록에 없어 토큰 없이는 컨트롤러에 닿지 않고 로그인 페이지로 리다이렉트된다`() {
-        mockMvc.post("/chatbot/sessions").andExpect {
-            status { isFound() }
-            redirectedUrlPattern("**/login")
-        }
-        mockMvc.get("/chatbot/sessions/active").andExpect {
-            status { isFound() }
-            redirectedUrlPattern("**/login")
-        }
+    fun `챗봇 경로는 허용 목록에 없어 토큰 없이는 컨트롤러에 닿지 않고 401이다`() {
+        mockMvc.post("/chatbot/sessions").andExpectUnauthorized()
+        mockMvc.get("/chatbot/sessions/active").andExpectUnauthorized()
     }
 
     @Test
     fun `챗봇 경로는 서명이 틀린 토큰으로도 컨트롤러에 닿지 않는다`() {
         mockMvc.post("/chatbot/sessions") { header("Authorization", "Bearer $forgedToken") }
-            .andExpect { status { isFound() } }
+            .andExpectUnauthorized()
     }
 
     @Test
@@ -270,7 +313,7 @@ class SecurityConfigTest {
     }
 
     @Test
-    fun `키오스크 기록 경로는 허용 목록에 걸리지 않아 토큰이 없거나 위조면 컨트롤러 매핑 전에 로그인 페이지로 리다이렉트된다`() {
+    fun `키오스크 기록 경로는 허용 목록에 걸리지 않아 토큰이 없거나 위조면 컨트롤러 매핑 전에 401이다`() {
         listOf(null, forgedToken).forEach { token ->
             val results = listOf(
                 mockMvc.multipart(KIOSK_ALERTS) {
@@ -282,11 +325,8 @@ class SecurityConfigTest {
                 mockMvc.get(KIOSK_ALERT_IMAGE) { token?.let { header("Authorization", "Bearer $it") } },
             )
             results.forEach { result ->
-                result.andExpect {
-                    status { isFound() }
-                    redirectedUrlPattern("**/login")
-                }
-                // 메서드 보안(@PreAuthorize)도 익명 사용자에게 302를 주므로, 필터 단계에서 막혔다는 것은 핸들러가 정해지지 않았는지로 확인한다.
+                result.andExpectUnauthorized()
+                // 메서드 보안(@PreAuthorize)도 익명 사용자에게 401을 주므로, 필터 단계에서 막혔다는 것은 핸들러가 정해지지 않았는지로 확인한다.
                 assertNull(result.andReturn().handler)
             }
         }
@@ -335,14 +375,31 @@ class SecurityConfigTest {
     }
 
     @Test
-    fun `토큰이 없으면 키오스크용으로 연 경로도 지금처럼 로그인 페이지로 리다이렉트된다`() {
-        mockMvc.patch("/parcel/kiosk/scan").andExpect {
-            status { isFound() }
-            redirectedUrlPattern("**/login")
+    fun `토큰이 없거나 만료되면 키오스크용으로 연 경로도 401이다`() {
+        listOf(null, expiredToken).forEach { token ->
+            mockMvc.patch("/parcel/kiosk/scan") { token?.let { header("Authorization", "Bearer $it") } }
+                .andExpectUnauthorized()
+            mockMvc.get("/api/users/me") { token?.let { header("Authorization", "Bearer $it") } }
+                .andExpectUnauthorized()
         }
-        mockMvc.get("/api/users/me").andExpect {
-            status { isFound() }
-            redirectedUrlPattern("**/login")
+    }
+
+    @Test
+    fun `키오스크 계정이 키오스크 외 API를 부르면 401이 아니라 403이다`() {
+        givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+
+        mockMvc.post("/protected") { header("Authorization", "Bearer ${validToken(KIOSK_ADMIN_ID)}") }
+            .andExpect {
+                status { isForbidden() }
+                header { doesNotExist("WWW-Authenticate") }
+            }
+    }
+
+    @Test
+    fun `허용된 출처에서 온 요청의 401에도 CORS 헤더가 붙어 웹 앱이 상태 코드를 읽을 수 있다`() {
+        mockMvc.get("/api/users/me") { header("Origin", ALLOWED_ORIGIN) }.andExpect {
+            status { isUnauthorized() }
+            header { string("Access-Control-Allow-Origin", ALLOWED_ORIGIN) }
         }
     }
 
@@ -378,6 +435,14 @@ class SecurityConfigTest {
     }
 
     private fun validToken(id: Long) = JwtTokenProvider(SECRET, 60_000L).createToken(id, "u$id@gsm.hs.kr")
+
+    private fun ResultActionsDsl.andExpectUnauthorized(): ResultActionsDsl = andExpect {
+        status { isUnauthorized() }
+        header { doesNotExist("Location") }
+        header { string("WWW-Authenticate", "Bearer") }
+        content { contentTypeCompatibleWith(MediaType.APPLICATION_JSON) }
+        jsonPath("$.message") { value(JsonAuthenticationEntryPoint.MESSAGE) }
+    }
 
     @RestController
     class StubController {
@@ -441,9 +506,12 @@ class SecurityConfigTest {
         fun appleClientSecretGenerator(): AppleClientSecretGenerator = AppleClientSecretGenerator(AppleOAuth2Properties())
 
         @Bean
+        fun objectMapper(): ObjectMapper = ObjectMapper()
+
+        @Bean
         fun corsAllowedOrigins(): CorsAllowedOrigins = CorsAllowedOrigins("$ALLOWED_ORIGIN,http://localhost:3001")
 
-        // 운영처럼 등록이 둘이면 oauth2Login 진입점은 /login 이다.
+        // 운영처럼 등록이 둘이면 oauth2Login 기본 진입점은 /login 이다. 진입점을 따로 지정했으므로 그래도 401이 나와야 한다.
         @Bean
         fun clientRegistrationRepository(): ClientRegistrationRepository = InMemoryClientRegistrationRepository(
             CommonOAuth2Provider.GOOGLE.getBuilder("google").clientId("id").clientSecret("secret").build(),
