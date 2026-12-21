@@ -134,16 +134,17 @@ class ParcelService(
         val failed = mutableListOf<ParcelBulkCompleteResponse.FailedInvoice>()
 
         // 결과를 운송장 번호 순으로 돌려주고 같은 운송장을 한 번만 처리하도록 정규화한 값으로 모은다.
-        val invoiceNumbers = sortedSetOf<String>()
+        val invoiceNumbers = sortedSetOf<InvoiceNumber>(compareBy { it.value })
         request.invoiceNumbers.forEach { raw: String? ->
             try {
-                invoiceNumbers += Parcel.normalizeInvoiceNumber(raw.orEmpty())
+                invoiceNumbers += InvoiceNumber.from(raw.orEmpty())
             } catch (e: ParcelException.InvalidInvoice) {
                 failed += ParcelBulkCompleteResponse.FailedInvoice(raw.orEmpty(), ParcelBulkCompleteResponse.Reason.INVALID_INVOICE, e.message.orEmpty())
             }
         }
 
         invoiceNumbers.forEach { invoiceNumber ->
+            val normalized = invoiceNumber.value
             val result = try {
                 separateTransaction.execute {
                     parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)?.let { parcel ->
@@ -152,11 +153,11 @@ class ParcelService(
                     }
                 }
             } catch (e: ParcelException.InvalidStatus) {
-                failed += ParcelBulkCompleteResponse.FailedInvoice(invoiceNumber, ParcelBulkCompleteResponse.Reason.INVALID_STATUS, e.message.orEmpty())
+                failed += ParcelBulkCompleteResponse.FailedInvoice(normalized, ParcelBulkCompleteResponse.Reason.INVALID_STATUS, e.message.orEmpty())
                 return@forEach
             } catch (e: PessimisticLockingFailureException) {
                 failed += ParcelBulkCompleteResponse.FailedInvoice(
-                    invoiceNumber,
+                    normalized,
                     ParcelBulkCompleteResponse.Reason.LOCK_CONFLICT,
                     "다른 요청이 이 택배를 처리하고 있어 도착 처리하지 못했습니다. 다시 시도해 주세요.",
                 )
@@ -165,9 +166,9 @@ class ParcelService(
 
             if (result == null) {
                 failed += ParcelBulkCompleteResponse.FailedInvoice(
-                    invoiceNumber,
+                    normalized,
                     ParcelBulkCompleteResponse.Reason.NOT_FOUND,
-                    "해당 운송장 번호의 택배를 찾을 수 없습니다. ($invoiceNumber)",
+                    "해당 운송장 번호의 택배를 찾을 수 없습니다. ($normalized)",
                 )
             } else {
                 arrived += result
