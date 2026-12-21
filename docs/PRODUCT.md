@@ -17,6 +17,8 @@ Built by **VOID** (GSM). Organization: `VOID-GSM`.
 
 Both are separate frontends against this one server. They already have separate OAuth redirect targets: `app.oauth2.redirect-uri` (client, default port 3000) and `app.oauth2.admin-redirect-uri` (admin, default port 3001).
 
+A third client, the **parcel-locker kiosk** (택배함 키오스크), is a device rather than an app for people — see [Parcel-locker kiosk](#parcel-locker-kiosk-택배함-키오스크).
+
 ## Authentication
 
 **All login is Google OAuth.** Signup collects different fields per role:
@@ -77,6 +79,12 @@ Also on the main page:
 ### Parcel pickup (택배 회수)
 
 When a parcel has arrived, the pickup screen opens a **barcode scan view**. Scanning the parcel's invoice barcode marks it as picked up (가져간 택배).
+
+Pickup can also happen at the kiosk. There the person taking the parcel shows a **personal pickup QR** from the Client app:
+
+- The QR is valid for **5 minutes** and works **once**. Issuing a new one replaces the old one, so taking several parcels needs a new QR for each.
+- The owner may name **one delegate** (대리 수령인) per parcel — a friend who picks it up with their own QR. The delegate can decline. The delegate is notified when named, and the owner is notified when the delegate picks it up.
+- Delegate search matches part of a name (two characters or more) or a whole student number, and shows grade and class rather than the student number. People who blocked each other in chat do not appear.
 
 ### Lost-parcel report (분실 신고)
 
@@ -149,6 +157,31 @@ A page operated by delivery drivers with a **physical barcode scanner** (an off-
 
 This page exists so a driver can **mark many parcels arrived at once** rather than scanning each individually.
 
+## Parcel-locker kiosk (택배함 키오스크)
+
+A Raspberry Pi kiosk with a barcode scanner and a camera sits at the parcel locker. It signs in with a **dedicated kiosk account** — an admin whose admin type is KIOSK — not with a person's admin account. The account is stored on the device, so it may use only the kiosk's own functions.
+
+### Barcode scan
+
+The kiosk does not know a parcel's state, so one scan does whatever the state calls for:
+
+| Parcel state | Result of a scan |
+|--------------|------------------|
+| Not arrived | marks it arrived and records the zone |
+| Arrived from the carrier's tracking, but not yet scanned on site | records the first on-site scan and the zone |
+| Arrived and already scanned | asks for the pickup QR; with the QR of the owner or the owner's delegate, marks it picked up and records **who took it** |
+| Picked up | rejected — already picked up |
+
+A repeated arrival scan never turns into a pickup, because pickup always needs a QR.
+
+### Missed-scan alerts (미스캔 의심 기록)
+
+When the camera sees someone take a parcel without scanning it, the kiosk uploads **one photo and the time it was taken**. 학생생활안전부 admins review these in the Admin app.
+
+- **Retention: 7 days** from the time the photo was taken; older alerts and photos are deleted automatically. The kiosk deletes its own copy after 7 days as well.
+- **Only 학생생활안전부 admins can view them** — not drivers, students, or teachers. The kiosk can upload but not view.
+- The signup terms tell users about the recording and retention. That is done in the apps.
+
 ## Business rules worth stating precisely
 
 These are the rules the server must enforce; they are the ones most likely to be assumed rather than implemented.
@@ -158,7 +191,8 @@ These are the rules the server must enforce; they are the ones most likely to be
 3. **The count-up timer is client-side.** The server supplies `arrivedAt`; the frontend renders the running clock. The server must not try to push per-second updates.
 4. **TOP 3 is a ranking, not a filter.** It shows the three longest-neglected parcels, so it needs an ordering by neglect duration, not merely a "neglected = true" flag.
 5. **An unclaimed reminder repeats with a day count,** so notification state must record what has already been sent to avoid duplicate reminders on the same day.
-6. **A parcel belongs to exactly one owner,** and only that owner may pick it up or report it lost. Admins may view all parcels but the ownership rule still holds for pickup.
+6. **A parcel belongs to exactly one owner,** and only that owner may report it lost. Pickup is limited to the owner and the one delegate the owner names; at the kiosk, that is proven by the person's pickup QR. Admins may view all parcels but cannot pick one up on someone's behalf.
+7. **Missed-scan alerts are kept for 7 days from when the photo was taken,** not from when the server received it, and only 학생생활안전부 admins may view them.
 
 ## Open product questions
 
@@ -172,3 +206,6 @@ Points the brief does not settle. They need answers before the corresponding end
 6. **Chat delivery** — polling, SSE, or WebSocket? The current stack has none of these configured.
 7. **Notification transport** — web push, FCM, or in-app only? No dependency for any of these exists yet.
 8. **Zone assignment** — who assigns a zone, and when? The current API allows an admin to set it manually and to set it during arrival scanning.
+9. **Kiosk clock tolerance** — the server rejects a missed-scan photo time more than 5 minutes in the future, because a Raspberry Pi has no battery-backed clock before NTP sync. The 5-minute tolerance, and rejecting at all, were assumptions in #80, not requirements.
+10. **On-site camera notice** — whether a notice must be posted at the locker in addition to the signup terms. To be confirmed with the school (#74).
+11. **Kiosk retransmission** — a kiosk that loses the response and resends an alert creates a duplicate today. How the kiosk identifies an event is tracked in #103.
