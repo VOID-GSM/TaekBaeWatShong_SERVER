@@ -12,10 +12,12 @@ import com.example.taekbaewatshongserver.domain.notification.service.ExpoPushTic
 import com.example.taekbaewatshongserver.domain.notification.service.NotificationSettingService
 import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
+import com.example.taekbaewatshongserver.domain.report.dto.request.ReportCreateRequest
 import com.example.taekbaewatshongserver.domain.report.dto.request.ReportProgressUpdateRequest
 import com.example.taekbaewatshongserver.domain.report.entity.Report
 import com.example.taekbaewatshongserver.domain.report.entity.ReportProgress
 import com.example.taekbaewatshongserver.domain.report.service.ReportService
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
@@ -62,13 +64,15 @@ class ChatReportPushIntegrationTest @Autowired constructor(
     @Suppress("UNCHECKED_CAST")
     private fun <T> tx(block: () -> T): T = transactionTemplate.execute { block() } as T
 
-    private fun newUser(role: Role): User = tx {
+    private fun newUser(role: Role, adminType: AdminType? = null, withdrawnAt: LocalDateTime? = null): User = tx {
         User(
             email = "push-$runId-${userIds.size}@gsm.hs.kr",
             name = "사용자",
             provider = AuthProvider.DATAGSM,
             providerId = "pid-push-$runId-${userIds.size}",
             role = role,
+            withdrawnAt = withdrawnAt,
+            adminType = adminType,
         ).also {
             entityManager.persist(it)
             userIds += requireNotNull(it.id)
@@ -106,6 +110,8 @@ class ChatReportPushIntegrationTest @Autowired constructor(
             val ownRooms = "(select c.id from ChatRoom c where c.participantLow.id in :ids or c.participantHigh.id in :ids)"
             listOf(
                 "delete from Notification n where n.recipient.id in :ids",
+                // 새 분실 신고 알림은 이 테스트 밖의 학생생활안전부 관리자에게도 갈 수 있으므로 택배 기준으로도 지운다.
+                "delete from Notification n where n.parcel.id in (select p.id from Parcel p where p.owner.id in :ids)",
                 "delete from Report r where r.reporter.id in :ids",
                 "delete from Parcel p where p.owner.id in :ids",
                 "delete from ChatMessage m where m.room.id in $ownRooms",
@@ -189,5 +195,45 @@ class ChatReportPushIntegrationTest @Autowired constructor(
                 .setParameter("id", student.id).resultList
         }
         assertEquals(listOf(NotificationType.REPORT_PROGRESS_CHANGED), types)
+    }
+
+    @Test
+    fun `새 분실 신고는 탈퇴하지 않은 학생생활안전부 관리자에게만 알림과 신고 ID를 담은 푸시가 간다`() {
+        val student = newUser(Role.STUDENT)
+        val staffTokens = listOf(newUser(Role.ADMIN, AdminType.STAFF), newUser(Role.ADMIN, AdminType.STAFF)).map { tokenOf(it) }
+        val pushOffStaff = newUser(Role.ADMIN, AdminType.STAFF)
+        tokenOf(pushOffStaff)
+        notificationSettingService.updateSetting(pushOffStaff, NotificationSettingUpdateRequest(pushEnabled = false))
+        val excludedTokens = listOf(
+            newUser(Role.ADMIN, AdminType.DRIVER),
+            newUser(Role.ADMIN, AdminType.KIOSK),
+            newUser(Role.ADMIN, AdminType.STAFF, withdrawnAt = LocalDateTime.now()),
+            student,
+        ).map { tokenOf(it) }
+        tx {
+            entityManager.persist(Parcel(deliveryCompany = "CJ", invoiceNumber = InvoiceNumber.from("R$runId"), alias = "운동화", owner = entityManager.getReference(User::class.java, student.id)))
+        }
+
+        val report = reportService.createReport(student, ReportCreateRequest("R$runId", LocalDateTime.now().minusDays(1), "보관함에 없습니다."))
+
+        val ownTokens = (staffTokens + excludedTokens).toSet()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (sent.count { it.to in staffTokens } < staffTokens.size && System.nanoTime() < deadline) Thread.sleep(50)
+        Thread.sleep(500)
+        val ownSent = sent.filter { it.to in ownTokens }
+        assertEquals(staffTokens.toSet(), ownSent.map { it.to }.toSet())
+        assertEquals(staffTokens.size, ownSent.size)
+        ownSent.forEach {
+            assertEquals("REPORT_CREATED", it.data["type"])
+            assertEquals(report.id, it.data["reportId"])
+            assertEquals("[운동화] 새 분실 신고가 접수되었습니다.", it.body)
+        }
+        val recipientCount = tx {
+            entityManager.createQuery(
+                "select count(n) from Notification n where n.recipient.id in :ids and n.type = :type",
+                Long::class.javaObjectType,
+            ).setParameter("ids", userIds).setParameter("type", NotificationType.REPORT_CREATED).singleResult
+        }
+        assertEquals(3L, recipientCount)
     }
 }
