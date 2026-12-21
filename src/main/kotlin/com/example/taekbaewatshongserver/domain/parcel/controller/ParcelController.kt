@@ -18,7 +18,6 @@ import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
-import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
@@ -38,7 +37,7 @@ class ParcelController(
         description = """
             로그인한 사용자가 받을 택배를 운송장 번호로 등록한다. 등록된 택배는 PENDING(도착 예정) 상태로 시작한다.
 
-            - 운송장 번호의 공백과 하이픈(–, － 같은 대시 문자 포함)은 지우고 저장한다. 응답의 `invoiceNumber`는 지운 뒤의 값이라 보낸 값과 다를 수 있다.
+            - 운송장 번호의 공백과 하이픈(–, － 같은 대시 문자 포함), 제로폭 공백 같은 보이지 않는 서식 문자는 지우고 저장한다. 응답의 `invoiceNumber`는 지운 뒤의 값이라 보낸 값과 다를 수 있다.
             - 택배사·운송장 번호는 스마트택배 API로 검증한다. API 장애이거나 조회를 지원하지 않는 택배사면 검증을 건너뛰고 등록한다.
             - 택배사에서 이미 배송 완료된 운송장은 등록할 수 없다.
             - 택배사에 아직 배송 정보가 없는 운송장도 등록할 수 있다. 이때 `deliveryStage`는 null이다.
@@ -78,7 +77,7 @@ class ParcelController(
     @PostMapping
     fun registerParcel(
         @AuthenticationPrincipal user: User,
-        @Valid @RequestBody request: ParcelRegisterRequest,
+        @RequestBody request: ParcelRegisterRequest,
     ): ResponseEntity<ParcelResponse> {
         val response = parcelService.registerParcel(user, request)
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
@@ -162,7 +161,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "도착 처리 성공. 변경된 택배 정보를 반환한다."),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함)",
+            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함). 권한 확인 뒤에 검사하므로 관리자가 아니면 403이 먼저 난다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -177,11 +176,11 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "404",
-            description = "해당 운송장 번호로 등록된 택배가 없음",
+            description = "해당 운송장 번호로 등록된 택배가 없음. 괄호 안에는 공백·하이픈을 지우기 전, 보낸 값 그대로를 보여 준다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (123456789012)"}""")],
+                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (1234-5678-9012)"}""")],
                 ),
             ],
         ),
@@ -199,7 +198,7 @@ class ParcelController(
     @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @PatchMapping("/complete")
     fun completeParcelScan(
-        @Valid @RequestBody request: ParcelCompleteRequest,
+        @RequestBody request: ParcelCompleteRequest,
     ): ResponseEntity<ParcelResponse> {
         val response = parcelService.completeParcelScan(request)
         return ResponseEntity.ok(response)
@@ -474,7 +473,7 @@ class ParcelController(
     @PatchMapping("/claim")
     fun claimParcel(
         @AuthenticationPrincipal user: User,
-        @Valid @RequestBody request: ParcelClaimRequest,
+        @RequestBody request: ParcelClaimRequest,
     ): ResponseEntity<ParcelClaimResponse> {
         val response = parcelService.claimParcel(user, request)
         return ResponseEntity.ok(response)
@@ -499,7 +498,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "도착 처리함 / 수령자 QR이 필요함 / 수령 처리함. `action`으로 구분한다."),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함) / 수령 QR이 만료됐거나 유효하지 않음 (재발급이나 수령으로 폐기된 QR 포함)",
+            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함. 권한 확인 뒤에 검사하므로 권한이 없으면 403이 먼저 난다) / 수령 QR이 만료됐거나 유효하지 않음 (재발급이나 수령으로 폐기된 QR 포함)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -524,11 +523,11 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "404",
-            description = "해당 운송장 번호로 등록된 택배가 없음",
+            description = "해당 운송장 번호로 등록된 택배가 없음. 괄호 안에는 공백·하이픈을 지우기 전, 보낸 값 그대로를 보여 준다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (123456789012)"}""")],
+                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (1234-5678-9012)"}""")],
                 ),
             ],
         ),
@@ -549,7 +548,7 @@ class ParcelController(
     @PreAuthorize("hasAnyAuthority('ADMIN_KIOSK', 'ADMIN_STAFF')")
     @PatchMapping("/kiosk/scan")
     fun scanAtKiosk(
-        @Valid @RequestBody request: ParcelKioskScanRequest,
+        @RequestBody request: ParcelKioskScanRequest,
     ): ResponseEntity<ParcelKioskScanResponse> {
         val response = parcelService.scanAtKiosk(request)
         return ResponseEntity.ok(response)

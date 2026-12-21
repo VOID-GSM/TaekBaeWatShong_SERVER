@@ -7,7 +7,7 @@ description: "Baseline coding conventions for the TaekBaeWatShong Spring Boot 3.
 
 Shared baseline for every agent that touches Kotlin code in this repository. Read it before writing code, not after.
 
-The rules below are extracted from the existing `parcel` and `user` domains. The goal is that a reviewer cannot tell which file is new. Consistency matters more here than any individual improvement, because this project has no global exception handler and no validation layer — the patterns *are* the contract.
+The rules below are extracted from the existing `parcel` and `user` domains. The goal is that a reviewer cannot tell which file is new. Consistency matters more here than any individual improvement, because the controllers, DTOs, and exception hierarchies in those domains are what every new endpoint is compared against — the patterns *are* the contract.
 
 ## Stack facts
 
@@ -23,7 +23,9 @@ The rules below are extracted from the existing `parcel` and `user` domains. The
 
 `allOpen` is configured for `@Entity`, `@MappedSuperclass`, `@Embeddable`. That is why entities are plain `class` (not `data class`) and still work with JPA proxies. Do not add `open` modifiers by hand, and do not turn an entity into a `data class`.
 
-**Not on the classpath — do not use:** bean validation (`jakarta.validation`, `@Valid`, `@NotBlank`), springdoc/Swagger, H2, Testcontainers, ktlint/detekt/spotless. If you think one is needed, propose it to the user rather than adding a half-wired dependency.
+**On the classpath:** ktlint (`org.jlleitschuh.gradle.ktlint` 14.2.0 — CI runs `ktlintCheck` first and fails on any violation, so run it before every push), springdoc-openapi 2.5.0 (controllers and DTOs carry `@Operation` / `@ApiResponses` / `@Schema` — keep them in sync whenever behavior changes), `spring-boot-starter-validation` (`@Valid` + `jakarta.validation` constraints on some request DTOs; a failure becomes 400 `{ "message" }` through `GlobalExceptionHandler`), and `GlobalExceptionHandler` (`@RestControllerAdvice`, see Exceptions below).
+
+**Not on the classpath — do not use:** H2, Testcontainers, detekt, spotless. If you think one is needed, propose it to the user rather than adding a half-wired dependency.
 
 ## Package layout
 
@@ -195,23 +197,21 @@ Each aggregate owns one sealed class in `global/exception/`:
 ```kotlin
 sealed class ParcelException(
     val status: HttpStatus,
-    message: String
+    message: String,
 ) : RuntimeException(message) {
 
-    @ResponseStatus(HttpStatus.NOT_FOUND)
     class NotFound(
-        message: String = "해당 택배를 찾을 수 없습니다."
+        message: String = "해당 택배를 찾을 수 없습니다.",
     ) : ParcelException(HttpStatus.NOT_FOUND, message)
 }
 ```
 
-- Subclasses are nested inside the sealed parent, each with a `@ResponseStatus` **and** a matching `status` constructor argument. Both are needed today: `@ResponseStatus` is what actually produces the HTTP status, because **there is no `@RestControllerAdvice` in this project**. The `status` property exists for a future handler and must be kept in sync with the annotation — if they disagree, the annotation wins and the property silently lies.
+- Subclasses are nested inside the sealed parent and pass their `HttpStatus` as the `status` constructor argument. **No `@ResponseStatus`** — the status comes from that property.
+- **`GlobalExceptionHandler` (`@RestControllerAdvice`, `global/exception/`) turns each sealed parent into `e.status` with a `{ "message": "..." }` body** (documented as `ErrorResponse`). It has one `@ExceptionHandler` per sealed parent, so **a new sealed exception class must be registered there, or it surfaces as a 500.**
 - Every subclass has a Korean default message and accepts an override so call sites add context: `ParcelException.NotFound("해당 운송장 번호의 택배를 찾을 수 없습니다. (${request.invoiceNumber})")`.
 - Use Spring's `AccessDeniedException` for authorization failures (403), as `claimParcel` does — do not invent an aggregate-specific forbidden type.
-- `ParcelException` is currently the **only** custom exception class. Auth and email code throws `ResponseStatusException` inline. A new aggregate gets its own `<Aggregate>Exception.kt` in the sealed style; prefer that over `ResponseStatusException` for new domain code.
-- Never throw bare `RuntimeException`, `IllegalArgumentException`, or `IllegalStateException` from a service.
-
-**Adding a `@RestControllerAdvice` changes the behavior of every existing exception,** so treat it as a cross-cutting change: confirm with the user first, and make the handler read the `status` property rather than duplicating the mapping.
+- Each aggregate throws its own sealed type (`ParcelException`, `ReportException`, `ChatException`, `UserException`, …), even when the failure concerns another aggregate's data — `ReportException.ParcelNotFound`, not `ParcelException.NotFound`, on the report path. Auth and email code throws `ResponseStatusException` inline; that bypasses the handler and returns Spring's default error body without the reason text, so prefer a sealed type for new domain code.
+- Never throw bare `RuntimeException`, `IllegalArgumentException`, or `IllegalStateException` from a service — the handler does not map them, so they are 500s.
 
 ## Repositories
 
@@ -238,7 +238,7 @@ Derived names here are long by design — `findAllByOwnerAndStatusAndClaimedAtGr
 
 Run from the repository root. Use `./gradlew` (the shell script) from the Bash tool even on Windows.
 
-**A green build here proves less than usual.** The only test is `TaekBaeWatShongServerApplicationTests.contextLoads()`, and it boots the full Spring context, so it needs a reachable MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (≥32 bytes), `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET`. If the build fails on missing configuration rather than on your code, say so explicitly instead of reporting it as a code failure — and never report `compileKotlin` success as "tests pass".
+**A green build here proves less than usual.** Most tests are Mockito unit tests with no database. `contextLoads()` and the `@SpringBootTest` tests whose `classes =` is absent or names `TaekBaeWatShongServerApplication` boot the whole application, so they need a reachable MySQL plus every environment variable `application.yml` reads without a default (currently 12 — the `env` block of `.github/workflows/ci-cd.yml` is the list; `APPLE_PRIVATE_KEY` must be a valid P-256 key, so reuse the CI one). Slice tests such as `WebSocketConfigTest` (`@SpringBootTest(classes = [<Test>.TestApplication::class])`) need neither and run locally. If those tests fail on missing configuration rather than on your code, say so explicitly instead of reporting it as a code failure — but check `build/reports/tests/` (or run `./gradlew test --tests '<Class>'`) first: a failing Mockito unit test is a real failure even when the context-booting tests also fail — and never report `compileKotlin` success as "tests pass".
 
 ## Language rule
 

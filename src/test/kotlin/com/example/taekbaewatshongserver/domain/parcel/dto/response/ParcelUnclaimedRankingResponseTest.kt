@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.parcel.dto.response
 
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
@@ -28,7 +29,7 @@ class ParcelUnclaimedRankingResponseTest {
         return Parcel(
             id = id,
             deliveryCompany = "CJ대한통운",
-            invoiceNumber = "INV$id",
+            invoiceNumber = InvoiceNumber.from("INV$id"),
             alias = alias,
             owner = owner,
             zone = zone,

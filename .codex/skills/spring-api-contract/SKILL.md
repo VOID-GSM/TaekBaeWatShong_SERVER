@@ -1,11 +1,11 @@
 ---
 name: spring-api-contract
-description: "Design and write the HTTP contract for a TaekBaeWatShong server endpoint before any implementation — path, verb, request/response DTO shape, status codes, role matrix, and the exact exception each failure path throws. Use this skill whenever adding, changing, or reviewing an API endpoint on this Spring Boot server, whenever a frontend asks 'what does this endpoint return', whenever writing a controller or a DTO class, and whenever an endpoint's error behavior needs to be pinned down. This project has no OpenAPI/Swagger, so this contract document is the only API specification that exists — produce it before writing the controller, not after."
+description: "Design and write the HTTP contract for a TaekBaeWatShong server endpoint before any implementation — path, verb, request/response DTO shape, status codes, role matrix, and the exact exception each failure path throws. Use this skill whenever adding, changing, or reviewing an API endpoint on this Spring Boot server, whenever a frontend asks 'what does this endpoint return', whenever writing a controller or a DTO class, and whenever an endpoint's error behavior needs to be pinned down. The contract is written before the controller and then carried into the springdoc `@Operation` / `@ApiResponses` / `@Schema` annotations, which are what clients read — produce it first, not after."
 ---
 
 # API Contract Design
 
-Contract-first design for this server's endpoints. Because there is no springdoc, no OpenAPI file, and no `@RestControllerAdvice`, the contract produced here is the only artifact describing an endpoint's behavior — and error behavior in particular is invisible to any tooling. Getting it written down first prevents the two failures this codebase is most exposed to: a controller and a client disagreeing about response shape, and an unhandled failure path returning a 500 that nobody designed.
+Contract-first design for this server's endpoints. The published API docs come from springdoc annotations on the controllers and DTOs (`@Operation`, `@ApiResponses`, `@Schema`), and error responses come from `GlobalExceptionHandler` mapping each sealed exception's `status` to a `{ "message" }` body. Neither checks itself: an `@ApiResponses` entry can drift from the exception actually thrown, and a failure path nobody designed still returns a 500. Write the contract first, then make the annotations say exactly what it says. Getting it written down first prevents the two failures this codebase is most exposed to: a controller and a client disagreeing about response shape, and an unhandled failure path returning a 500 that nobody designed.
 
 Read `spring-kotlin-conventions` first for naming, DTO, and exception style.
 
@@ -61,7 +61,7 @@ Note the two `PATCH` shapes already in use: action-on-collection (`/parcel/compl
 |--------|------|--------------------|
 | 200 | Successful read or mutation | `ResponseEntity.ok(...)` |
 | 201 | New resource created | `ResponseEntity.status(HttpStatus.CREATED).body(...)` |
-| 400 | Malformed or business-invalid input | `<Agg>Exception.Invalid*` with `@ResponseStatus(BAD_REQUEST)` |
+| 400 | Malformed or business-invalid input | `<Agg>Exception.Invalid*` (status `BAD_REQUEST`), or a bean-validation failure on a `@Valid` DTO |
 | 401 | Missing or invalid token | Spring Security, automatic |
 | 403 | Authenticated but not permitted | `@PreAuthorize` denial, or `AccessDeniedException` for ownership |
 | 404 | Target does not exist | `<Agg>Exception.NotFound` |
@@ -73,7 +73,7 @@ Distinguish 400 from 409 carefully. In `ParcelService.registerParcel`, a duplica
 
 ## DTO shape design
 
-**Requests.** One `data class` per action in `dto/request/`, named `<Action>Request`. Optional fields are nullable with a `= null` default. Since there is no bean validation, every constraint you write in the contract must have a corresponding `if` check in the service — list them in the failure table so the service engineer implements them.
+**Requests.** One `data class` per action in `dto/request/`, named `<Action>Request`. Optional fields are nullable with a `= null` default. Every constraint in the contract needs exactly one enforcement point, listed in the failure table: either a bean-validation annotation on the DTO (`@field:NotBlank` etc. with a Korean `message`, plus `@Valid` on the controller parameter — a failure returns 400 `{ "message" }` before `@PreAuthorize` runs) or a check in the service that throws the aggregate's sealed exception. Do not do both for the same rule; when a domain rule in the service already enforces it, skip the annotation so the two cannot drift.
 
 **Responses.** One `data class` per action in `dto/response/`, named `<Action>Response`, with a `companion object { fun from(entity) }` factory.
 

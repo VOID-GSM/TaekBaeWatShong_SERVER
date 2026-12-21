@@ -2,6 +2,7 @@ package com.example.taekbaewatshongserver.domain.parcel.controller
 
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatBlock
 import com.example.taekbaewatshongserver.domain.notification.entity.NotificationType
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
@@ -68,7 +69,7 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
     private fun newParcel(owner: User, invoiceNumber: String = "K$runId"): Parcel = tx {
         Parcel(
             deliveryCompany = "CJ대한통운",
-            invoiceNumber = invoiceNumber,
+            invoiceNumber = InvoiceNumber.from(invoiceNumber),
             alias = "운동화",
             owner = entityManager.getReference(User::class.java, owner.id),
         ).also { entityManager.persist(it) }
@@ -202,9 +203,42 @@ class ParcelKioskHttpIntegrationTest @Autowired constructor(
     fun `운송장 번호가 비어 있으면 400, 등록되지 않았으면 404다`() {
         val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
 
-        assertEquals(400, scan(kiosk, "").first)
-        assertEquals(400, scan(kiosk, "- -").first)
+        listOf("", "- -").forEach {
+            val (status, body) = scan(kiosk, it)
+            assertEquals(400, status)
+            assertEquals("운송장 번호를 입력해 주세요.", body["message"].textValue())
+        }
         assertEquals(404, scan(kiosk).first)
+    }
+
+    // 빈 값 검사는 요청 DTO가 아니라 서비스의 정규화 한 곳에서 한다. 분실 신고까지 다섯 API 모두 같은 400 문구를 줘야 한다.
+    @Test
+    fun `등록·도착 처리·수령·분실 신고 API도 운송장 번호가 비면 같은 400 문구를 준다`() {
+        val student = newUser(Role.STUDENT)
+        val staff = newUser(Role.ADMIN, AdminType.STAFF)
+
+        listOf("", "   ", "-", "–－").forEach { blank ->
+            val invoice = objectMapper.writeValueAsString(blank)
+            listOf(
+                Triple(student, "POST /parcel", """{"deliveryCompany":"CJ대한통운","invoiceNumber":$invoice}"""),
+                Triple(staff, "PATCH /parcel/complete", """{"invoiceNumber":$invoice}"""),
+                Triple(student, "PATCH /parcel/claim", """{"invoiceNumber":$invoice}"""),
+                Triple(student, "POST /report", """{"invoiceNumber":$invoice,"lostEstimatedAt":"2026-12-10T18:00:00","content":"없어요"}"""),
+            ).forEach { (user, endpoint, body) ->
+                val (method, path) = endpoint.split(" ")
+                val (status, response) = call(user, method, path, body)
+                assertEquals(400, status, "$method $path '$blank'")
+                assertEquals("운송장 번호를 입력해 주세요.", response["message"].textValue(), "$method $path '$blank'")
+            }
+        }
+    }
+
+    @Test
+    fun `권한이 없으면 운송장 번호가 비어 있어도 403이 먼저 난다`() {
+        val student = newUser(Role.STUDENT)
+
+        assertEquals(403, call(student, "PATCH", "/parcel/complete", """{"invoiceNumber":""}""").first)
+        assertEquals(403, scan(student, "").first)
     }
 
     @Test

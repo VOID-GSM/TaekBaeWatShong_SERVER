@@ -74,7 +74,7 @@ Sort each comment into one of four outcomes.
 
 - **Out of scope.** The comment is right but concerns code this PR did not touch. Say it is valid and propose a follow-up rather than expanding the PR — an unrelated fix buried in a feature PR is hard to review and hard to revert.
 - **Factually wrong.** Then say so with evidence: the file and line, or the behavior. Do not apply a change you believe breaks something to avoid disagreement.
-- **Conflicts with a project convention.** For example, a request to add `@Valid` — bean validation is not on the classpath here, so the annotation would be inert. Explain the constraint rather than adding a dependency mid-review.
+- **Conflicts with a project convention.** For example, a request to log `e.message` from a database exception when that message contains user data such as an invoice number, or to add a `@NotBlank` that duplicates a rule the service already enforces. Explain the convention and what you did instead rather than silently complying.
 - **Requires a decision that is not yours.** A change to auth behavior, a schema rename, a new dependency. Reply that it needs the team's decision, and raise it to the user.
 
 **Never decline a comment silently, and never resolve a thread you declined.** Resolution signals "handled"; a declined comment is not handled until the reviewer agrees.
@@ -144,9 +144,9 @@ gh pr comment <번호> --body '<한국어 답글>'
 ```
 
 ```
-이 부분은 적용이 어려울 것 같습니다.
-현재 프로젝트에 `spring-boot-starter-validation` 의존성이 없어서 `@Valid`를 붙여도
-동작하지 않습니다. 의존성 추가는 프로젝트 전체에 영향이 있어 팀 논의가 필요해 보입니다.
+이 부분은 그대로 두겠습니다.
+빈 값은 이미 서비스에서 같은 문구로 400을 돌려주고 있어서, DTO에 `@NotBlank`를 추가하면
+같은 규칙이 두 곳에 생깁니다. 한쪽만 바뀌면 문구나 기준이 어긋날 수 있어 서비스 쪽 검사 하나로 유지하려고 합니다.
 ```
 
 Reply rules:

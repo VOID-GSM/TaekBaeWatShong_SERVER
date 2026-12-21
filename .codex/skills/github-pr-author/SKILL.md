@@ -90,13 +90,13 @@ Check the boxes: these are things that were done, and they are done.
 
 **Only check a box if it is actually true.** This is the section most likely to be filled in dishonestly, and on this project it is almost never fully true:
 
-- `단위 테스트 작성 및 통과 여부` — the repository has exactly one test, `contextLoads()`. Unless this PR added real tests, leave it **unchecked**.
+- `단위 테스트 작성 및 통과 여부` — check it only if you ran the unit tests covering this change and they passed; name the test classes and counts. Tests that need MySQL and were not run stay **unchecked** with that reason.
 - `API 동작 및 응답값 검증` — check only if the endpoint was actually called and the response inspected. Reading the code is not verification.
 - `예외 처리 및 권한 검증 확인` — check only if the failure paths and role gates were actually exercised or statically cross-checked by QA.
 
 When a box is left unchecked, say why in 기타 참고사항. An unchecked box with an explanation is useful information; a checked box that is false is a lie a reviewer will act on.
 
-Remember that `./gradlew build` here runs only `contextLoads()` and needs a live MySQL plus six environment variables. If it could not run, that belongs in the notes.
+Remember that `contextLoads()` and the `@SpringBootTest` tests whose `classes =` is absent or names `TaekBaeWatShongServerApplication` need a live MySQL plus every environment variable `application.yml` reads without a default (the `env` block of `.github/workflows/ci-cd.yml`); slice tests such as `WebSocketConfigTest` (`@SpringBootTest(classes = [<Test>.TestApplication::class])`) need neither, so run them locally. CI runs them on pushes to and pull requests into `develop` or `main` only — a PR based on any other branch (a stacked PR) gets no CI at all, so run `./gradlew compileTestKotlin ktlintCheck` and the affected unit tests yourself before pushing it. Whatever could not run belongs in the notes.
 
 ### 📸 스크린샷 / 시연
 
