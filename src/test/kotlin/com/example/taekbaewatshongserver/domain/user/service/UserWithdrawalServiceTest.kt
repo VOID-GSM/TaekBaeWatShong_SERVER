@@ -18,6 +18,7 @@ import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelClaimQrRepository
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
@@ -44,6 +45,7 @@ class UserWithdrawalServiceTest {
     private val admin = user(10L, "admin@gsm.hs.kr", AuthProvider.GOOGLE, Role.ADMIN)
     private val bootstrapAdmin = user(11L, "teamvoid0107@gmail.com", AuthProvider.GOOGLE, Role.ADMIN)
     private val otherAdmin = user(12L, "other-admin@gsm.hs.kr", AuthProvider.GOOGLE, Role.ADMIN)
+    private val kiosk = user(13L, "kiosk@gsm.hs.kr", AuthProvider.LOCAL, Role.ADMIN, AdminType.KIOSK)
 
     private val userRepository = mock(UserRepository::class.java)
     private val parcelRepository = mock(ParcelRepository::class.java)
@@ -89,13 +91,14 @@ class UserWithdrawalServiceTest {
         chatbotMessageRepository,
     )
 
-    private fun user(id: Long, email: String, provider: AuthProvider, role: Role) = User(
+    private fun user(id: Long, email: String, provider: AuthProvider, role: Role, adminType: AdminType? = null) = User(
         id = id,
         email = email,
         name = "사용자$id",
         provider = provider,
         providerId = "p-$id",
         role = role,
+        adminType = adminType,
     )
 
     private fun parcel(owner: User, status: ParcelStatus) = Parcel(
@@ -111,7 +114,7 @@ class UserWithdrawalServiceTest {
         .also { `when`(userRepository.findByIdForUpdate(requireNotNull(user.id))).thenReturn(it) }
 
     private fun lockedAdmins(vararg admins: User): List<User> = admins
-        .map { user(requireNotNull(it.id), it.email, it.provider, it.role) }
+        .map { user(requireNotNull(it.id), it.email, it.provider, it.role, it.adminType) }
         .also { `when`(userRepository.findAllActiveByRoleForUpdate(Role.ADMIN)).thenReturn(it) }
 
     private fun room(id: Long, user: User, partner: User): ChatRoom {
@@ -191,6 +194,24 @@ class UserWithdrawalServiceTest {
 
         verifyNoInteractions(*deletingRepositories)
         verify(userRepository, never()).findByIdForUpdate(10L)
+    }
+
+    @Test
+    fun `남은 관리자가 키오스크 계정뿐이면 마지막 관리자는 탈퇴할 수 없다`() {
+        lockedAdmins(admin, kiosk)
+
+        assertFailsWith<UserException.LastAdmin> { service.withdraw(admin) }
+
+        verifyNoInteractions(*deletingRepositories)
+    }
+
+    @Test
+    fun `키오스크 계정은 다른 관리자가 없어도 탈퇴할 수 있다`() {
+        val (lockedKiosk) = lockedAdmins(kiosk)
+
+        service.withdraw(kiosk)
+
+        assertTrue(lockedKiosk.isWithdrawn)
     }
 
     @Test
