@@ -1,9 +1,11 @@
 package com.example.taekbaewatshongserver.domain.parcel.service
 
+import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelBulkCompleteRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelClaimRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelCompleteRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelKioskScanRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelRegisterRequest
+import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelBulkCompleteResponse
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelKioskScanResponse
 import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
 import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
@@ -25,15 +27,20 @@ import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
+import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.verifyNoMoreInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.dao.CannotAcquireLockException
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder
 import org.springframework.security.access.AccessDeniedException
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.SimpleTransactionStatus
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -47,11 +54,15 @@ class ParcelServiceTest {
     private val parcelClaimQrRepository: ParcelClaimQrRepository = mock(ParcelClaimQrRepository::class.java)
     private val trackingService: SmartTaekbaeTrackingService = mock(SmartTaekbaeTrackingService::class.java)
     private val eventPublisher: ApplicationEventPublisher = mock(ApplicationEventPublisher::class.java)
+    private val transactionManager: PlatformTransactionManager = mock(PlatformTransactionManager::class.java).also {
+        `when`(it.getTransaction(any())).thenReturn(SimpleTransactionStatus())
+    }
     private val service = ParcelService(
         parcelRepository,
         parcelClaimQrRepository,
         trackingService,
         eventPublisher,
+        transactionManager,
     )
     private val objectMapper = Jackson2ObjectMapperBuilder.json().build<ObjectMapper>()
 
@@ -425,5 +436,79 @@ class ParcelServiceTest {
 
         assertFalse(parcel.isAwaitingScan)
         verify(eventPublisher, never()).publishEvent(ParcelZoneAssignedEvent(1L))
+    }
+
+    @Test
+    fun `일괄 도착 처리는 실패한 운송장을 건너뛰고 나머지를 단건과 같은 규칙으로 처리한다`() {
+        val pending = parcel(1L, ParcelStatus.PENDING)
+        val carrierArrived = parcel(2L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
+        val arrivedAt = carrierArrived.arrivedAt
+        val claimed = parcel(3L, ParcelStatus.CLAIMED)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(pending)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV2"))).thenReturn(carrierArrived)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV3"))).thenReturn(claimed)
+
+        val response = service.completeParcelScans(
+            ParcelBulkCompleteRequest(listOf("INV3", "INV-1", "INV1", "INV2", "NONE", " - "), Zone.B),
+        )
+
+        assertEquals(listOf(1L, 2L), response.arrived.map { it.id })
+        assertEquals(
+            mapOf(
+                " - " to ParcelBulkCompleteResponse.Reason.INVALID_INVOICE,
+                "INV3" to ParcelBulkCompleteResponse.Reason.INVALID_STATUS,
+                "NONE" to ParcelBulkCompleteResponse.Reason.NOT_FOUND,
+            ),
+            response.failed.associate { it.invoiceNumber to it.reason },
+        )
+        assertEquals(ParcelStatus.ARRIVED, pending.status)
+        assertEquals(Zone.B, pending.zone)
+        assertFalse(carrierArrived.isAwaitingScan)
+        assertEquals(arrivedAt, carrierArrived.arrivedAt)
+        assertEquals(ParcelStatus.CLAIMED, claimed.status)
+        verify(eventPublisher).publishEvent(ParcelArrivedEvent(1L))
+        verify(eventPublisher).publishEvent(ParcelZoneAssignedEvent(2L))
+        verify(eventPublisher, never()).publishEvent(ParcelArrivedEvent(2L))
+        verify(eventPublisher, never()).publishEvent(ParcelArrivedEvent(3L))
+    }
+
+    @Test
+    fun `일괄 도착 처리 요청에 null 운송장이 섞여 오면 빈 운송장으로 실패 처리한다`() {
+        @Suppress("UNCHECKED_CAST")
+        val invoiceNumbers = listOf("INV1", null) as List<String>
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(parcel(1L, ParcelStatus.PENDING))
+
+        val response = service.completeParcelScans(ParcelBulkCompleteRequest(invoiceNumbers))
+
+        assertEquals(listOf(1L), response.arrived.map { it.id })
+        assertEquals(listOf("" to ParcelBulkCompleteResponse.Reason.INVALID_INVOICE), response.failed.map { it.invoiceNumber to it.reason })
+    }
+
+    @Test
+    fun `일괄 도착 처리는 같은 운송장을 한 번만, 운송장 번호 순으로 잠근다`() {
+        service.completeParcelScans(ParcelBulkCompleteRequest(listOf("C3", "A-1", "B2", "A1")))
+
+        val order = inOrder(parcelRepository)
+        listOf("A1", "B2", "C3").forEach { order.verify(parcelRepository).findByInvoiceNumberForUpdate(InvoiceNumber.from(it)) }
+        verifyNoMoreInteractions(parcelRepository)
+    }
+
+    @Test
+    fun `일괄 도착 처리는 운송장마다 따로 커밋해 잠금을 얻지 못한 운송장만 실패시킨다`() {
+        val first = parcel(1L, ParcelStatus.PENDING)
+        val third = parcel(3L, ParcelStatus.PENDING)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV1"))).thenReturn(first)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV2"))).thenThrow(CannotAcquireLockException("Lock wait timeout exceeded"))
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("INV3"))).thenReturn(third)
+
+        val response = service.completeParcelScans(ParcelBulkCompleteRequest(listOf("INV1", "INV2", "INV3")))
+
+        assertEquals(listOf(1L, 3L), response.arrived.map { it.id })
+        assertEquals(listOf("INV2" to ParcelBulkCompleteResponse.Reason.LOCK_CONFLICT), response.failed.map { it.invoiceNumber to it.reason })
+        assertEquals(ParcelStatus.ARRIVED, first.status)
+        assertEquals(ParcelStatus.ARRIVED, third.status)
+        verify(transactionManager, times(3)).getTransaction(any())
+        verify(transactionManager, times(2)).commit(any())
+        verify(transactionManager).rollback(any())
     }
 }

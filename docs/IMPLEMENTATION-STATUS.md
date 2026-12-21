@@ -14,6 +14,8 @@ Everything currently implemented:
 | GET | `/parcel` | ADMIN, TEACHER | all parcels, optional `?status=` |
 | GET | `/parcel/me` | authenticated | my parcels, optional `?status=` |
 | PATCH | `/parcel/complete` | ADMIN, TEACHER | arrival scan by invoice number |
+| PATCH | `/parcel/complete/bulk` | ADMIN with `adminType` STAFF | arrive up to 50 invoices at once with the single-scan rules; failures are skipped and returned in `failed` |
+| GET | `/qr/{driverId}/parcels` | ADMIN with `adminType` STAFF | parcels needing an arrival scan (PENDING, or carrier-arrived and not yet scanned) from the driver's carrier — matched by carrier, not by driver |
 | GET | `/parcel/zone` | ADMIN, TEACHER | parcels grouped by zone, optional `?zone=` |
 | PATCH | `/parcel/{parcelId}/zone` | ADMIN, TEACHER | reassign zone |
 | PATCH | `/parcel/claim` | authenticated + owner | pickup scan by invoice number |
@@ -21,6 +23,8 @@ Everything currently implemented:
 | POST | `/parcel/claim-qr` | STUDENT, TEACHER, ADMIN (not KIOSK) | issue my pickup QR, valid 5 minutes, single use, replaces the old one |
 | GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN (not KIOSK) | search people by `?keyword=` to delegate pickup to |
 | GET | `/parcel/delegated` | STUDENT, TEACHER, ADMIN (not KIOSK) | uncollected parcels others delegated to me |
+| PATCH | `/parcel/{parcelId}` | STUDENT, TEACHER, ADMIN (not KIOSK) + owner | change the alias only; invoice number and carrier are fixed (delete and re-register) |
+| DELETE | `/parcel/{parcelId}` | STUDENT, TEACHER, ADMIN (not KIOSK) + owner | delete a mistaken registration — PENDING only, refused (409) when a lost report exists; deletes the parcel's notifications first |
 | PATCH / DELETE | `/parcel/{parcelId}/delegate` | parcel owner | set / clear the one delegate who may pick it up |
 | DELETE | `/parcel/{parcelId}/delegate/me` | the delegate | decline a delegation |
 | GET | `/api/users/me` | authenticated | current user |
@@ -70,8 +74,8 @@ Everything currently implemented:
 | Driver scan page (physical scanner) | **DONE** | `PATCH /parcel/complete` — a hardware scanner just types the invoice number |
 | Arrival notification on scan | **PARTIAL** | event fires, handler prints |
 | Driver QR generation | **MISSING** | |
-| Driver QR recognition → driver's parcel list | **MISSING** | no driver entity, no parcel→driver link |
-| Bulk arrival from the driver list | **MISSING** | `/parcel/complete` handles one invoice per call |
+| Driver QR recognition → driver's parcel list | **PARTIAL** | `GET /qr/{driverId}/parcels`; no parcel→driver link, so every driver of the same carrier sees the same list (#83). STAFF only — a DRIVER account cannot open it |
+| Bulk arrival from the driver list | **DONE** | `PATCH /parcel/complete/bulk`, partial success (#83) |
 
 ## What blocks what
 

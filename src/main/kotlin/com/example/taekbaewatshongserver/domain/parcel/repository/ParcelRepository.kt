@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.parcel.repository
 
+import com.example.taekbaewatshongserver.domain.parcel.entity.ArrivalSource
 import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
@@ -59,6 +60,22 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     fun findClaimedParcelsWithinThreeDays(
         @Param("status") status: ParcelStatus = ParcelStatus.CLAIMED,
         @Param("threeDaysAgo") threeDaysAgo: LocalDateTime,
+    ): List<Parcel>
+
+    /** 도착 스캔이 필요한 택배: 도착 전(PENDING)이거나, 택배사 배송 완료로 자동 도착했지만 아직 스캔하지 않은 택배 */
+    @EntityGraph(attributePaths = ["owner"])
+    @Query(
+        """
+        SELECT p FROM Parcel p
+        WHERE p.status = :pending
+           OR (p.status = :arrived AND p.arrivalSource = :carrier)
+        ORDER BY p.createdAt ASC, p.id ASC
+    """,
+    )
+    fun findAllAwaitingArrivalScan(
+        @Param("pending") pending: ParcelStatus = ParcelStatus.PENDING,
+        @Param("arrived") arrived: ParcelStatus = ParcelStatus.ARRIVED,
+        @Param("carrier") carrier: ArrivalSource = ArrivalSource.CARRIER,
     ): List<Parcel>
 
     @EntityGraph(attributePaths = ["owner"])
