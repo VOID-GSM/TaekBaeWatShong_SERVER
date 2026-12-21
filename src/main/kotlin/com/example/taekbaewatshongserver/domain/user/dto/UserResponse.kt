@@ -19,14 +19,20 @@ data class UserResponse(
         allowableValues = ["DRIVER", "STAFF", "KIOSK"],
     )
     val adminType: String? = null,
+    @field:Schema(description = "VOID 팀(첫 관리자) 계정인지. 학생생활안전부(STAFF) 관리자이면서 첫 관리자 이메일인 계정만 true이고, 그 밖의 계정은 모두 false", example = "false")
+    val voidTeam: Boolean = false,
+    @field:Schema(description = "관리자 초대 코드를 발급할 수 있는지(`POST /admin/invite-codes`). 첫 관리자 이메일의 소셜 로그인 관리자 계정만 true. 같은 이메일로 이메일 가입(LOCAL)한 계정은 false", example = "false")
+    val canIssueAdminInviteCode: Boolean = false,
 ) {
     companion object {
-        fun from(user: User): UserResponse = UserResponse(
+        fun from(user: User, voidTeam: Boolean, canIssueAdminInviteCode: Boolean): UserResponse = UserResponse(
             id = user.id,
             email = user.email,
             name = user.name,
             role = user.role.name,
             adminType = user.adminType?.name,
+            voidTeam = voidTeam,
+            canIssueAdminInviteCode = canIssueAdminInviteCode,
         )
     }
 }
