@@ -93,7 +93,7 @@ class KioskClaimController(
         ApiResponse(responseCode = "200", description = "조회 성공. 없으면 `parcels: []`"),
         ApiResponse(
             responseCode = "401",
-            description = "세션이 없거나 만료됨, 다른 키오스크의 세션, 수령자 세션이 아님",
+            description = "세션이 없거나 만료됨, 다른 키오스크의 세션, 수령자 세션이 아님. 액세스 토큰이 없거나 만료·위조돼도 401(`로그인이 필요합니다.`)이다",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -146,7 +146,7 @@ class KioskClaimController(
         ),
         ApiResponse(
             responseCode = "401",
-            description = "세션이 없거나 만료됨, 다른 키오스크의 세션, 수령자 세션이 아님",
+            description = "세션이 없거나 만료됨, 다른 키오스크의 세션, 수령자 세션이 아님. 액세스 토큰이 없거나 만료·위조돼도 401(`로그인이 필요합니다.`)이다",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
         ApiResponse(

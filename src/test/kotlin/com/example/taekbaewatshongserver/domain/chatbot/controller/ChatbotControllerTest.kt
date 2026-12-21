@@ -45,7 +45,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
 
-// 필터 체인(토큰 없음 302, 역할 거부 403)의 동작은 SecurityConfigTest에서 본다. 여기서는 상태 코드·검증 문구·응답 필드 이름과 권한 선언만 확인한다.
+// 필터 체인(토큰 없음 401, 역할 거부 403)의 동작은 SecurityConfigTest에서 본다. 여기서는 상태 코드·검증 문구·응답 필드 이름과 권한 선언만 확인한다.
 class ChatbotControllerTest {
 
     private val chatbotService: ChatbotService = mock(ChatbotService::class.java)

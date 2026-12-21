@@ -10,16 +10,30 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
+import java.time.LocalDateTime
 
 interface NotificationRepository : JpaRepository<Notification, Long> {
 
+    // 목록·안 읽은 수·일괄 처리는 사용자가 지운 알림을 빼고 본다. 중복 발송 확인(exists...)은 지운 알림도 포함해야 한다.
     @EntityGraph(attributePaths = ["parcel"])
-    fun findByRecipientOrderByIdDesc(recipient: User, pageable: Pageable): List<Notification>
+    fun findByRecipientAndDeletedAtIsNullOrderByIdDesc(recipient: User, pageable: Pageable): List<Notification>
 
     @EntityGraph(attributePaths = ["parcel"])
-    fun findByRecipientAndIdLessThanOrderByIdDesc(recipient: User, id: Long, pageable: Pageable): List<Notification>
+    fun findByRecipientAndIdLessThanAndDeletedAtIsNullOrderByIdDesc(recipient: User, id: Long, pageable: Pageable): List<Notification>
 
-    fun countByRecipientAndIsReadFalse(recipient: User): Long
+    fun countByRecipientAndIsReadFalseAndDeletedAtIsNull(recipient: User): Long
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Notification n set n.isRead = true where n.recipient = :recipient and n.isRead = false and n.deletedAt is null")
+    fun markAllAsReadOf(@Param("recipient") recipient: User): Int
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Notification n set n.deletedAt = :now where n.recipient = :recipient and n.deletedAt is null")
+    fun softDeleteAllOf(@Param("recipient") recipient: User, @Param("now") now: LocalDateTime): Int
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Notification n set n.deletedAt = :now where n.recipient = :recipient and n.id in :ids and n.deletedAt is null")
+    fun softDeleteAllOfByIds(@Param("recipient") recipient: User, @Param("ids") ids: Collection<Long>, @Param("now") now: LocalDateTime): Int
 
     fun existsByParcelAndTypeAndUnclaimedDays(parcel: Parcel, type: NotificationType, unclaimedDays: Int): Boolean
 

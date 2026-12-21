@@ -174,6 +174,23 @@ The kiosk does not know a parcel's state, so one scan does whatever the state ca
 
 A repeated arrival scan never turns into a pickup, because pickup always needs a QR.
 
+### Person sessions (사람 세션)
+
+The kiosk account only proves that a request comes from a registered kiosk. **Who** is working at it right now is a separate, short-lived **session**, opened by scanning that person's QR. A person's own login token never reaches the kiosk.
+
+| Session | Opened by | What it allows |
+|---------|-----------|----------------|
+| Driver | the driver's QR (the same QR the Admin app scans) | mark many parcels arrived at once; each parcel records **which driver brought it** |
+| Pickup | the person's pickup QR (single use — scanning it uses it up) | list the arrived parcels that person may take (their own and those delegated to them) and pick up several at once |
+
+- A session lasts **3 minutes and is extended on every request**. Ending it explicitly is always allowed, even if it already expired.
+- A session works only on the kiosk that opened it, and a kiosk holds **one session at a time** — scanning a new QR ends the previous person's session.
+- The pickup list shows only the **last 4 digits** of each invoice number, because others can see the screen.
+- Bulk arrival and bulk pickup report a result per parcel: the rest are still processed when one fails.
+- The single barcode scan above keeps working without a session.
+
+학생생활안전부 admins can list kiosk accounts and **deactivate** one (lost or replaced device). Deactivation ends the account's refresh tokens and open sessions; an access token already issued stops working on its next request.
+
 ### Missed-scan alerts (미스캔 의심 기록)
 
 When the camera sees someone take a parcel without scanning it, the kiosk uploads **one photo and the time it was taken**. 학생생활안전부 admins review these in the Admin app.
@@ -208,4 +225,6 @@ Points the brief does not settle. They need answers before the corresponding end
 8. **Zone assignment** — who assigns a zone, and when? The current API allows an admin to set it manually and to set it during arrival scanning.
 9. **Kiosk clock tolerance** — the server rejects a missed-scan photo time more than 5 minutes in the future, because a Raspberry Pi has no battery-backed clock before NTP sync. The 5-minute tolerance, and rejecting at all, were assumptions in #80, not requirements.
 10. **On-site camera notice** — whether a notice must be posted at the locker in addition to the signup terms. To be confirmed with the school (#74).
-11. **Kiosk retransmission** — a kiosk that loses the response and resends an alert creates a duplicate today. How the kiosk identifies an event is tracked in #103.
+11. ~~**Kiosk retransmission**~~ — settled in #114: the kiosk sends its own `eventId` per alert, and a resend with the same id returns the stored alert instead of creating a duplicate.
+12. **Driver QR issuance is open to all students** (#118), and the driver name and carrier are free text, so anyone can make a QR for a driver who does not exist and open a driver session with it. Who issued a QR is not recorded.
+13. **Kiosk session lengths** — the 3-minute session and the 5-minute pickup QR were assumptions in #117; the kiosk request proposed 60 seconds for the QR.

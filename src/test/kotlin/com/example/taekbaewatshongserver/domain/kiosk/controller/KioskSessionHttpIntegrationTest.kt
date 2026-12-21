@@ -342,8 +342,10 @@ class KioskSessionHttpIntegrationTest @Autowired constructor(
         assertEquals(204, call(staff, "DELETE", "/admin/kiosks/${kiosk.id}").first)
 
         assertEquals(0L, sessionCountOf(kiosk))
-        assertEquals(302, call(kiosk, "GET", "/parcel/kiosk/claimable", session = session).first)
-        assertEquals(302, call(kiosk, "GET", "/api/users/me").first)
+        assertEquals(401, call(kiosk, "GET", "/parcel/kiosk/claimable", session = session).first)
+        val (meStatus, me) = call(kiosk, "GET", "/api/users/me")
+        assertEquals(401, meStatus)
+        assertEquals("로그인이 필요합니다.", me["message"].textValue())
         assertTrue(call(staff, "GET", "/admin/kiosks").second["kiosks"].none { it["userId"].asLong() == kiosk.id })
         val (againStatus, again) = call(staff, "DELETE", "/admin/kiosks/${kiosk.id}")
         assertEquals(404, againStatus)
@@ -384,5 +386,60 @@ class KioskSessionHttpIntegrationTest @Autowired constructor(
             assertEquals(403, claim(caller, null, 1L).first)
         }
         assertEquals(200, scanClaimer(newUser(Role.ADMIN, AdminType.KIOSK), qr).first)
+    }
+
+    private fun arrive(kiosk: User, session: String?, vararg invoiceNumbers: String) = call(kiosk, "PATCH", "/parcel/kiosk/arrive", """{"invoiceNumbers":[${invoiceNumbers.joinToString(",") { "\"$it\"" }}],"zone":"C"}""", session)
+
+    private fun arrivedDriverIdOf(id: Long): Long? = tx {
+        entityManager.createQuery("select p.arrivedByDriver.id from Parcel p where p.id = :id", java.lang.Long::class.java)
+            .setParameter("id", id).resultList.firstOrNull()?.toLong()
+    }
+
+    @Test
+    fun `기사 세션으로 여러 택배를 도착 처리하면 가져온 기사가 기록되고 실패한 운송장은 건별로 돌려준다`() {
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val student = newUser(Role.STUDENT)
+        val driver = newDriver()
+        val first = newParcel(student, "21", ParcelStatus.PENDING)
+        val second = newParcel(student, "22", ParcelStatus.PENDING)
+        val claimed = newParcel(student, "23", ParcelStatus.CLAIMED)
+        val session = scanDriver(kiosk, driver.qrToken).second["sessionToken"].textValue()
+
+        val (status, body) = arrive(kiosk, session, first.invoiceNumber, second.invoiceNumber, claimed.invoiceNumber, "N${runId}9")
+
+        assertEquals(200, status, body.toString())
+        assertEquals(setOf(first.id, second.id), body["arrived"].map { it["id"].asLong() }.toSet())
+        assertEquals(setOf("INVALID_STATUS", "NOT_FOUND"), body["failed"].map { it["reason"].textValue() }.toSet())
+        listOf(first, second).forEach {
+            assertEquals(ParcelStatus.ARRIVED, parcelOf(it.id).status)
+            assertEquals(Zone.C, parcelOf(it.id).zone)
+            assertEquals(driver.id, arrivedDriverIdOf(it.id))
+        }
+        assertNull(arrivedDriverIdOf(claimed.id))
+        assertEquals(listOf(NotificationType.ARRIVED, NotificationType.ARRIVED), awaitNotifications(student, 2))
+    }
+
+    @Test
+    fun `세션이 없거나 다른 키오스크의 세션이거나 수령자 세션이면 일괄 도착이 401이고 택배는 그대로다`() {
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val otherKiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val student = newUser(Role.STUDENT)
+        val parcel = newParcel(student, "24", ParcelStatus.PENDING)
+        val driverSession = scanDriver(kiosk, newDriver().qrToken).second["sessionToken"].textValue()
+        val claimerSession = scanClaimer(otherKiosk, issueQr(student)).second["sessionToken"].textValue()
+
+        listOf(kiosk to null, otherKiosk to driverSession, otherKiosk to claimerSession).forEach { (caller, session) ->
+            val (status, body) = arrive(caller, session, parcel.invoiceNumber)
+            assertEquals(401, status, "$session")
+            assertEquals("키오스크 세션이 없거나 만료되었습니다. QR을 다시 스캔해 주세요.", body["message"].textValue())
+        }
+        assertEquals(ParcelStatus.PENDING, parcelOf(parcel.id).status)
+    }
+
+    @Test
+    fun `키오스크 일괄 도착은 키오스크 계정만 쓸 수 있다`() {
+        listOf(newUser(Role.ADMIN, AdminType.STAFF), newUser(Role.ADMIN, AdminType.DRIVER), newUser(Role.STUDENT)).forEach {
+            assertEquals(403, arrive(it, null, "123").first, "${it.role} ${it.adminType}")
+        }
     }
 }

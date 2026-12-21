@@ -37,6 +37,7 @@ class ReportController(
             본인이 등록한 택배에 대해 분실 신고를 접수한다. 접수된 신고는 RECEIVED(접수) 상태로 시작한다.
 
             - 택배 한 건당 분실 신고는 하나만 할 수 있다.
+            - 접수되면 탈퇴하지 않은 학생생활안전부 관리자(ADMIN, 유형 STAFF) 모두에게 `REPORT_CREATED` 알림이 생성되고 푸시가 간다(신고자 본인 제외). 택배기사·키오스크 계정에는 가지 않는다. 푸시 `data`에는 `reportId`가 담긴다.
         """,
     )
     @ApiResponses(

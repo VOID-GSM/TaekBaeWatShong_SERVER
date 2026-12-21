@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.parcel.service
 
+import com.example.taekbaewatshongserver.domain.driver.entity.Driver
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.*
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.*
 import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
@@ -127,9 +128,11 @@ class ParcelService(
      *
      * 운송장마다 따로 커밋하므로 하나가 잠금 대기 시간 초과 등으로 실패해도 앞서 처리한 택배는 되돌리지 않는다.
      * 한 트랜잭션이 잠그는 택배는 하나뿐이라 다른 요청과 교착되지 않고, 키오스크 스캔도 일괄 처리 전체를 기다리지 않는다.
+     *
+     * [driver]는 키오스크 기사 세션으로 처리할 때 택배를 가져온 기사이며, 도착 처리된 택배에 함께 기록한다.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    fun completeParcelScans(request: ParcelBulkCompleteRequest): ParcelBulkCompleteResponse {
+    fun completeParcelScans(request: ParcelBulkCompleteRequest, driver: Driver? = null): ParcelBulkCompleteResponse {
         val arrived = mutableListOf<ParcelBulkCompleteResponse.ArrivedParcel>()
         val failed = mutableListOf<ParcelBulkCompleteResponse.FailedInvoice>()
 
@@ -148,7 +151,7 @@ class ParcelService(
             val result = try {
                 separateTransaction.execute {
                     parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)?.let { parcel ->
-                        arriveByScan(parcel, request.zone)
+                        arriveByScan(parcel, request.zone, driver)
                         ParcelBulkCompleteResponse.ArrivedParcel.from(parcel)
                     }
                 }
@@ -178,14 +181,14 @@ class ParcelService(
         return ParcelBulkCompleteResponse(arrived = arrived, failed = failed)
     }
 
-    private fun arriveByScan(parcel: Parcel, zone: Zone?) {
+    private fun arriveByScan(parcel: Parcel, zone: Zone?, driver: Driver? = null) {
         if (parcel.isAwaitingScan) {
             // 도착 알림은 배송 완료가 조회됐을 때 이미 보냈으므로 구역이 바뀐 것만 알린다.
             val zoneChanged = zone != null && zone != parcel.zone
-            parcel.confirmArrivalByScan(zone)
+            parcel.confirmArrivalByScan(zone, driver)
             if (zoneChanged) eventPublisher.publishEvent(ParcelZoneAssignedEvent(parcel.id))
         } else {
-            parcel.markAsArrived(zone)
+            parcel.markAsArrived(zone, driver)
             eventPublisher.publishEvent(ParcelArrivedEvent(parcel.id))
         }
     }

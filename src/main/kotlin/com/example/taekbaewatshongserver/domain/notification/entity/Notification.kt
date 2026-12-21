@@ -46,7 +46,18 @@ class Notification(
     @Column(nullable = false, updatable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),
 ) {
+    // 사용자가 지운 시각. 행을 남겨 두어야 방치 재알림·대리 수령인 지정 알림이 같은 택배에 다시 가지 않으므로 숨기기만 한다.
+    var deletedAt: LocalDateTime? = null
+        protected set
+
+    val isDeleted: Boolean
+        get() = deletedAt != null
+
     fun markAsRead() {
         this.isRead = true
+    }
+
+    fun delete(now: LocalDateTime = LocalDateTime.now()) {
+        if (deletedAt == null) this.deletedAt = now
     }
 }

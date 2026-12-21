@@ -60,6 +60,7 @@ class ReportService(
 
         return try {
             val savedReport = reportRepository.save(report)
+            eventPublisher.publishEvent(ReportCreatedEvent(savedReport.id))
             ReportCreateResponse.from(savedReport)
         } catch (e: DataIntegrityViolationException) {
             throw ReportException.Conflict()
