@@ -41,6 +41,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.MultipartException
 import org.springframework.web.multipart.MultipartFile
 import java.time.LocalDateTime
 import kotlin.test.assertContentEquals
@@ -192,6 +193,17 @@ class KioskAlertControllerTest {
         upload()
             .andExpect(status().isPayloadTooLarge)
             .andExpect(jsonPath("$.message").value("파일 크기는 2MB 이하여야 합니다."))
+    }
+
+    // 실제 파싱 실패 경로는 KioskAlertHttpIntegrationTest(CI)에서 확인한다. 여기서는 핸들러 매핑만 본다.
+    @Test
+    fun `multipart 파싱 실패는 500이 아니라 400과 message로 응답한다`() {
+        given(kioskAlertService.createAlert(any(), any()))
+            .willThrow(MultipartException("Failed to parse multipart servlet request"))
+
+        upload()
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("multipart 요청 형식이 올바르지 않습니다."))
     }
 
     @Test

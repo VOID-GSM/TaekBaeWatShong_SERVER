@@ -216,6 +216,23 @@ class KioskAlertHttpIntegrationTest @Autowired constructor(
     }
 
     @Test
+    fun `닫는 경계 문자열이 없는 깨진 multipart 본문은 500이 아니라 JSON message로 400을 준다`() {
+        val staff = newStaff()
+        val boundary = "kiosk-$runId"
+        val truncated = "--$boundary\r\nContent-Disposition: form-data; name=\"occurredAt\"\r\n\r\n${LocalDateTime.now()}"
+        val request = HttpRequest.newBuilder(URI("http://localhost:$port/parcel/kiosk/alerts"))
+            .header("Content-Type", "multipart/form-data; boundary=$boundary")
+            .header("Authorization", token(staff))
+            .POST(HttpRequest.BodyPublishers.ofString(truncated))
+            .build()
+
+        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+
+        assertEquals(400, response.statusCode(), response.body())
+        assertEquals("multipart 요청 형식이 올바르지 않습니다.", objectMapper.readTree(response.body())["message"].asText())
+    }
+
+    @Test
     fun `없는 기록의 사진은 JSON message로 404를 준다`() {
         val staff = newStaff()
 
