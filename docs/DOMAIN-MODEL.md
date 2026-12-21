@@ -32,6 +32,7 @@ Each new aggregate follows the `parcel` layout (`controller/`, `dto/request/`, `
 | `claimedAt` | `LocalDateTime?` | set on pickup; drives the 3-day retention filter |
 | `delegate` | `User?` | `@ManyToOne(LAZY)`; the one person the owner allows to pick it up instead |
 | `claimedBy` | `User?` | `@ManyToOne(LAZY)`; who actually took it — may differ from `owner` (kiosk proxy pickup). Null for pickups made before this column existed |
+| `arrivedByDriver` | `Driver?` | `@ManyToOne(LAZY)`, column `arrived_by_driver_id`; the driver whose kiosk session scanned it in (`PATCH /parcel/kiosk/arrive`). Null for every other arrival path and for rows older than the column |
 | `createdAt` | `LocalDateTime` | `updatable = false` |
 | `deliveryStage` | `DeliveryStage?` | last stage polled from the carrier; responses use `currentDeliveryStage` |
 | `arrivalSource` | `ArrivalSource?` | `SCAN` or `CARRIER`; null on rows that arrived before the column existed (all scans) |
@@ -56,9 +57,9 @@ Transitions are entity methods, each setting the status and its paired timestamp
 
 | Method | Effect |
 |--------|--------|
-| `markAsArrived(zone?)` | `status = ARRIVED`, `arrivedAt = now()`, optionally assigns the zone |
+| `markAsArrived(zone?, driver?)` | `status = ARRIVED`, `arrivedAt = now()`, optionally assigns the zone, records the driver |
 | `updateDeliveryStage(stage)` | `PENDING` only: stores the carrier stage; `DELIVERED` also sets `ARRIVED`, `arrivedAt`, and `arrivalSource = CARRIER` |
-| `confirmArrivalByScan(zone?)` | first scan of a parcel that arrived via `CARRIER`: assigns the zone, keeps `arrivedAt` |
+| `confirmArrivalByScan(zone?, driver?)` | first scan of a parcel that arrived via `CARRIER`: assigns the zone, records the driver, keeps `arrivedAt` |
 | `updateZone(zone)` | reassigns the zone without touching status |
 | `markAsClaimed(claimer)` | `status = CLAIMED`, `claimedAt = now()`, `claimedBy = claimer` |
 
