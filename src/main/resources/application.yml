@@ -110,6 +110,9 @@ kiosk:
   alert:
     # 7일 지난 미스캔 기록·사진 삭제 주기 (Asia/Seoul 기준)
     cleanup-cron: ${KIOSK_ALERT_CLEANUP_CRON:0 0 * * * *}
+  session:
+    # 만료된 키오스크 사람 세션 행 삭제 주기 (Asia/Seoul 기준). 만료된 세션은 정리 전에도 이미 거부된다.
+    cleanup-cron: ${KIOSK_SESSION_CLEANUP_CRON:0 */10 * * * *}
 
 chatbot:
   llm:
