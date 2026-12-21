@@ -14,6 +14,8 @@ data class MyReportListResponse(
     data class MyReportDetail(
         @field:Schema(description = "분실 신고 ID", example = "1")
         val id: Long,
+        @field:Schema(description = "신고한 택배 ID. 분실 신고 알림(`REPORT_PROGRESS_CHANGED`)의 `parcelId`로 이 신고를 찾는다.", example = "3")
+        val parcelId: Long,
         @field:Schema(description = "운송장 번호", example = "123456789012")
         val invoiceNumber: String,
         @field:Schema(description = "택배 별칭", example = "운동화")
@@ -32,6 +34,7 @@ data class MyReportListResponse(
         companion object {
             fun from(report: Report): MyReportDetail = MyReportDetail(
                 id = report.id,
+                parcelId = report.parcel.id,
                 invoiceNumber = report.parcel.invoiceNumber,
                 alias = report.parcel.alias,
                 lostEstimatedAt = report.lostEstimatedAt,

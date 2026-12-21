@@ -53,7 +53,7 @@ Everything currently implemented:
 | Unclaimed TOP 3 | **MISSING** | `unclaimedDays` exists, but no ranking endpoint |
 | Pickup by barcode scan | **DONE** | `PATCH /parcel/claim` by invoice number, with ownership check |
 | Lost report | **MISSING** | no aggregate |
-| 1:1 chat | **DONE** | REST `/chat/**` + realtime STOMP push (`/ws-chat`, `/user/queue/chat`). See `docs/CHAT-REALTIME.md` |
+| 1:1 chat | **DONE** | REST `/chat/**` + realtime STOMP push (`/ws-chat`, `/user/queue/chat`) + Expo device push to the recipient, not stored in the notification list (#84). See `docs/CHAT-REALTIME.md` |
 | Notifications | **PARTIAL** | `ParcelArrivedEvent` + `ParcelEventListener` exist with correct async/after-commit semantics, but the handler only calls `println`. No other trigger, no delivery transport, no persistence |
 
 ## Admin

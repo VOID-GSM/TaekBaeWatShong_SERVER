@@ -180,6 +180,9 @@ class ReportController(
             분실 신고의 진행 상태를 바꾼다. 상태 순서에 제한은 없어 DONE에서 다시 IN_PROGRESS로 되돌릴 수도 있다.
 
             - 변경 시각이 `updatedAt`에 기록된다.
+            - 상태가 실제로 바뀌면 신고자에게 `REPORT_PROGRESS_CHANGED` 알림이 생성되고 푸시가 간다. 푸시 `data`에는 `reportId`가 담긴다.
+            - 알림이 만들어지기 전에 상태를 다시 바꾸면 중간 상태 알림은 건너뛰고 최신 상태 알림만 간다.
+            - 지금과 같은 상태를 보내면 아무것도 바꾸지 않고(`updatedAt` 포함) 알림도 보내지 않는다.
         """,
     )
     @ApiResponses(
