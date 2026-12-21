@@ -1,9 +1,11 @@
 package com.example.taekbaewatshongserver.global.config
 
 import com.example.taekbaewatshongserver.domain.kiosk.controller.KioskAlertController
+import com.example.taekbaewatshongserver.domain.kiosk.controller.KioskSessionController
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResponse
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertListResponse
 import com.example.taekbaewatshongserver.domain.kiosk.service.KioskAlertService
+import com.example.taekbaewatshongserver.domain.kiosk.service.KioskSessionService
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
@@ -70,6 +72,9 @@ class SecurityConfigTest {
     @Autowired
     private lateinit var kioskAlertService: KioskAlertService
 
+    @Autowired
+    private lateinit var kioskSessionService: KioskSessionService
+
     private lateinit var mockMvc: MockMvc
 
     private val expiredToken = JwtTokenProvider(SECRET, -60_000L).createToken(USER_ID, "user@gsm.hs.kr")
@@ -77,7 +82,7 @@ class SecurityConfigTest {
 
     @BeforeEach
     fun setUp() {
-        reset(userRepository, kioskAlertService)
+        reset(userRepository, kioskAlertService, kioskSessionService)
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
     }
 
@@ -339,6 +344,31 @@ class SecurityConfigTest {
         }
     }
 
+    @Test
+    fun `키오스크 계정은 세션 종료 API에 닿고 세션 헤더가 서비스로 넘어간다`() {
+        val kiosk = givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+
+        mockMvc.delete(KIOSK_SESSION) {
+            header("Authorization", "Bearer ${validToken(KIOSK_ADMIN_ID)}")
+            header(KioskSessionService.HEADER, "session-token")
+        }.andExpect { status { isNoContent() } }
+
+        verify(kioskSessionService).close(kiosk, "session-token")
+    }
+
+    @Test
+    fun `세션 종료 API는 키오스크가 아닌 학생생활안전부 관리자·학생에게 403이다`() {
+        givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
+        givenUser(STUDENT_ID, Role.STUDENT)
+
+        listOf(ADMIN_ID, STUDENT_ID).forEach { id ->
+            mockMvc.delete(KIOSK_SESSION) { header("Authorization", "Bearer ${validToken(id)}") }
+                .andExpect { status { isForbidden() } }
+        }
+
+        verifyNoInteractions(kioskSessionService)
+    }
+
     private fun givenUser(id: Long, role: Role, adminType: AdminType? = null): User {
         val user = User(id = id, email = "u$id@gsm.hs.kr", name = "사용자$id", provider = AuthProvider.DATAGSM, role = role, adminType = adminType)
         `when`(userRepository.findById(id)).thenReturn(Optional.of(user))
@@ -382,10 +412,13 @@ class SecurityConfigTest {
     // 키오스크 기록 API는 대역 대신 실제 KioskAlertController를 띄운다. 게이트 식이 바뀌면 이 테스트가 바로 깨지게 하려는 것이다. 서비스만 목으로 둔다.
     @Configuration
     @EnableWebMvc
-    @Import(SecurityConfig::class, StubController::class, KioskAlertController::class)
+    @Import(SecurityConfig::class, StubController::class, KioskAlertController::class, KioskSessionController::class)
     class TestConfig {
         @Bean
         fun kioskAlertService(): KioskAlertService = mock(KioskAlertService::class.java)
+
+        @Bean
+        fun kioskSessionService(): KioskSessionService = mock(KioskSessionService::class.java)
 
         @Bean
         fun customOAuth2UserService(): CustomOAuth2UserService = mock(CustomOAuth2UserService::class.java)
@@ -430,6 +463,7 @@ class SecurityConfigTest {
         private const val ALLOWED_ORIGIN = "http://localhost:3000"
         private const val KIOSK_ALERTS = "/parcel/kiosk/alerts"
         private const val KIOSK_ALERT_IMAGE = "/parcel/kiosk/alerts/1/image"
+        private const val KIOSK_SESSION = "/parcel/kiosk/session"
         private val JPEG_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
     }
 }
