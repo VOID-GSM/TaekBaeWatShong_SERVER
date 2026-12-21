@@ -316,6 +316,64 @@ class KioskSessionHttpIntegrationTest @Autowired constructor(
     }
 
     @Test
+    fun `학생생활안전부 관리자는 탈퇴하지 않은 키오스크 계정만 목록으로 본다`() {
+        val staff = newUser(Role.ADMIN, AdminType.STAFF)
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val driverAdmin = newUser(Role.ADMIN, AdminType.DRIVER)
+
+        val (status, body) = call(staff, "GET", "/admin/kiosks")
+
+        assertEquals(200, status, body.toString())
+        val ids = body["kiosks"].map { it["userId"].asLong() }
+        assertTrue(kiosk.id in ids)
+        assertTrue(staff.id !in ids && driverAdmin.id !in ids)
+        val row = body["kiosks"].single { it["userId"].asLong() == kiosk.id }
+        assertEquals(kiosk.name, row["name"].textValue())
+        assertEquals(kiosk.email, row["email"].textValue())
+    }
+
+    @Test
+    fun `키오스크를 비활성화하면 열린 세션이 지워지고 남은 액세스 토큰으로도 인증되지 않는다`() {
+        val staff = newUser(Role.ADMIN, AdminType.STAFF)
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val student = newUser(Role.STUDENT)
+        val session = scanClaimer(kiosk, issueQr(student)).second["sessionToken"].textValue()
+
+        assertEquals(204, call(staff, "DELETE", "/admin/kiosks/${kiosk.id}").first)
+
+        assertEquals(0L, sessionCountOf(kiosk))
+        assertEquals(302, call(kiosk, "GET", "/parcel/kiosk/claimable", session = session).first)
+        assertEquals(302, call(kiosk, "GET", "/api/users/me").first)
+        assertTrue(call(staff, "GET", "/admin/kiosks").second["kiosks"].none { it["userId"].asLong() == kiosk.id })
+        val (againStatus, again) = call(staff, "DELETE", "/admin/kiosks/${kiosk.id}")
+        assertEquals(404, againStatus)
+        assertEquals("키오스크 계정을 찾을 수 없습니다.", again["message"].textValue())
+    }
+
+    @Test
+    fun `키오스크가 아닌 계정은 이 API로 비활성화할 수 없다`() {
+        val staff = newUser(Role.ADMIN, AdminType.STAFF)
+        val otherStaff = newUser(Role.ADMIN, AdminType.STAFF)
+        val student = newUser(Role.STUDENT)
+
+        listOf(otherStaff, student).forEach {
+            assertEquals(404, call(staff, "DELETE", "/admin/kiosks/${it.id}").first)
+        }
+        assertEquals(404, call(staff, "DELETE", "/admin/kiosks/${Long.MAX_VALUE}").first)
+    }
+
+    @Test
+    fun `키오스크 계정 목록·비활성화는 학생생활안전부 관리자만 쓸 수 있다`() {
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+
+        listOf(newUser(Role.ADMIN, AdminType.DRIVER), kiosk, newUser(Role.TEACHER)).forEach { caller ->
+            assertEquals(403, call(caller, "GET", "/admin/kiosks").first, "${caller.role} ${caller.adminType}")
+            assertEquals(403, call(caller, "DELETE", "/admin/kiosks/${kiosk.id}").first, "${caller.role} ${caller.adminType}")
+        }
+        assertEquals(1L, count("select count(u) from User u where u.id = :id and u.withdrawnAt is null", requireNotNull(kiosk.id)))
+    }
+
+    @Test
     fun `수령 QR 확인과 조회·회수는 키오스크 계정만 쓸 수 있다`() {
         val student = newUser(Role.STUDENT)
         val qr = issueQr(student)
