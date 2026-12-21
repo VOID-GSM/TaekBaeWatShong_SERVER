@@ -20,9 +20,17 @@ Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, c
 | PATCH | `/parcel/{parcelId}/zone` | ADMIN, TEACHER | reassign zone |
 | PATCH | `/parcel/claim` | authenticated + owner | pickup scan by invoice number |
 | PATCH | `/parcel/kiosk/scan` | ADMIN with `adminType` KIOSK or STAFF | kiosk scan: PENDING → ARRIVED; first scan of a carrier-arrived parcel records the scan and zone; ARRIVED → CLAIMED only with the QR token of the owner or the owner's delegate, recorded in `claimedBy` |
-| POST | `/parcel/kiosk/alerts` | ADMIN with `adminType` KIOSK or STAFF | upload a missed-scan alert: `multipart/form-data` with `image` (JPEG, ≤ 2MB) and `occurredAt` (KST, no offset) → 201 `{ "id" }` |
+| POST | `/parcel/kiosk/alerts` | ADMIN with `adminType` KIOSK or STAFF | upload a missed-scan alert: `multipart/form-data` with `image` (JPEG, ≤ 2MB), `occurredAt` (KST, no offset) and optional `eventId` → 201 `{ "id" }`, or 200 with the stored id when the `eventId` was already received |
 | GET | `/parcel/kiosk/alerts` | ADMIN with `adminType` STAFF | alerts from the last 7 days, newest first, without photos |
 | GET | `/parcel/kiosk/alerts/{alertId}/image` | ADMIN with `adminType` STAFF | the alert's photo (`image/jpeg`); 404 once older than 7 days |
+| POST | `/parcel/kiosk/driver/scan` | ADMIN with `adminType` KIOSK | check a driver QR (same rule as `POST /qr/scan`, logged with the kiosk as scanner) and open a DRIVER session → `sessionToken`, `expiresAt`, `driver` |
+| PATCH | `/parcel/kiosk/arrive` | ADMIN with `adminType` KIOSK + DRIVER session (`X-Kiosk-Session`) | arrive up to 50 invoices with the single-scan rules, recording the session's driver in `parcels.arrived_by_driver_id`; per-item `failed` |
+| POST | `/parcel/kiosk/claimer/scan` | ADMIN with `adminType` KIOSK | use up a pickup QR and open a CLAIMER session → `sessionToken`, `expiresAt`, `claimer`, `claimableCount` |
+| GET | `/parcel/kiosk/claimable` | ADMIN with `adminType` KIOSK + CLAIMER session | ARRIVED parcels the session's person owns or is delegate of; invoice masked to the last 4 digits |
+| PATCH | `/parcel/kiosk/claim` | ADMIN with `adminType` KIOSK + CLAIMER session | pick up 1–50 parcels by id under row locks, `claimedBy` recorded; per-item `claimed` / `failed` |
+| DELETE | `/parcel/kiosk/session` | ADMIN with `adminType` KIOSK | end the session in `X-Kiosk-Session`; 204 even if it is already gone |
+| GET | `/admin/kiosks` | ADMIN with `adminType` STAFF | kiosk accounts |
+| DELETE | `/admin/kiosks/{userId}` | ADMIN with `adminType` STAFF | deactivate a kiosk account (withdrawal), revoking its refresh tokens and sessions; 404 if not an active kiosk |
 | POST | `/parcel/claim-qr` | STUDENT, TEACHER, ADMIN (not KIOSK) | issue my pickup QR, valid 5 minutes, single use, replaces the old one |
 | GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN (not KIOSK) | search people by `?keyword=` to delegate pickup to |
 | GET | `/parcel/delegated` | STUDENT, TEACHER, ADMIN (not KIOSK) | uncollected parcels others delegated to me |
@@ -89,11 +97,15 @@ Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, c
 | Personal pickup QR | **DONE** | `POST /parcel/claim-qr`, 5 minutes, single use, reissue replaces |
 | Pickup delegation | **DONE** | one delegate per parcel; search, set, clear, decline; notifications on designation and proxy pickup |
 | Missed-scan alerts | **DONE** | photo stored as `MEDIUMBLOB` in `kiosk_alert_images`; hourly cleanup (`kiosk.alert.cleanup-cron`) by `occurredAt` |
-| Duplicate alert on retransmission | **MISSING** | #103 |
-| Kiosk limited to kiosk APIs | **PARTIAL** | admin APIs are closed to it, but login-only APIs (withdrawal, parcel registration, chat …) are open — #102 |
-| Kiosk excluded from the last-admin check | **MISSING** | a person admin can withdraw leaving only the kiosk — #101 |
-| Broken multipart body | **PARTIAL** | answered with 500 instead of 400 — #104 |
-| Expired token on a kiosk call | **PARTIAL** | 302 to `/login`, not 401; the kiosk client must disable redirects — #105 |
+| Duplicate alert on retransmission | **DONE** | optional `eventId`, unique in `kiosk_alerts.event_id`; a resend returns the stored id with 200 (#103) |
+| Kiosk limited to kiosk APIs | **DONE** | allow-list in `SecurityConfig`: a kiosk token passes only the kiosk APIs, `GET /api/users/me` and the public auth endpoints, everything else is 403 (#102) |
+| Kiosk excluded from the last-admin check | **DONE** | `UserWithdrawalService` ignores KIOSK accounts when counting admins (#101) |
+| Broken multipart body | **DONE** | `MultipartException` → 400 `{ "message" }`; oversize is still 413 (#104) |
+| Person sessions | **DONE** | `kiosk_sessions` (SHA-256 of the token only), 3 minutes extended per request, bound to the opening kiosk, one per kiosk, expired rows deleted every 10 minutes (#107) |
+| Driver session and bulk arrival with the driver recorded | **DONE** | `POST /parcel/kiosk/driver/scan`, `PATCH /parcel/kiosk/arrive` (#108, #109). Earlier arrivals and the single scan leave `arrivedByDriver` null |
+| Pickup session and bulk pickup | **DONE** | `POST /parcel/kiosk/claimer/scan`, `GET /parcel/kiosk/claimable`, `PATCH /parcel/kiosk/claim` (#110) |
+| Kiosk account list and deactivation | **DONE** | `GET /admin/kiosks`, `DELETE /admin/kiosks/{userId}` (#111) |
+| Expired or missing token on any API | **DONE** | 401 `{ "message" }` instead of a 302 to `/login`; the OAuth login start and callback still redirect (#105) |
 
 ## What blocks what
 
