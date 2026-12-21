@@ -41,6 +41,20 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     fun findAllByDelegateAndStatusNotOrderByCreatedAtDesc(delegate: User, status: ParcelStatus): List<Parcel>
 
+    // 키오스크에서 이 사람이 가져갈 수 있는 택배: 본인 택배이거나 대리 수령인으로 지정된 도착 택배.
+    @EntityGraph(attributePaths = ["owner", "delegate"])
+    @Query(
+        """
+        select p from Parcel p
+        where p.status = :status and (p.owner = :user or p.delegate = :user)
+        order by p.arrivedAt asc, p.id asc
+        """,
+    )
+    fun findAllByStatusAndClaimableBy(@Param("status") status: ParcelStatus, @Param("user") user: User): List<Parcel>
+
+    @Query("select count(p) from Parcel p where p.status = :status and (p.owner = :user or p.delegate = :user)")
+    fun countByStatusAndClaimableBy(@Param("status") status: ParcelStatus, @Param("user") user: User): Long
+
     @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     fun findAllByOrderByCreatedAtDesc(): List<Parcel>
 
