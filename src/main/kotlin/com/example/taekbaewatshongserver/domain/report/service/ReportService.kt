@@ -37,7 +37,10 @@ class ReportService(
         val invoiceNumber = InvoiceNumber.fromOrNull(request.invoiceNumber)
             ?: throw ReportException.InvalidInvoice()
 
-        val parcel = parcelRepository.findByInvoiceNumber(invoiceNumber)
+        // 택배 삭제(ParcelEditService.deleteParcel)도 이 행을 잠그므로, 동시에 들어오면 하나씩 처리된다.
+        // 삭제가 먼저면 택배가 없어 404, 신고가 먼저면 삭제가 "분실 신고가 접수된 택배" 409가 된다.
+        // 잠그지 않으면 지워진 택배를 가리키는 INSERT가 외래 키에 걸려 "이미 분실 신고된 택배"(409)로 잘못 안내된다.
+        val parcel = parcelRepository.findByInvoiceNumberForUpdate(invoiceNumber)
             ?: throw ReportException.ParcelNotFound()
 
         if (parcel.owner.id != user.id) {
