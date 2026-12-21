@@ -37,13 +37,17 @@ import org.springframework.security.oauth2.client.registration.InMemoryClientReg
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.options
+import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.context.WebApplicationContext
@@ -283,6 +287,58 @@ class SecurityConfigTest {
         verifyNoInteractions(kioskAlertService)
     }
 
+    @Test
+    fun `키오스크 계정은 스캔·내 정보 조회에는 닿는다`() {
+        givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+        val token = validToken(KIOSK_ADMIN_ID)
+
+        mockMvc.patch("/parcel/kiosk/scan") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+        mockMvc.get("/api/users/me") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `키오스크 계정은 로그인만 요구하는 다른 API에 403이고 컨트롤러까지 가지 않는다`() {
+        givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+        val token = validToken(KIOSK_ADMIN_ID)
+
+        val results = listOf(
+            mockMvc.delete("/api/users/me") { header("Authorization", "Bearer $token") },
+            mockMvc.post("/protected") { header("Authorization", "Bearer $token") },
+        )
+        results.forEach { result ->
+            result.andExpect { status { isForbidden() } }
+            assertNull(result.andReturn().handler)
+        }
+    }
+
+    @Test
+    fun `키오스크가 아닌 사용자는 로그인만 요구하는 API를 그대로 쓴다`() {
+        givenUser(STUDENT_ID, Role.STUDENT)
+        givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
+
+        listOf(STUDENT_ID, ADMIN_ID).forEach { id ->
+            val token = validToken(id)
+            mockMvc.post("/protected") { header("Authorization", "Bearer $token") }
+                .andExpect { status { isOk() } }
+            mockMvc.delete("/api/users/me") { header("Authorization", "Bearer $token") }
+                .andExpect { status { isNoContent() } }
+        }
+    }
+
+    @Test
+    fun `토큰이 없으면 키오스크용으로 연 경로도 지금처럼 로그인 페이지로 리다이렉트된다`() {
+        mockMvc.patch("/parcel/kiosk/scan").andExpect {
+            status { isFound() }
+            redirectedUrlPattern("**/login")
+        }
+        mockMvc.get("/api/users/me").andExpect {
+            status { isFound() }
+            redirectedUrlPattern("**/login")
+        }
+    }
+
     private fun givenUser(id: Long, role: Role, adminType: AdminType? = null): User {
         val user = User(id = id, email = "u$id@gsm.hs.kr", name = "사용자$id", provider = AuthProvider.DATAGSM, role = role, adminType = adminType)
         `when`(userRepository.findById(id)).thenReturn(Optional.of(user))
@@ -310,6 +366,17 @@ class SecurityConfigTest {
         @PreAuthorize("hasRole('STUDENT')")
         @GetMapping("/chatbot/sessions/active")
         fun getActiveChatbotSession(): ResponseEntity<String> = ResponseEntity.ok("active")
+
+        // ParcelController·UserController와 같은 경로·게이트. 키오스크 허용 목록이 필터 단계에서 통과·차단하는지만 본다.
+        @PreAuthorize("hasAnyAuthority('ADMIN_KIOSK', 'ADMIN_STAFF')")
+        @PatchMapping("/parcel/kiosk/scan")
+        fun scanAtKiosk(): ResponseEntity<String> = ResponseEntity.ok("scanned")
+
+        @GetMapping("/api/users/me")
+        fun me(): ResponseEntity<String> = ResponseEntity.ok("me")
+
+        @DeleteMapping("/api/users/me")
+        fun withdraw(): ResponseEntity<Void> = ResponseEntity.noContent().build()
     }
 
     // 키오스크 기록 API는 대역 대신 실제 KioskAlertController를 띄운다. 게이트 식이 바뀌면 이 테스트가 바로 깨지게 하려는 것이다. 서비스만 목으로 둔다.
