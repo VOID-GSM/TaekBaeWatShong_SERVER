@@ -2,6 +2,11 @@ package com.example.taekbaewatshongserver.domain.kiosk.controller
 
 import com.example.taekbaewatshongserver.domain.driver.entity.Driver
 import com.example.taekbaewatshongserver.domain.kiosk.service.KioskSessionService
+import com.example.taekbaewatshongserver.domain.notification.entity.NotificationType
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
+import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
+import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
+import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
@@ -20,8 +25,11 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.LocalDateTime
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -66,6 +74,45 @@ class KioskSessionHttpIntegrationTest @Autowired constructor(
         }
     }
 
+    private fun newParcel(owner: User, suffix: String, status: ParcelStatus = ParcelStatus.ARRIVED, delegate: User? = null): Parcel = tx {
+        Parcel(
+            deliveryCompany = "CJ대한통운",
+            invoiceNumber = InvoiceNumber.from("12345678$suffix$runId"),
+            alias = "상품$suffix",
+            owner = entityManager.getReference(User::class.java, owner.id),
+            zone = Zone.B,
+            status = status,
+            arrivedAt = if (status == ParcelStatus.PENDING) null else LocalDateTime.now().minusHours(1),
+            delegate = delegate?.let { entityManager.getReference(User::class.java, it.id) },
+        ).also { entityManager.persist(it) }
+    }
+
+    private fun issueQr(user: User): String {
+        val (status, body) = call(user, "POST", "/parcel/claim-qr")
+        assertEquals(201, status, body.toString())
+        return body["qrToken"].textValue()
+    }
+
+    private fun scanClaimer(kiosk: User, qrToken: String) = call(kiosk, "POST", "/parcel/kiosk/claimer/scan", """{"qrToken":"$qrToken"}""")
+
+    private fun claim(kiosk: User, session: String?, vararg parcelIds: Long) = call(kiosk, "PATCH", "/parcel/kiosk/claim", """{"parcelIds":[${parcelIds.joinToString(",")}]}""", session)
+
+    private fun parcelOf(id: Long): Parcel = tx {
+        entityManager.createQuery("select p from Parcel p left join fetch p.claimedBy where p.id = :id", Parcel::class.java)
+            .setParameter("id", id).singleResult
+    }
+
+    private fun awaitNotifications(user: User, count: Int): List<NotificationType> {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (notificationTypesOf(user).size < count && System.nanoTime() < deadline) Thread.sleep(50)
+        return notificationTypesOf(user)
+    }
+
+    private fun notificationTypesOf(user: User): List<NotificationType> = tx {
+        entityManager.createQuery("select n.type from Notification n where n.recipient.id = :id order by n.id", NotificationType::class.java)
+            .setParameter("id", user.id).resultList
+    }
+
     private fun call(user: User, method: String, path: String, body: String = "{}", session: String? = null): Pair<Int, JsonNode> {
         val request = HttpRequest.newBuilder(URI("http://localhost:$port$path"))
             .header("Content-Type", "application/json")
@@ -94,6 +141,9 @@ class KioskSessionHttpIntegrationTest @Autowired constructor(
                 listOf(
                     "delete from KioskSession s where s.kiosk.id in :ids or s.claimer.id in :ids",
                     "delete from DriverScanLog l where l.scannedBy.id in :ids",
+                    "delete from Notification n where n.recipient.id in :ids",
+                    "delete from Parcel p where p.owner.id in :ids",
+                    "delete from ParcelClaimQr q where q.user.id in :ids",
                 ).forEach { entityManager.createQuery(it).setParameter("ids", userIds).executeUpdate() }
             }
             if (driverIds.isNotEmpty()) {
@@ -160,5 +210,121 @@ class KioskSessionHttpIntegrationTest @Autowired constructor(
         assertEquals(204, status)
         assertEquals(0L, sessionCountOf(kiosk))
         assertEquals(204, call(kiosk, "DELETE", "/parcel/kiosk/session", session = token).first)
+    }
+
+    @Test
+    fun `수령 QR로 세션을 열면 본인·대리 수령 택배 중 도착한 것만 가려진 운송장으로 보여 주고 여러 개를 한 번에 회수한다`() {
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val student = newUser(Role.STUDENT)
+        val friend = newUser(Role.STUDENT)
+        val stranger = newUser(Role.TEACHER)
+        val own = newParcel(student, "01")
+        val delegated = newParcel(friend, "02", delegate = student)
+        val pending = newParcel(student, "03", status = ParcelStatus.PENDING)
+        val others = newParcel(stranger, "04")
+
+        val (scanStatus, scanned) = scanClaimer(kiosk, issueQr(student))
+        assertEquals(200, scanStatus, scanned.toString())
+        assertEquals(student.id, scanned["claimer"]["userId"].asLong())
+        assertEquals(student.name, scanned["claimer"]["name"].textValue())
+        assertEquals(2L, scanned["claimableCount"].asLong())
+        val session = scanned["sessionToken"].textValue()
+
+        val (listStatus, listed) = call(kiosk, "GET", "/parcel/kiosk/claimable", session = session)
+        assertEquals(200, listStatus, listed.toString())
+        val parcels = listed["parcels"].associateBy { it["parcelId"].asLong() }
+        assertEquals(setOf(own.id, delegated.id), parcels.keys)
+        val ownRow = parcels.getValue(own.id)
+        assertEquals("*".repeat(own.invoiceNumber.length - 4) + own.invoiceNumber.takeLast(4), ownRow["maskedInvoiceNumber"].textValue())
+        assertEquals(false, ownRow["delegated"].booleanValue())
+        assertEquals("B", ownRow["zone"].textValue())
+        assertEquals(friend.name, parcels.getValue(delegated.id)["ownerName"].textValue())
+        assertEquals(true, parcels.getValue(delegated.id)["delegated"].booleanValue())
+
+        val (claimStatus, claimed) = claim(kiosk, session, own.id, delegated.id, pending.id, others.id, Long.MAX_VALUE, own.id)
+        assertEquals(200, claimStatus, claimed.toString())
+        assertEquals(listOf(own.id, delegated.id), claimed["claimed"].map { it["parcelId"].asLong() })
+        assertEquals(
+            mapOf(pending.id to "INVALID_STATUS", others.id to "NOT_ALLOWED", Long.MAX_VALUE to "NOT_FOUND"),
+            claimed["failed"].associate { it["parcelId"].asLong() to it["reason"].textValue() },
+        )
+        listOf(own, delegated).forEach {
+            val saved = parcelOf(it.id)
+            assertEquals(ParcelStatus.CLAIMED, saved.status)
+            assertEquals(student.id, saved.claimedBy?.id)
+        }
+        assertEquals(ParcelStatus.ARRIVED, parcelOf(others.id).status)
+        assertEquals(listOf(NotificationType.CLAIMED), awaitNotifications(friend, 1))
+        assertEquals(0, call(kiosk, "GET", "/parcel/kiosk/claimable", session = session).second["parcels"].size())
+    }
+
+    @Test
+    fun `수령 QR은 세션을 열 때 폐기되어 다시 쓸 수 없다`() {
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val student = newUser(Role.STUDENT)
+        val qr = issueQr(student)
+
+        assertEquals(200, scanClaimer(kiosk, qr).first)
+        val (status, body) = scanClaimer(newUser(Role.ADMIN, AdminType.KIOSK), qr)
+
+        assertEquals(400, status)
+        assertEquals("만료되었거나 유효하지 않은 수령 QR입니다. 앱에서 새 QR을 보여 주세요.", body["message"].textValue())
+    }
+
+    @Test
+    fun `세션이 없거나 다른 키오스크의 세션이거나 기사 세션이면 조회·회수가 401이고 택배는 그대로다`() {
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val otherKiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val student = newUser(Role.STUDENT)
+        val parcel = newParcel(student, "11")
+        val claimerSession = scanClaimer(kiosk, issueQr(student)).second["sessionToken"].textValue()
+        val driverSession = scanDriver(otherKiosk, newDriver().qrToken).second["sessionToken"].textValue()
+
+        listOf(kiosk to null, otherKiosk to claimerSession, otherKiosk to driverSession).forEach { (caller, session) ->
+            val (listStatus, listed) = call(caller, "GET", "/parcel/kiosk/claimable", session = session)
+            assertEquals(401, listStatus, "$session")
+            assertEquals("키오스크 세션이 없거나 만료되었습니다. QR을 다시 스캔해 주세요.", listed["message"].textValue())
+            assertEquals(401, claim(caller, session, parcel.id).first, "$session")
+        }
+        assertEquals(ParcelStatus.ARRIVED, parcelOf(parcel.id).status)
+        assertNull(parcelOf(parcel.id).claimedBy)
+    }
+
+    @Test
+    fun `세션을 종료한 뒤에는 회수할 수 없다`() {
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val student = newUser(Role.STUDENT)
+        val parcel = newParcel(student, "21")
+        val session = scanClaimer(kiosk, issueQr(student)).second["sessionToken"].textValue()
+
+        assertEquals(204, call(kiosk, "DELETE", "/parcel/kiosk/session", session = session).first)
+
+        assertEquals(401, claim(kiosk, session, parcel.id).first)
+        assertEquals(ParcelStatus.ARRIVED, parcelOf(parcel.id).status)
+    }
+
+    @Test
+    fun `회수할 택배가 없거나 50개를 넘으면 400이다`() {
+        val kiosk = newUser(Role.ADMIN, AdminType.KIOSK)
+        val student = newUser(Role.STUDENT)
+        val session = scanClaimer(kiosk, issueQr(student)).second["sessionToken"].textValue()
+
+        val (emptyStatus, empty) = claim(kiosk, session)
+        assertEquals(400, emptyStatus)
+        assertEquals("택배는 1개 이상 50개 이하로 선택해 주세요.", empty["message"].textValue())
+        assertEquals(400, claim(kiosk, session, *(1L..51L).toList().toLongArray()).first)
+    }
+
+    @Test
+    fun `수령 QR 확인과 조회·회수는 키오스크 계정만 쓸 수 있다`() {
+        val student = newUser(Role.STUDENT)
+        val qr = issueQr(student)
+
+        listOf(newUser(Role.ADMIN, AdminType.STAFF), student).forEach { caller ->
+            assertEquals(403, scanClaimer(caller, qr).first)
+            assertEquals(403, call(caller, "GET", "/parcel/kiosk/claimable").first)
+            assertEquals(403, claim(caller, null, 1L).first)
+        }
+        assertEquals(200, scanClaimer(newUser(Role.ADMIN, AdminType.KIOSK), qr).first)
     }
 }
