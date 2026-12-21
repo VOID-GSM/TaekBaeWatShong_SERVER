@@ -4,7 +4,7 @@ import com.example.taekbaewatshongserver.domain.chat.dto.request.ChatRoomCreateR
 import com.example.taekbaewatshongserver.domain.chat.dto.response.ChatRoomCreateResult
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
 import com.example.taekbaewatshongserver.domain.chat.service.ChatService
-import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.report.dto.request.ReportCreateRequest
 import com.example.taekbaewatshongserver.domain.report.dto.request.ReportProgressUpdateRequest
@@ -34,7 +34,10 @@ class ReportService(
 
     @Transactional
     fun createReport(user: User, request: ReportCreateRequest): ReportCreateResponse {
-        val parcel = parcelRepository.findByInvoiceNumber(Parcel.normalizeInvoiceNumber(request.invoiceNumber))
+        val invoiceNumber = InvoiceNumber.fromOrNull(request.invoiceNumber)
+            ?: throw ReportException.InvalidInvoice()
+
+        val parcel = parcelRepository.findByInvoiceNumber(invoiceNumber)
             ?: throw ReportException.ParcelNotFound()
 
         if (parcel.owner.id != user.id) {

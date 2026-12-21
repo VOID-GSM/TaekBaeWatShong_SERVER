@@ -43,8 +43,15 @@ class ReportController(
         ApiResponse(responseCode = "201", description = "접수 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "`lostEstimatedAt` 날짜 형식이 잘못되는 등 요청 본문을 읽을 수 없음",
-            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+            description = "`invoiceNumber`가 비어 있음 (공백·하이픈뿐인 경우 포함, `ErrorResponse`) / `lostEstimatedAt` 날짜 형식이 잘못되는 등 요청 본문을 읽을 수 없음 (`DefaultErrorResponse`)",
+            content = [
+                Content(
+                    schema = Schema(oneOf = [ErrorResponse::class, DefaultErrorResponse::class]),
+                    examples = [
+                        ExampleObject(name = "빈 운송장 번호", value = """{"message": "운송장 번호를 입력해 주세요."}"""),
+                    ],
+                ),
+            ],
         ),
         ApiResponse(
             responseCode = "403",

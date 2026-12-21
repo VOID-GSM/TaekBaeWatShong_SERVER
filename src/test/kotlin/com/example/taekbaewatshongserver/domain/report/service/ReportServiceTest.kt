@@ -7,6 +7,7 @@ import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatRoomRepository
 import com.example.taekbaewatshongserver.domain.chat.service.ChatService
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.report.dto.request.ReportCreateRequest
@@ -29,6 +30,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.http.HttpStatus
 import org.springframework.security.access.AccessDeniedException
 import java.time.LocalDateTime
 import java.util.Optional
@@ -60,7 +62,7 @@ class ReportServiceTest {
 
     private fun reportOf(reporter: User, chatRoom: ChatRoom? = null) = Report(
         id = 7L,
-        parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = "604112345678", alias = "운동화", owner = reporter),
+        parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from("604112345678"), alias = "운동화", owner = reporter),
         reporter = reporter,
         lostEstimatedAt = LocalDateTime.of(2026, 11, 8, 18, 0),
         content = "보관함에 택배가 없습니다.",
@@ -206,8 +208,8 @@ class ReportServiceTest {
 
     @Test
     fun `분실 신고도 공백·하이픈을 지운 운송장 번호로 택배를 찾는다`() {
-        val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = "123456789012", alias = "운동화", owner = student)
-        `when`(parcelRepository.findByInvoiceNumber("123456789012")).thenReturn(parcel)
+        val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from("123456789012"), alias = "운동화", owner = student)
+        `when`(parcelRepository.findByInvoiceNumber(InvoiceNumber.from("123456789012"))).thenReturn(parcel)
         `when`(reportRepository.save(ArgumentMatchers.any(Report::class.java))).thenAnswer { it.getArgument<Report>(0) }
 
         val response = service.createReport(
@@ -248,5 +250,18 @@ class ReportServiceTest {
         assertThrows<ReportException.NotFound> { service.updateProgress(7L, ReportProgressUpdateRequest(ReportProgress.DONE)) }
 
         verifyNoInteractions(eventPublisher)
+    }
+
+    @Test
+    fun `공백·하이픈만 있는 운송장 번호로 분실 신고하면 택배를 찾기 전에 400 예외를 던진다`() {
+        listOf("", "   ", "-", " - ").forEach {
+            val e = assertThrows<ReportException.InvalidInvoice> {
+                service.createReport(student, ReportCreateRequest(it, LocalDateTime.of(2026, 11, 8, 18, 0), "보관함에 택배가 없습니다."))
+            }
+            assertEquals("운송장 번호를 입력해 주세요.", e.message)
+            assertEquals(HttpStatus.BAD_REQUEST, e.status)
+        }
+
+        verifyNoInteractions(parcelRepository, reportRepository)
     }
 }

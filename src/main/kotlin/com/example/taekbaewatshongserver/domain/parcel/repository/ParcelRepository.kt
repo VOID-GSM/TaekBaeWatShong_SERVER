@@ -1,5 +1,6 @@
 package com.example.taekbaewatshongserver.domain.parcel.repository
 
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
@@ -20,7 +21,9 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     override fun findById(id: Long): Optional<Parcel>
 
-    fun findByInvoiceNumber(invoiceNumber: String): Parcel?
+    // 운송장 번호 조회는 InvoiceNumber만 받아 정규화하지 않은 문자열로는 조회할 수 없게 한다. 값은 SpEL로 꺼내 바인딩한다.
+    @Query("select p from Parcel p where p.invoiceNumber = :#{#invoiceNumber.value}")
+    fun findByInvoiceNumber(@Param("invoiceNumber") invoiceNumber: InvoiceNumber): Parcel?
 
     @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     fun findAllByOwnerOrderByCreatedAtDesc(owner: User): List<Parcel>
@@ -61,7 +64,14 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     @EntityGraph(attributePaths = ["owner"])
     fun findAllByStatusAndZoneIn(status: ParcelStatus, zones: List<Zone>): List<Parcel>
 
-    fun existsByInvoiceNumber(invoiceNumber: String): Boolean
+    @Query(
+        """
+        SELECT CASE WHEN COUNT(p) > 0 THEN true ELSE false END
+        FROM Parcel p
+        WHERE p.invoiceNumber = :#{#invoiceNumber.value}
+    """,
+    )
+    fun existsByInvoiceNumber(@Param("invoiceNumber") invoiceNumber: InvoiceNumber): Boolean
 
     @EntityGraph(attributePaths = ["owner"])
     fun findTop3ByStatusAndArrivedAtLessThanEqualOrderByArrivedAtAscIdAsc(
@@ -87,13 +97,14 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     fun findByIdForUpdate(@Param("id") id: Long): Parcel?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from Parcel p where p.invoiceNumber = :invoiceNumber")
-    fun findByInvoiceNumberForUpdate(@Param("invoiceNumber") invoiceNumber: String): Parcel?
+    @Query("select p from Parcel p where p.invoiceNumber = :#{#invoiceNumber.value}")
+    fun findByInvoiceNumberForUpdate(@Param("invoiceNumber") invoiceNumber: InvoiceNumber): Parcel?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Parcel p where p.owner = :owner order by p.id asc")
     fun findAllByOwnerForUpdate(@Param("owner") owner: User): List<Parcel>
 
+    // 아래 두 메서드만 운송장 번호를 문자열 그대로 다룬다. 정규화 이전에 저장된 값을 읽고 바꿔야 하는 InvoiceNumberBackfill 전용이다.
     @Query(
         """
         SELECT new com.example.taekbaewatshongserver.domain.parcel.repository.ParcelInvoiceNumber(p.id, p.invoiceNumber)

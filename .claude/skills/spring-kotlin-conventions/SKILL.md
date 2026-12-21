@@ -7,7 +7,7 @@ description: "Baseline coding conventions for the TaekBaeWatShong Spring Boot 3.
 
 Shared baseline for every agent that touches Kotlin code in this repository. Read it before writing code, not after.
 
-The rules below are extracted from the existing `parcel` and `user` domains. The goal is that a reviewer cannot tell which file is new. Consistency matters more here than any individual improvement, because this project has no global exception handler and no validation layer — the patterns *are* the contract.
+The rules below are extracted from the existing `parcel` and `user` domains. The goal is that a reviewer cannot tell which file is new. Consistency matters more here than any individual improvement, because the controllers, DTOs, and exception hierarchies in those domains are what every new endpoint is compared against — the patterns *are* the contract.
 
 ## Stack facts
 
@@ -238,7 +238,7 @@ Derived names here are long by design — `findAllByOwnerAndStatusAndClaimedAtGr
 
 Run from the repository root. Use `./gradlew` (the shell script) from the Bash tool even on Windows.
 
-**A green build here proves less than usual.** Most tests are Mockito unit tests with no database. `contextLoads()` and the `@SpringBootTest` integration tests boot the full Spring context, so they need a reachable MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (≥32 bytes), `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET`. If the build fails on missing configuration rather than on your code, say so explicitly instead of reporting it as a code failure — and never report `compileKotlin` success as "tests pass".
+**A green build here proves less than usual.** Most tests are Mockito unit tests with no database. `contextLoads()` and the `@SpringBootTest` tests whose `classes =` is absent or names `TaekBaeWatShongServerApplication` boot the whole application, so they need a reachable MySQL plus every environment variable `application.yml` reads without a default (currently 12 — the `env` block of `.github/workflows/ci-cd.yml` is the list; `APPLE_PRIVATE_KEY` must be a valid P-256 key, so reuse the CI one). Slice tests such as `WebSocketConfigTest` (`@SpringBootTest(classes = [<Test>.TestApplication::class])`) need neither and run locally. If those tests fail on missing configuration rather than on your code, say so explicitly instead of reporting it as a code failure — but check `build/reports/tests/` (or run `./gradlew test --tests '<Class>'`) first: a failing Mockito unit test is a real failure even when the context-booting tests also fail — and never report `compileKotlin` success as "tests pass".
 
 ## Language rule
 

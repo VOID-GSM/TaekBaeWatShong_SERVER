@@ -3,6 +3,7 @@ package com.example.taekbaewatshongserver.domain.parcel.service
 import com.example.taekbaewatshongserver.domain.chatbot.service.anyOf
 import com.example.taekbaewatshongserver.domain.chatbot.service.eqOf
 import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
@@ -28,7 +29,7 @@ class ParcelTrackingSchedulerTest {
     private fun givenPending(vararg results: TrackingResult) {
         val owner = User(id = 1L, email = "student@gsm.hs.kr", name = "이학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
         val parcels = results.indices.map {
-            Parcel(id = it + 1L, deliveryCompany = "CJ", invoiceNumber = "INV${it + 1}", alias = "운동화", owner = owner)
+            Parcel(id = it + 1L, deliveryCompany = "CJ", invoiceNumber = InvoiceNumber.from("INV${it + 1}"), alias = "운동화", owner = owner)
         }
         `when`(trackingService.isConfigured).thenReturn(true)
         `when`(
