@@ -2,6 +2,7 @@ package com.example.taekbaewatshongserver.domain.user.controller
 
 import com.example.taekbaewatshongserver.domain.user.dto.UserResponse
 import com.example.taekbaewatshongserver.domain.user.entity.User
+import com.example.taekbaewatshongserver.domain.user.service.UserService
 import com.example.taekbaewatshongserver.domain.user.service.UserWithdrawalService
 import com.example.taekbaewatshongserver.global.config.ApiTags
 import com.example.taekbaewatshongserver.global.exception.ErrorResponse
@@ -23,18 +24,19 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/api/users")
 class UserController(
+    private val userService: UserService,
     private val userWithdrawalService: UserWithdrawalService,
 ) {
 
     @Operation(
         summary = "내 정보 조회",
-        description = "토큰의 사용자 정보를 조회한다. 로그인 직후 역할(`role`)을 확인해 화면을 나눌 때 쓴다.",
+        description = "토큰의 사용자 정보를 조회한다. 로그인 직후 역할(`role`)을 확인해 화면을 나눌 때 쓴다. 관리자 앱은 `voidTeam`으로 VOID 팀 계정을 구분하고, `canIssueAdminInviteCode`일 때만 초대 코드 메뉴를 보여 준다.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "조회 성공"),
     )
     @GetMapping("/me")
-    fun me(@AuthenticationPrincipal user: User): UserResponse = UserResponse.from(user)
+    fun me(@AuthenticationPrincipal user: User): UserResponse = userService.getMe(user)
 
     @Operation(
         summary = "회원 탈퇴",

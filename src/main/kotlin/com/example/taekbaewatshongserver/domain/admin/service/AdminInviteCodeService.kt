@@ -6,7 +6,6 @@ import com.example.taekbaewatshongserver.domain.admin.entity.AdminInviteCodeUsag
 import com.example.taekbaewatshongserver.domain.admin.repository.AdminInviteCodeRepository
 import com.example.taekbaewatshongserver.domain.admin.repository.AdminInviteCodeUsageRepository
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
-import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.AdminInviteCodeException
@@ -38,8 +37,7 @@ class AdminInviteCodeService(
 
     @Transactional
     fun issue(issuer: User, maxUses: Int, adminType: AdminType?): AdminInviteCodeIssueResponse {
-        // 이메일 가입(LOCAL)은 이메일 소유를 확인하지 않으므로, 같은 주소의 LOCAL 계정은 첫 관리자로 보지 않는다.
-        if (issuer.provider == AuthProvider.LOCAL || !adminBootstrap.isBootstrapEmail(issuer.email)) {
+        if (!adminBootstrap.isInviteCodeIssuer(issuer)) {
             throw AdminInviteCodeException.IssuerNotAllowed()
         }
         if (maxUses !in MIN_MAX_USES..MAX_USES_LIMIT) {
