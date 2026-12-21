@@ -1,12 +1,12 @@
 # Implementation Status — spec vs. code
 
-Feature-by-feature map of [PRODUCT.md](PRODUCT.md) against the current `feat/parcel` branch. Verified against source on 2026-09-10.
+Feature-by-feature map of [PRODUCT.md](PRODUCT.md) against `develop`. The kiosk rows and the defect list were re-verified against source on 2026-12-21; the Client and Admin tables were last verified on 2026-09-10 and some rows there are stale.
 
 Legend: **DONE** works as specified · **PARTIAL** exists but incomplete or diverging · **MISSING** no code
 
 ## Existing API surface
 
-Everything currently implemented:
+Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, chatbot and admin endpoints are not listed here yet — Swagger UI (`/swagger-ui.html`) is the complete list.
 
 | Verb | Path | Access | Purpose |
 |------|------|--------|---------|
@@ -20,6 +20,9 @@ Everything currently implemented:
 | PATCH | `/parcel/{parcelId}/zone` | ADMIN, TEACHER | reassign zone |
 | PATCH | `/parcel/claim` | authenticated + owner | pickup scan by invoice number |
 | PATCH | `/parcel/kiosk/scan` | ADMIN with `adminType` KIOSK or STAFF | kiosk scan: PENDING → ARRIVED; first scan of a carrier-arrived parcel records the scan and zone; ARRIVED → CLAIMED only with the QR token of the owner or the owner's delegate, recorded in `claimedBy` |
+| POST | `/parcel/kiosk/alerts` | ADMIN with `adminType` KIOSK or STAFF | upload a missed-scan alert: `multipart/form-data` with `image` (JPEG, ≤ 2MB) and `occurredAt` (KST, no offset) → 201 `{ "id" }` |
+| GET | `/parcel/kiosk/alerts` | ADMIN with `adminType` STAFF | alerts from the last 7 days, newest first, without photos |
+| GET | `/parcel/kiosk/alerts/{alertId}/image` | ADMIN with `adminType` STAFF | the alert's photo (`image/jpeg`); 404 once older than 7 days |
 | POST | `/parcel/claim-qr` | STUDENT, TEACHER, ADMIN (not KIOSK) | issue my pickup QR, valid 5 minutes, single use, replaces the old one |
 | GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN (not KIOSK) | search people by `?keyword=` to delegate pickup to |
 | GET | `/parcel/delegated` | STUDENT, TEACHER, ADMIN (not KIOSK) | uncollected parcels others delegated to me |
@@ -77,6 +80,21 @@ Everything currently implemented:
 | Driver QR recognition → driver's parcel list | **PARTIAL** | `GET /qr/{driverId}/parcels`; no parcel→driver link, so every driver of the same carrier sees the same list (#83). STAFF only — a DRIVER account cannot open it |
 | Bulk arrival from the driver list | **DONE** | `PATCH /parcel/complete/bulk`, partial success (#83) |
 
+## Kiosk
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Dedicated kiosk account | **DONE** | ADMIN + `adminType` KIOSK gets only the `ADMIN_KIOSK` authority, no `ROLE_ADMIN` (`UserAuthorities`) |
+| Barcode scan: arrival, first on-site scan, pickup | **DONE** | `PATCH /parcel/kiosk/scan`, state chosen by the server under a row lock |
+| Personal pickup QR | **DONE** | `POST /parcel/claim-qr`, 5 minutes, single use, reissue replaces |
+| Pickup delegation | **DONE** | one delegate per parcel; search, set, clear, decline; notifications on designation and proxy pickup |
+| Missed-scan alerts | **DONE** | photo stored as `MEDIUMBLOB` in `kiosk_alert_images`; hourly cleanup (`kiosk.alert.cleanup-cron`) by `occurredAt` |
+| Duplicate alert on retransmission | **MISSING** | #103 |
+| Kiosk limited to kiosk APIs | **PARTIAL** | admin APIs are closed to it, but login-only APIs (withdrawal, parcel registration, chat …) are open — #102 |
+| Kiosk excluded from the last-admin check | **MISSING** | a person admin can withdraw leaving only the kiosk — #101 |
+| Broken multipart body | **PARTIAL** | answered with 500 instead of 400 — #104 |
+| Expired token on a kiosk call | **PARTIAL** | 302 to `/login`, not 401; the kiosk client must disable redirects — #105 |
+
 ## What blocks what
 
 Rough dependency order for the missing work:
@@ -100,25 +118,21 @@ Concrete problems, not style. Each is worth a decision before building on top of
 
 The call still runs **inside** the `@Transactional` write in `registerParcel`, so a slow API holds a database connection for up to its timeouts (3s connect, 5s read).
 
-### 2. `@AuthenticationPrincipal` type mismatch
+### ~~2. `@AuthenticationPrincipal` type mismatch~~ — resolved
 
-`JwtAuthenticationFilter` sets the raw `User` entity as principal; OAuth2 handlers set `UserPrincipal`. `ParcelController` declares `UserPrincipal`, `UserController` declares `User`. Spring injects `null` on mismatch rather than failing, so the wrong declaration becomes an NPE in the service instead of a 401.
+Every controller now declares `@AuthenticationPrincipal user: User`, matching what `JwtAuthenticationFilter` sets. `UserPrincipal` is left only in the OAuth2 login path.
 
-Every new endpoint has to make this choice, so it should be settled before six more are written.
+### ~~3. No global exception handler~~ — resolved
 
-### 3. No global exception handler
+`GlobalExceptionHandler` (`@RestControllerAdvice`) maps each domain's sealed exception by its `status` property to a `{ "message": ... }` body.
 
-There is no `@RestControllerAdvice` anywhere. HTTP statuses come from `@ResponseStatus` on `ParcelException` subclasses, and everything outside the parcel domain throws `ResponseStatusException` inline. Consequences: no consistent error body shape for either frontend, and `ParcelException`'s `status` property is dead weight that can silently disagree with its annotation.
+### ~~4. No bean validation~~ — resolved
 
-Both clients will need a predictable error shape. Adding an advice changes the behavior of every existing endpoint, so it is best done now rather than after the frontends have coded around the current behavior.
+`spring-boot-starter-validation` is a dependency, controllers apply `@Valid` to request bodies that carry constraints, and `MethodArgumentNotValidException` becomes a 400 with the first field message. A blank invoice number is rejected with 400.
 
-### 4. No bean validation
+### ~~5. N+1 on every parcel list~~ — resolved
 
-`spring-boot-starter-validation` is not a dependency. Request DTOs carry no constraints, and validation is hand-rolled `if` checks — thorough in `EmailAuthController`, absent in the parcel flow. `ParcelRegisterRequest` accepts a blank invoice number.
-
-### 5. N+1 on every parcel list
-
-`ParcelResponse.from` reads `parcel.owner.name`, and `Parcel.owner` is `LAZY` (correctly). Every list endpoint therefore issues one extra query per parcel. With `show-sql: true` already on, this is directly observable. Fix at the repository with `JOIN FETCH p.owner`, not by switching to EAGER.
+The parcel list queries in `ParcelRepository` load `owner`, `claimedBy` and `delegate` with `@EntityGraph`.
 
 ### 6. `ParcelZoneMapResponse` is dead code
 
@@ -130,10 +144,10 @@ Defined with `imageUrl` and zone labels, referenced by nothing. Either wire it t
 
 `OAuth2AuthenticationFailureHandler` also puts `exception.localizedMessage` directly into the redirect URL, exposing internal messages to the browser.
 
-### 8. Effectively no tests
+### ~~8. Effectively no tests~~ — resolved
 
-One test exists: `contextLoads()`. It boots the full Spring context, so it needs a live MySQL plus `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. A green `./gradlew build` therefore proves only that the context loads — no endpoint, role, or query is exercised. `spring-security-test` is on the classpath and unused.
+`src/test` holds Mockito unit tests, slice tests that need no database (`SecurityConfigTest`, `WebSocketConfigTest`), and integration tests that boot the whole application against MySQL. See "Verification" in `AGENTS.md` for which ones run locally.
 
-### 9. No CI
+### ~~9. No CI~~ — resolved
 
-`.github/` contains only a PR template. No workflow runs the build on a pull request.
+`.github/workflows/ci-cd.yml` runs `ktlintCheck` and `./gradlew test` against MySQL 8.0 on pushes to and pull requests into `develop` or `main`. A pull request based on any other branch gets no CI.
