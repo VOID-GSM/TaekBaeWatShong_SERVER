@@ -49,7 +49,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-// 필터 체인(토큰 없음 302, 권한 거부 403)과 실제 multipart 크기 상한은 SecurityConfigTest·KioskAlertHttpIntegrationTest에서 본다.
+// 필터 체인(토큰 없음 401, 권한 거부 403)과 실제 multipart 크기 상한은 SecurityConfigTest·KioskAlertHttpIntegrationTest에서 본다.
 // 여기서는 multipart 파라미터 전달, 상태 코드, 오류 문구, 응답 필드·헤더와 권한 선언만 확인한다.
 class KioskAlertControllerTest {
 
