@@ -1,14 +1,17 @@
 package com.example.taekbaewatshongserver.domain.kiosk.service
 
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResponse
+import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResult
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertListResponse
 import com.example.taekbaewatshongserver.domain.kiosk.entity.KioskAlert
 import com.example.taekbaewatshongserver.domain.kiosk.entity.KioskAlertImage
 import com.example.taekbaewatshongserver.domain.kiosk.repository.KioskAlertImageRepository
 import com.example.taekbaewatshongserver.domain.kiosk.repository.KioskAlertRepository
 import com.example.taekbaewatshongserver.global.exception.KioskException
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.multipart.MultipartFile
 import java.time.LocalDateTime
@@ -19,9 +22,11 @@ import java.time.format.DateTimeParseException
 class KioskAlertService(
     private val kioskAlertRepository: KioskAlertRepository,
     private val kioskAlertImageRepository: KioskAlertImageRepository,
+    private val kioskAlertCreator: KioskAlertCreator,
 ) {
-    @Transactional
-    fun createAlert(image: MultipartFile?, occurredAt: String?): KioskAlertCreateResponse {
+    // 재전송 경합에서 진 경우, 상대 트랜잭션이 커밋한 기록을 재조회로 볼 수 있어야 하므로 READ_COMMITTED를 쓴다.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    fun createAlert(image: MultipartFile?, occurredAt: String?, eventId: String? = null): KioskAlertCreateResult {
         if (image == null || image.isEmpty) {
             throw KioskException.InvalidImage("사진 파일(image)을 첨부해 주세요.")
         }
@@ -33,11 +38,19 @@ class KioskAlertService(
             throw KioskException.InvalidImage()
         }
         val parsedOccurredAt = parseOccurredAt(occurredAt, LocalDateTime.now())
+        val normalizedEventId = normalizeEventId(eventId)
 
-        val alert = kioskAlertRepository.save(KioskAlert(occurredAt = parsedOccurredAt))
-        kioskAlertImageRepository.save(KioskAlertImage(alert = alert, imageData = bytes))
+        normalizedEventId?.let { kioskAlertRepository.findByEventId(it) }?.let {
+            return KioskAlertCreateResult(KioskAlertCreateResponse.from(it), created = false)
+        }
 
-        return KioskAlertCreateResponse.from(alert)
+        val saved = try {
+            kioskAlertCreator.create(parsedOccurredAt, normalizedEventId, bytes)
+        } catch (e: DataIntegrityViolationException) {
+            val existing = normalizedEventId?.let { kioskAlertRepository.findByEventId(it) } ?: throw e
+            return KioskAlertCreateResult(KioskAlertCreateResponse.from(existing), created = false)
+        }
+        return KioskAlertCreateResult(KioskAlertCreateResponse.from(saved), created = true)
     }
 
     fun getAlerts(): KioskAlertListResponse {
@@ -62,6 +75,14 @@ class KioskAlertService(
         val cutoff = KioskAlert.retentionCutoff(now)
         kioskAlertImageRepository.deleteAllOfAlertsOccurredBefore(cutoff)
         return kioskAlertRepository.deleteAllOccurredBefore(cutoff)
+    }
+
+    private fun normalizeEventId(eventId: String?): String? {
+        val trimmed = eventId?.trim()?.ifEmpty { null } ?: return null
+        if (trimmed.length > KioskAlert.MAX_EVENT_ID_LENGTH) {
+            throw KioskException.InvalidEventId()
+        }
+        return trimmed
     }
 
     private fun parseOccurredAt(occurredAt: String?, now: LocalDateTime): LocalDateTime {
