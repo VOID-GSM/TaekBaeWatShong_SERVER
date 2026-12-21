@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.domain.kiosk.controller
 
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResponse
+import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResult
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertListResponse
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertResponse
 import com.example.taekbaewatshongserver.domain.kiosk.service.KioskAlertService
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.eq
+import org.mockito.ArgumentMatchers.isNull
 import org.mockito.BDDMockito.given
 import org.mockito.BDDMockito.willThrow
 import org.mockito.Mockito.mock
@@ -100,8 +102,8 @@ class KioskAlertControllerTest {
     @Test
     fun `업로드는 201과 기록 ID를 주고 사진 파트와 촬영 시각을 그대로 서비스에 넘긴다`() {
         val imageCaptor = ArgumentCaptor.forClass(MultipartFile::class.java)
-        given(kioskAlertService.createAlert(imageCaptor.capture(), eq(occurredAt)))
-            .willReturn(KioskAlertCreateResponse(id = 1L))
+        given(kioskAlertService.createAlert(imageCaptor.capture(), eq(occurredAt), isNull()))
+            .willReturn(KioskAlertCreateResult(KioskAlertCreateResponse(id = 1L), created = true))
 
         upload()
             .andExpect(status().isCreated)
@@ -114,10 +116,26 @@ class KioskAlertControllerTest {
     }
 
     @Test
+    fun `사건 ID를 보내면 서비스에 그대로 넘기고, 이미 저장된 기록이면 200으로 같은 ID를 준다`() {
+        given(kioskAlertService.createAlert(any(), eq(occurredAt), eq("event-1")))
+            .willReturn(KioskAlertCreateResult(KioskAlertCreateResponse(id = 3L), created = false))
+
+        mockMvc.perform(
+            multipart("/parcel/kiosk/alerts")
+                .file(MockMultipartFile("image", "alert.jpg", "image/jpeg", jpegBytes))
+                .param("occurredAt", occurredAt)
+                .param("eventId", "event-1"),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(3))
+            .andExpect(jsonPath("$.*", hasSize<Any>(1)))
+    }
+
+    @Test
     fun `촬영 시각을 multipart 텍스트 파트로 보내도 읽는다`() {
         val occurredAtCaptor = ArgumentCaptor.forClass(String::class.java)
-        given(kioskAlertService.createAlert(any(), occurredAtCaptor.capture()))
-            .willReturn(KioskAlertCreateResponse(id = 2L))
+        given(kioskAlertService.createAlert(any(), occurredAtCaptor.capture(), isNull()))
+            .willReturn(KioskAlertCreateResult(KioskAlertCreateResponse(id = 2L), created = true))
 
         mockMvc.perform(
             multipart("/parcel/kiosk/alerts")
@@ -132,14 +150,14 @@ class KioskAlertControllerTest {
 
     @Test
     fun `사진과 촬영 시각이 모두 없어도 Spring 기본 400이 아니라 서비스의 한국어 400이 나온다`() {
-        given(kioskAlertService.createAlert(null, null))
+        given(kioskAlertService.createAlert(null, null, null))
             .willThrow(KioskException.InvalidImage("사진 파일(image)을 첨부해 주세요."))
 
         mockMvc.perform(multipart("/parcel/kiosk/alerts"))
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.message").value("사진 파일(image)을 첨부해 주세요."))
 
-        verify(kioskAlertService).createAlert(null, null)
+        verify(kioskAlertService).createAlert(null, null, null)
     }
 
     @Test
@@ -152,12 +170,13 @@ class KioskAlertControllerTest {
                 (400 to "촬영 시각(occurredAt)이 서버 시각보다 미래입니다."),
             KioskException.InvalidOccurredAt("촬영 시각(occurredAt)이 보관 기간(7일)보다 오래되었습니다.") to
                 (400 to "촬영 시각(occurredAt)이 보관 기간(7일)보다 오래되었습니다."),
+            KioskException.InvalidEventId() to (400 to "사건 ID(eventId)는 64자 이하여야 합니다."),
             KioskException.ImageTooLarge() to (413 to "파일 크기는 2MB 이하여야 합니다."),
         )
 
         cases.forEach { (exception, expected) ->
             // 앞 반복에서 던지도록 설정한 mock을 다시 부르지 않도록 willThrow().given() 형태로 바꾼다.
-            willThrow(exception).given(kioskAlertService).createAlert(any(), any())
+            willThrow(exception).given(kioskAlertService).createAlert(any(), any(), any())
 
             upload()
                 .andExpect(status().`is`(expected.first))
@@ -167,7 +186,7 @@ class KioskAlertControllerTest {
 
     @Test
     fun `multipart 상한 초과는 413과 message로 응답한다`() {
-        given(kioskAlertService.createAlert(any(), any()))
+        given(kioskAlertService.createAlert(any(), any(), any()))
             .willThrow(MaxUploadSizeExceededException(2_097_152L))
 
         upload()

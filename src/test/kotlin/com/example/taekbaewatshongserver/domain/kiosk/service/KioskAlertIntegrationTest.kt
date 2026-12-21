@@ -81,7 +81,7 @@ class KioskAlertIntegrationTest @Autowired constructor(
         val bytes = jpegOf(KioskAlertImage.MAX_BYTES)
         val occurredAt = LocalDateTime.now().minusMinutes(1).withNano(0)
 
-        val id = kioskAlertService.createAlert(MockMultipartFile("image", "a.jpg", "image/jpeg", bytes), occurredAt.toString()).id
+        val id = kioskAlertService.createAlert(MockMultipartFile("image", "a.jpg", "image/jpeg", bytes), occurredAt.toString()).alert.id
         alertIds += id
 
         assertContentEquals(bytes, kioskAlertService.getAlertImage(id))

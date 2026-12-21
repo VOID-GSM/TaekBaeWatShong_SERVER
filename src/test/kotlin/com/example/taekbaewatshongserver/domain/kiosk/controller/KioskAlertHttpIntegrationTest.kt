@@ -21,6 +21,10 @@ import java.net.http.HttpResponse
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -70,10 +74,11 @@ class KioskAlertHttpIntegrationTest @Autowired constructor(
         it[3] = 0xE0.toByte()
     }
 
-    private fun upload(user: User, image: ByteArray, occurredAt: LocalDateTime): HttpResponse<String> {
+    private fun upload(user: User, image: ByteArray, occurredAt: LocalDateTime, eventId: String? = null): HttpResponse<String> {
         val boundary = "kiosk-$runId"
         val body = ByteArrayOutputStream().apply {
             write("--$boundary\r\nContent-Disposition: form-data; name=\"occurredAt\"\r\n\r\n$occurredAt\r\n".toByteArray())
+            eventId?.let { write("--$boundary\r\nContent-Disposition: form-data; name=\"eventId\"\r\n\r\n$it\r\n".toByteArray()) }
             write(
                 "--$boundary\r\nContent-Disposition: form-data; name=\"image\"; filename=\"alert.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n"
                     .toByteArray(),
@@ -157,6 +162,57 @@ class KioskAlertHttpIntegrationTest @Autowired constructor(
 
         assertEquals(413, response.statusCode(), response.body())
         assertEquals("파일 크기는 2MB 이하여야 합니다.", objectMapper.readTree(response.body())["message"].asText())
+    }
+
+    private fun alertCountOf(eventId: String): Long = tx {
+        entityManager.createQuery("select count(a) from KioskAlert a where a.eventId = :eventId", java.lang.Long::class.java)
+            .setParameter("eventId", eventId).singleResult.toLong()
+    }
+
+    @Test
+    fun `같은 사건 ID로 다시 올리면 새로 저장하지 않고 200으로 처음 기록 ID를 준다`() {
+        val staff = newStaff()
+        val eventId = "event-$runId"
+        val occurredAt = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS)
+
+        val first = upload(staff, jpeg(1024), occurredAt, eventId)
+        val retried = upload(staff, jpeg(1024), occurredAt, eventId)
+
+        assertEquals(201, first.statusCode(), first.body())
+        assertEquals(200, retried.statusCode(), retried.body())
+        val firstId = objectMapper.readTree(first.body())["id"].asLong().also { alertIds += it }
+        assertEquals(firstId, objectMapper.readTree(retried.body())["id"].asLong())
+        assertEquals(1L, alertCountOf(eventId))
+    }
+
+    @Test
+    fun `같은 사건 ID가 동시에 여러 번 와도 기록은 하나만 남고 모두 같은 ID를 받는다`() {
+        val staff = newStaff()
+        val eventId = "race-$runId"
+        val occurredAt = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS)
+        val executor = Executors.newFixedThreadPool(5)
+        val start = CountDownLatch(1)
+
+        val responses = try {
+            (1..5).map {
+                executor.submit(
+                    Callable {
+                        start.await()
+                        upload(staff, jpeg(1024), occurredAt, eventId)
+                    },
+                )
+            }.also { start.countDown() }.map { it.get(20, TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdownNow()
+        }
+
+        val summary = responses.joinToString { "${it.statusCode()} ${it.body()}" }
+        assertTrue(responses.all { it.statusCode() == 201 || it.statusCode() == 200 }, summary)
+        val ids = responses.map { objectMapper.readTree(it.body())["id"].asLong() }.toSet()
+        alertIds += ids
+        assertEquals(1, ids.size, summary)
+        assertEquals(1, responses.count { it.statusCode() == 201 }, summary)
+        assertEquals(1L, alertCountOf(eventId))
     }
 
     @Test
