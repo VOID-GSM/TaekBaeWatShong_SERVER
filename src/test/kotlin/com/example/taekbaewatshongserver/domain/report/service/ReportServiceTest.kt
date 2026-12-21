@@ -221,6 +221,33 @@ class ReportServiceTest {
     }
 
     @Test
+    fun `분실 신고를 접수하면 저장된 신고 ID로 접수 알림 이벤트를 발행한다`() {
+        val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from("604112345678"), alias = "운동화", owner = student)
+        `when`(parcelRepository.findByInvoiceNumber(InvoiceNumber.from("604112345678"))).thenReturn(parcel)
+        `when`(reportRepository.save(ArgumentMatchers.any(Report::class.java))).thenAnswer {
+            val report = it.getArgument<Report>(0)
+            Report(id = 7L, parcel = report.parcel, reporter = report.reporter, lostEstimatedAt = report.lostEstimatedAt, content = report.content)
+        }
+
+        service.createReport(student, ReportCreateRequest("604112345678", LocalDateTime.of(2026, 11, 8, 18, 0), "보관함에 택배가 없습니다."))
+
+        verify(eventPublisher).publishEvent(ReportCreatedEvent(7L))
+    }
+
+    @Test
+    fun `이미 신고된 택배면 접수 알림 이벤트를 발행하지 않는다`() {
+        val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from("604112345678"), alias = "운동화", owner = student)
+        `when`(parcelRepository.findByInvoiceNumber(InvoiceNumber.from("604112345678"))).thenReturn(parcel)
+        `when`(reportRepository.existsByParcel(parcel)).thenReturn(true)
+
+        assertThrows<ReportException.Conflict> {
+            service.createReport(student, ReportCreateRequest("604112345678", LocalDateTime.of(2026, 11, 8, 18, 0), "보관함에 택배가 없습니다."))
+        }
+
+        verifyNoInteractions(eventPublisher)
+    }
+
+    @Test
     fun `처리 상태가 바뀌면 새 상태로 알림 이벤트를 발행한다`() {
         val updatedAt = LocalDateTime.of(2026, 11, 9, 9, 0)
         val report = reportOf(student).apply { this.updatedAt = updatedAt }
