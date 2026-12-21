@@ -2,6 +2,7 @@ package com.example.taekbaewatshongserver.domain.parcel.service
 
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelAliasUpdateRequest
+import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
@@ -34,7 +35,7 @@ class ParcelEditServiceTest {
     private fun parcel(id: Long, status: ParcelStatus) = Parcel(
         id = id,
         deliveryCompany = "CJ대한통운",
-        invoiceNumber = "INV$id",
+        invoiceNumber = InvoiceNumber.from("INV$id"),
         alias = "운동화",
         owner = owner,
         status = status,
