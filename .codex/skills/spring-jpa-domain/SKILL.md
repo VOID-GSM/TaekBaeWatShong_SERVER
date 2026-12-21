@@ -24,7 +24,7 @@ How to build the entity → repository → service stack on this server. Read `s
 Therefore:
 
 - **New non-null columns get a default and are added as nullable first,** or the change needs a manual migration the user runs. Say which you are doing.
-- **Renames, type changes, and removals require the user's involvement.** Do not perform one silently and report success — the build passing tells you nothing, because `contextLoads()` may not even run against the production schema. State plainly what manual SQL is needed.
+- **Renames, type changes, and removals require the user's involvement.** Do not perform one silently and report success — the build passing tells you nothing, because the integration tests run against a fresh schema that `ddl-auto` creates in CI, not against the production schema. Locally they run against whatever `DB_URL` points at, so that must be a disposable MySQL — never the development or production database, which `ddl-auto` would alter before the code is merged. State plainly what manual SQL is needed.
 - Adding a whole new `@Entity` is safe: Hibernate creates the table.
 
 When a change is not safely expressible under `ddl-auto: update`, flag it in your output file and to the QA inspector rather than working around it.
@@ -174,7 +174,7 @@ Do not add `@EnableAsync`/`@Async` to work around a slow listener without raisin
 
 1. `domain/<name>/entity/<Name>.kt` — plus status/other enums in the same package.
 2. `domain/<name>/repository/<Name>Repository.kt` — `JpaRepository<Name, Long>`.
-3. `global/exception/<Name>Exception.kt` — sealed, nested subclasses, `@ResponseStatus` + matching `status`.
+3. `global/exception/<Name>Exception.kt` — sealed, nested subclasses each passing their `status`; register the sealed parent in `GlobalExceptionHandler` or it surfaces as a 500.
 4. `domain/<name>/service/<Name>Service.kt` — `@Transactional(readOnly = true)` at class level.
 5. DTOs under `dto/request/` and `dto/response/` (the `parcel` layout, not `user`'s flat one).
 6. Controller last, from the contract.

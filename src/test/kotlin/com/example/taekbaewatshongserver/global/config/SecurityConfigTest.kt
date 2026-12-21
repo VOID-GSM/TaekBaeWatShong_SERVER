@@ -1,9 +1,12 @@
 package com.example.taekbaewatshongserver.global.config
 
 import com.example.taekbaewatshongserver.domain.kiosk.controller.KioskAlertController
+import com.example.taekbaewatshongserver.domain.kiosk.controller.KioskSessionController
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResponse
+import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResult
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertListResponse
 import com.example.taekbaewatshongserver.domain.kiosk.service.KioskAlertService
+import com.example.taekbaewatshongserver.domain.kiosk.service.KioskSessionService
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.eq
+import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.reset
 import org.mockito.Mockito.verify
@@ -37,13 +41,17 @@ import org.springframework.security.oauth2.client.registration.InMemoryClientReg
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.options
+import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.context.WebApplicationContext
@@ -66,6 +74,9 @@ class SecurityConfigTest {
     @Autowired
     private lateinit var kioskAlertService: KioskAlertService
 
+    @Autowired
+    private lateinit var kioskSessionService: KioskSessionService
+
     private lateinit var mockMvc: MockMvc
 
     private val expiredToken = JwtTokenProvider(SECRET, -60_000L).createToken(USER_ID, "user@gsm.hs.kr")
@@ -73,7 +84,7 @@ class SecurityConfigTest {
 
     @BeforeEach
     fun setUp() {
-        reset(userRepository, kioskAlertService)
+        reset(userRepository, kioskAlertService, kioskSessionService)
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
     }
 
@@ -182,7 +193,7 @@ class SecurityConfigTest {
     @Test
     fun `키오스크 기록 API 3개는 모두 학생생활안전부 관리자를 통과시킨다`() {
         givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
-        `when`(kioskAlertService.createAlert(any(), any())).thenReturn(KioskAlertCreateResponse(id = 1L))
+        `when`(kioskAlertService.createAlert(any(), any(), any())).thenReturn(KioskAlertCreateResult(KioskAlertCreateResponse(id = 1L), created = true))
         `when`(kioskAlertService.getAlerts()).thenReturn(KioskAlertListResponse(alerts = emptyList()))
         `when`(kioskAlertService.getAlertImage(1L)).thenReturn(JPEG_BYTES)
         val token = validToken(ADMIN_ID)
@@ -197,7 +208,7 @@ class SecurityConfigTest {
         mockMvc.get(KIOSK_ALERT_IMAGE) { header("Authorization", "Bearer $token") }
             .andExpect { status { isOk() } }
 
-        verify(kioskAlertService).createAlert(any(), eq("2026-12-16T14:30:00"))
+        verify(kioskAlertService).createAlert(any(), eq("2026-12-16T14:30:00"), isNull())
         verify(kioskAlertService).getAlerts()
         verify(kioskAlertService).getAlertImage(1L)
     }
@@ -205,7 +216,7 @@ class SecurityConfigTest {
     @Test
     fun `키오스크 계정은 기록을 올릴 수만 있고 목록과 사진은 볼 수 없다`() {
         givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
-        `when`(kioskAlertService.createAlert(any(), any())).thenReturn(KioskAlertCreateResponse(id = 1L))
+        `when`(kioskAlertService.createAlert(any(), any(), any())).thenReturn(KioskAlertCreateResult(KioskAlertCreateResponse(id = 1L), created = true))
         val token = validToken(KIOSK_ADMIN_ID)
 
         mockMvc.multipart(KIOSK_ALERTS) {
@@ -218,7 +229,7 @@ class SecurityConfigTest {
                 .andExpect { status { isForbidden() } }
         }
 
-        verify(kioskAlertService).createAlert(any(), eq("2026-12-16T14:30:00"))
+        verify(kioskAlertService).createAlert(any(), eq("2026-12-16T14:30:00"), isNull())
         verifyNoMoreInteractions(kioskAlertService)
     }
 
@@ -283,6 +294,83 @@ class SecurityConfigTest {
         verifyNoInteractions(kioskAlertService)
     }
 
+    @Test
+    fun `키오스크 계정은 스캔·내 정보 조회에는 닿는다`() {
+        givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+        val token = validToken(KIOSK_ADMIN_ID)
+
+        mockMvc.patch("/parcel/kiosk/scan") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+        mockMvc.get("/api/users/me") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `키오스크 계정은 로그인만 요구하는 다른 API에 403이고 컨트롤러까지 가지 않는다`() {
+        givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+        val token = validToken(KIOSK_ADMIN_ID)
+
+        val results = listOf(
+            mockMvc.delete("/api/users/me") { header("Authorization", "Bearer $token") },
+            mockMvc.post("/protected") { header("Authorization", "Bearer $token") },
+        )
+        results.forEach { result ->
+            result.andExpect { status { isForbidden() } }
+            assertNull(result.andReturn().handler)
+        }
+    }
+
+    @Test
+    fun `키오스크가 아닌 사용자는 로그인만 요구하는 API를 그대로 쓴다`() {
+        givenUser(STUDENT_ID, Role.STUDENT)
+        givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
+
+        listOf(STUDENT_ID, ADMIN_ID).forEach { id ->
+            val token = validToken(id)
+            mockMvc.post("/protected") { header("Authorization", "Bearer $token") }
+                .andExpect { status { isOk() } }
+            mockMvc.delete("/api/users/me") { header("Authorization", "Bearer $token") }
+                .andExpect { status { isNoContent() } }
+        }
+    }
+
+    @Test
+    fun `토큰이 없으면 키오스크용으로 연 경로도 지금처럼 로그인 페이지로 리다이렉트된다`() {
+        mockMvc.patch("/parcel/kiosk/scan").andExpect {
+            status { isFound() }
+            redirectedUrlPattern("**/login")
+        }
+        mockMvc.get("/api/users/me").andExpect {
+            status { isFound() }
+            redirectedUrlPattern("**/login")
+        }
+    }
+
+    @Test
+    fun `키오스크 계정은 세션 종료 API에 닿고 세션 헤더가 서비스로 넘어간다`() {
+        val kiosk = givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+
+        mockMvc.delete(KIOSK_SESSION) {
+            header("Authorization", "Bearer ${validToken(KIOSK_ADMIN_ID)}")
+            header(KioskSessionService.HEADER, "session-token")
+        }.andExpect { status { isNoContent() } }
+
+        verify(kioskSessionService).close(kiosk, "session-token")
+    }
+
+    @Test
+    fun `세션 종료 API는 키오스크가 아닌 학생생활안전부 관리자·학생에게 403이다`() {
+        givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
+        givenUser(STUDENT_ID, Role.STUDENT)
+
+        listOf(ADMIN_ID, STUDENT_ID).forEach { id ->
+            mockMvc.delete(KIOSK_SESSION) { header("Authorization", "Bearer ${validToken(id)}") }
+                .andExpect { status { isForbidden() } }
+        }
+
+        verifyNoInteractions(kioskSessionService)
+    }
+
     private fun givenUser(id: Long, role: Role, adminType: AdminType? = null): User {
         val user = User(id = id, email = "u$id@gsm.hs.kr", name = "사용자$id", provider = AuthProvider.DATAGSM, role = role, adminType = adminType)
         `when`(userRepository.findById(id)).thenReturn(Optional.of(user))
@@ -310,15 +398,29 @@ class SecurityConfigTest {
         @PreAuthorize("hasRole('STUDENT')")
         @GetMapping("/chatbot/sessions/active")
         fun getActiveChatbotSession(): ResponseEntity<String> = ResponseEntity.ok("active")
+
+        // ParcelController·UserController와 같은 경로·게이트. 키오스크 허용 목록이 필터 단계에서 통과·차단하는지만 본다.
+        @PreAuthorize("hasAnyAuthority('ADMIN_KIOSK', 'ADMIN_STAFF')")
+        @PatchMapping("/parcel/kiosk/scan")
+        fun scanAtKiosk(): ResponseEntity<String> = ResponseEntity.ok("scanned")
+
+        @GetMapping("/api/users/me")
+        fun me(): ResponseEntity<String> = ResponseEntity.ok("me")
+
+        @DeleteMapping("/api/users/me")
+        fun withdraw(): ResponseEntity<Void> = ResponseEntity.noContent().build()
     }
 
     // 키오스크 기록 API는 대역 대신 실제 KioskAlertController를 띄운다. 게이트 식이 바뀌면 이 테스트가 바로 깨지게 하려는 것이다. 서비스만 목으로 둔다.
     @Configuration
     @EnableWebMvc
-    @Import(SecurityConfig::class, StubController::class, KioskAlertController::class)
+    @Import(SecurityConfig::class, StubController::class, KioskAlertController::class, KioskSessionController::class)
     class TestConfig {
         @Bean
         fun kioskAlertService(): KioskAlertService = mock(KioskAlertService::class.java)
+
+        @Bean
+        fun kioskSessionService(): KioskSessionService = mock(KioskSessionService::class.java)
 
         @Bean
         fun customOAuth2UserService(): CustomOAuth2UserService = mock(CustomOAuth2UserService::class.java)
@@ -363,6 +465,7 @@ class SecurityConfigTest {
         private const val ALLOWED_ORIGIN = "http://localhost:3000"
         private const val KIOSK_ALERTS = "/parcel/kiosk/alerts"
         private const val KIOSK_ALERT_IMAGE = "/parcel/kiosk/alerts/1/image"
+        private const val KIOSK_SESSION = "/parcel/kiosk/session"
         private val JPEG_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
     }
 }

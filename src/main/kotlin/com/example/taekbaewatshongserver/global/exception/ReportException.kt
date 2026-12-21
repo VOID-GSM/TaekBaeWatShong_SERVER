@@ -11,6 +11,10 @@ sealed class ReportException(
         message: String = "해당 분실 신고를 찾을 수 없습니다.",
     ) : ReportException(HttpStatus.NOT_FOUND, message)
 
+    class InvalidInvoice(
+        message: String = "운송장 번호를 입력해 주세요.",
+    ) : ReportException(HttpStatus.BAD_REQUEST, message)
+
     class ParcelNotFound(
         message: String = "해당 운송장 번호의 택배를 찾을 수 없습니다.",
     ) : ReportException(HttpStatus.NOT_FOUND, message)

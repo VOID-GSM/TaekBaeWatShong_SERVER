@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.global.config
 
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
+import com.example.taekbaewatshongserver.global.security.UserAuthorities
 import com.example.taekbaewatshongserver.global.security.jwt.JwtAuthenticationFilter
 import com.example.taekbaewatshongserver.global.security.jwt.JwtTokenProvider
 import com.example.taekbaewatshongserver.global.security.oauth.AppleAuthorizationRequestResolver
@@ -11,6 +12,10 @@ import com.example.taekbaewatshongserver.global.security.oauth.OAuth2Authenticat
 import com.example.taekbaewatshongserver.global.security.oauth.OAuth2AuthenticationSuccessHandler
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.http.HttpMethod
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager
+import org.springframework.security.authorization.AuthorizationDecision
+import org.springframework.security.authorization.AuthorizationManager
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
@@ -19,6 +24,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
@@ -63,7 +69,16 @@ class SecurityConfig(
                     "/swagger-ui/**",
                     "/v3/api-docs/**",
                 ).permitAll()
-                it.anyRequest().authenticated()
+                // 키오스크 계정이 쓰는 API. 메서드 보안(@PreAuthorize)은 그대로 따로 건다.
+                it.requestMatchers(HttpMethod.PATCH, "/parcel/kiosk/scan").authenticated()
+                it.requestMatchers(HttpMethod.POST, "/parcel/kiosk/alerts").authenticated()
+                it.requestMatchers(HttpMethod.DELETE, "/parcel/kiosk/session").authenticated()
+                it.requestMatchers(HttpMethod.POST, "/parcel/kiosk/driver/scan").authenticated()
+                it.requestMatchers(HttpMethod.POST, "/parcel/kiosk/claimer/scan").authenticated()
+                it.requestMatchers(HttpMethod.GET, "/parcel/kiosk/claimable").authenticated()
+                it.requestMatchers(HttpMethod.PATCH, "/parcel/kiosk/claim").authenticated()
+                it.requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
+                it.anyRequest().access(authenticatedExceptKiosk())
             }
             .oauth2Login { oauth2 ->
                 oauth2.authorizationEndpoint {
@@ -82,6 +97,22 @@ class SecurityConfig(
             )
 
         return http.build()
+    }
+
+    /**
+     * 키오스크 계정은 기기에 토큰이 저장되므로, 유출돼도 위에서 따로 연 API 말고는 403이 나게 한다.
+     * 로그인만 요구하는 API가 새로 생겨도 키오스크에는 자동으로 막힌다.
+     */
+    private fun authenticatedExceptKiosk(): AuthorizationManager<RequestAuthorizationContext> {
+        val authenticated = AuthenticatedAuthorizationManager.authenticated<RequestAuthorizationContext>()
+        return AuthorizationManager { authentication, context ->
+            val decision = authenticated.check(authentication, context)
+            if (decision?.isGranted != true) {
+                decision
+            } else {
+                AuthorizationDecision(authentication.get().authorities.none { it.authority == UserAuthorities.KIOSK_ADMIN })
+            }
+        }
     }
 
     @Bean

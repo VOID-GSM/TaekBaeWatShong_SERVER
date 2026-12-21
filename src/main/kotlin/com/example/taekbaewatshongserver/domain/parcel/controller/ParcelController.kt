@@ -4,6 +4,7 @@ import com.example.taekbaewatshongserver.domain.parcel.dto.request.*
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.*
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
 import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
+import com.example.taekbaewatshongserver.domain.parcel.service.ParcelEditService
 import com.example.taekbaewatshongserver.domain.parcel.service.ParcelService
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.config.ApiTags
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/parcel")
 class ParcelController(
     private val parcelService: ParcelService,
+    private val parcelEditService: ParcelEditService,
 ) {
 
     @Operation(
@@ -36,7 +38,7 @@ class ParcelController(
         description = """
             로그인한 사용자가 받을 택배를 운송장 번호로 등록한다. 등록된 택배는 PENDING(도착 예정) 상태로 시작한다.
 
-            - 운송장 번호의 공백과 하이픈(–, － 같은 대시 문자 포함)은 지우고 저장한다. 응답의 `invoiceNumber`는 지운 뒤의 값이라 보낸 값과 다를 수 있다.
+            - 운송장 번호의 공백과 하이픈(–, － 같은 대시 문자 포함), 제로폭 공백 같은 보이지 않는 서식 문자는 지우고 저장한다. 응답의 `invoiceNumber`는 지운 뒤의 값이라 보낸 값과 다를 수 있다.
             - 택배사·운송장 번호는 스마트택배 API로 검증한다. API 장애이거나 조회를 지원하지 않는 택배사면 검증을 건너뛰고 등록한다.
             - 택배사에서 이미 배송 완료된 운송장은 등록할 수 없다.
             - 택배사에 아직 배송 정보가 없는 운송장도 등록할 수 있다. 이때 `deliveryStage`는 null이다.
@@ -76,7 +78,7 @@ class ParcelController(
     @PostMapping
     fun registerParcel(
         @AuthenticationPrincipal user: User,
-        @Valid @RequestBody request: ParcelRegisterRequest,
+        @RequestBody request: ParcelRegisterRequest,
     ): ResponseEntity<ParcelResponse> {
         val response = parcelService.registerParcel(user, request)
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
@@ -160,7 +162,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "도착 처리 성공. 변경된 택배 정보를 반환한다."),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함)",
+            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함). 권한 확인 뒤에 검사하므로 관리자가 아니면 403이 먼저 난다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -175,11 +177,11 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "404",
-            description = "해당 운송장 번호로 등록된 택배가 없음",
+            description = "해당 운송장 번호로 등록된 택배가 없음. 괄호 안에는 공백·하이픈을 지우기 전, 보낸 값 그대로를 보여 준다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (123456789012)"}""")],
+                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (1234-5678-9012)"}""")],
                 ),
             ],
         ),
@@ -197,9 +199,51 @@ class ParcelController(
     @PreAuthorize("hasAuthority('ADMIN_STAFF')")
     @PatchMapping("/complete")
     fun completeParcelScan(
-        @Valid @RequestBody request: ParcelCompleteRequest,
+        @RequestBody request: ParcelCompleteRequest,
     ): ResponseEntity<ParcelResponse> {
         val response = parcelService.completeParcelScan(request)
+        return ResponseEntity.ok(response)
+    }
+
+    @Operation(
+        summary = "택배 일괄 도착 처리 (학생생활안전부 관리자)",
+        description = """
+            택배기사의 택배 목록(`GET /qr/{driverId}/parcels`)에서 고른 여러 택배를 한 번에 도착 처리한다.
+
+            - 택배마다 `PATCH /parcel/complete`와 같은 규칙을 적용한다. 도착 전(PENDING) 택배는 ARRIVED가 되고 주인에게 `ARRIVED` 알림이 생성된다.
+            - 택배사 배송 완료로 자동 도착한 택배는 첫 스캔으로 기록하고 도착 시각은 바꾸지 않는다. 구역이 바뀌었을 때만 `ZONE_ASSIGNED` 알림이 생성된다.
+            - `zone`을 보내면 처리한 모든 택배에 같은 구역을 배정한다.
+            - **일부가 실패해도 나머지는 처리한다.** 처리하지 못한 운송장은 `failed`에 사유와 함께 담기고, 응답은 200이다.
+            - 택배마다 따로 저장한다. 다른 요청이 같은 택배를 처리하고 있어 잠금을 얻지 못하면 그 운송장만 `LOCK_CONFLICT`로 실패하고, 앞서 처리한 택배는 그대로 도착 상태로 남는다.
+            - 운송장 번호의 공백과 하이픈(대시 문자 포함)은 지우고 비교한다. 지운 값이 같은 운송장은 한 번만 처리한다.
+            - 한 번에 최대 50개까지 보낼 수 있다.
+            - 결과는 요청 순서가 아니라 운송장 번호 순이다. 운송장 번호로 맞춰 본다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "처리 완료. 성공한 택배는 `arrived`, 실패한 운송장은 `failed`에 담긴다."),
+        ApiResponse(
+            responseCode = "400",
+            description = "`invoiceNumbers`가 비어 있거나 50개를 넘음 (`ErrorResponse`) / `invoiceNumbers`가 없거나 JSON 형식이 잘못됨 (`DefaultErrorResponse`, 사유 문구 없음)",
+            content = [
+                Content(
+                    schema = Schema(oneOf = [ErrorResponse::class, DefaultErrorResponse::class]),
+                    examples = [ExampleObject(name = "50개 초과", value = """{"message": "한 번에 최대 50개까지 도착 처리할 수 있습니다."}""")],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "403",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
+            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+        ),
+    )
+    @PreAuthorize("hasAuthority('ADMIN_STAFF')")
+    @PatchMapping("/complete/bulk")
+    fun completeParcelScans(
+        @Valid @RequestBody request: ParcelBulkCompleteRequest,
+    ): ResponseEntity<ParcelBulkCompleteResponse> {
+        val response = parcelService.completeParcelScans(request)
         return ResponseEntity.ok(response)
     }
 
@@ -315,6 +359,111 @@ class ParcelController(
     }
 
     @Operation(
+        summary = "택배 별칭 수정",
+        description = """
+            내가 등록한 택배의 별칭을 바꾼다. 택배 상태와 관계없이 바꿀 수 있다.
+
+            - 별칭만 바꿀 수 있다. 운송장 번호나 택배사를 잘못 입력했으면 택배를 삭제(`DELETE /parcel/{parcelId}`)하고 다시 등록한다.
+            - 앞뒤 공백은 지우고 저장한다.
+            - 알림은 생성되지 않는다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "수정 성공. 변경된 택배 정보를 반환한다."),
+        ApiResponse(
+            responseCode = "400",
+            description = "`alias`가 비어 있거나 255자를 넘음 (`ErrorResponse`) / `alias`가 없거나 null이거나 JSON 형식이 잘못됨 (`DefaultErrorResponse`, 사유 문구 없음)",
+            content = [
+                Content(
+                    schema = Schema(oneOf = [ErrorResponse::class, DefaultErrorResponse::class]),
+                    examples = [ExampleObject(name = "빈 별칭", value = """{"message": "별칭을 입력해 주세요."}""")],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "403",
+            description = "본인이 등록한 택배가 아님 / 키오스크 계정(ADMIN + adminType KIOSK)",
+            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "존재하지 않는 택배 ID",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "존재하지 않는 택배 ID입니다."}""")],
+                ),
+            ],
+        ),
+    )
+    @PreAuthorize("hasAnyRole('STUDENT', 'TEACHER', 'ADMIN')")
+    @PatchMapping("/{parcelId}")
+    fun updateAlias(
+        @AuthenticationPrincipal user: User,
+        @Parameter(description = "택배 ID", example = "1")
+        @PathVariable
+        parcelId: Long,
+        @Valid @RequestBody request: ParcelAliasUpdateRequest,
+    ): ResponseEntity<ParcelResponse> {
+        val response = parcelEditService.updateAlias(user, parcelId, request)
+        return ResponseEntity.ok(response)
+    }
+
+    @Operation(
+        summary = "택배 삭제",
+        description = """
+            잘못 등록한 택배를 삭제한다. 삭제하면 같은 운송장 번호를 누구든 다시 등록할 수 있다.
+
+            - 본인이 등록한 택배만 삭제할 수 있다.
+            - 도착 전(PENDING)인 택배만 삭제할 수 있다. 도착했거나 수령한 택배는 409이다.
+            - 분실 신고가 접수된 택배는 삭제할 수 없다(409).
+            - 이 택배에 대한 알림(등록 알림, 대리 수령인 지정 알림 등)도 함께 삭제된다.
+        """,
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "204", description = "삭제 성공"),
+        ApiResponse(
+            responseCode = "403",
+            description = "본인이 등록한 택배가 아님 / 키오스크 계정(ADMIN + adminType KIOSK)",
+            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "존재하지 않는 택배 ID",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [ExampleObject(value = """{"message": "존재하지 않는 택배 ID입니다."}""")],
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "이미 도착했거나 수령한 택배 / 분실 신고가 접수된 택배",
+            content = [
+                Content(
+                    schema = Schema(implementation = ErrorResponse::class),
+                    examples = [
+                        ExampleObject(name = "도착 후", value = """{"message": "도착 대기(PENDING) 상태의 택배만 삭제할 수 있습니다. (현재 상태: ARRIVED)"}"""),
+                        ExampleObject(name = "분실 신고 있음", value = """{"message": "분실 신고가 접수된 택배는 삭제할 수 없습니다."}"""),
+                    ],
+                ),
+            ],
+        ),
+    )
+    @PreAuthorize("hasAnyRole('STUDENT', 'TEACHER', 'ADMIN')")
+    @DeleteMapping("/{parcelId}")
+    fun deleteParcel(
+        @AuthenticationPrincipal user: User,
+        @Parameter(description = "택배 ID", example = "1")
+        @PathVariable
+        parcelId: Long,
+    ): ResponseEntity<Void> {
+        parcelEditService.deleteParcel(user, parcelId)
+        return ResponseEntity.noContent().build()
+    }
+
+    @Operation(
         summary = "택배 수령 처리",
         description = """
             택배 주인이 보관함에서 택배를 가져갔음을 처리한다. 상태가 CLAIMED(수령 완료)로 바뀌고 수령 시각이 기록된다.
@@ -367,7 +516,7 @@ class ParcelController(
     @PatchMapping("/claim")
     fun claimParcel(
         @AuthenticationPrincipal user: User,
-        @Valid @RequestBody request: ParcelClaimRequest,
+        @RequestBody request: ParcelClaimRequest,
     ): ResponseEntity<ParcelClaimResponse> {
         val response = parcelService.claimParcel(user, request)
         return ResponseEntity.ok(response)
@@ -392,7 +541,7 @@ class ParcelController(
         ApiResponse(responseCode = "200", description = "도착 처리함 / 수령자 QR이 필요함 / 수령 처리함. `action`으로 구분한다."),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함) / 수령 QR이 만료됐거나 유효하지 않음 (재발급이나 수령으로 폐기된 QR 포함)",
+            description = "운송장 번호가 비어 있음 (공백·하이픈뿐인 경우 포함. 권한 확인 뒤에 검사하므로 권한이 없으면 403이 먼저 난다) / 수령 QR이 만료됐거나 유효하지 않음 (재발급이나 수령으로 폐기된 QR 포함)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -417,11 +566,11 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "404",
-            description = "해당 운송장 번호로 등록된 택배가 없음",
+            description = "해당 운송장 번호로 등록된 택배가 없음. 괄호 안에는 공백·하이픈을 지우기 전, 보낸 값 그대로를 보여 준다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (123456789012)"}""")],
+                    examples = [ExampleObject(value = """{"message": "해당 운송장 번호의 택배를 찾을 수 없습니다. (1234-5678-9012)"}""")],
                 ),
             ],
         ),
@@ -442,7 +591,7 @@ class ParcelController(
     @PreAuthorize("hasAnyAuthority('ADMIN_KIOSK', 'ADMIN_STAFF')")
     @PatchMapping("/kiosk/scan")
     fun scanAtKiosk(
-        @Valid @RequestBody request: ParcelKioskScanRequest,
+        @RequestBody request: ParcelKioskScanRequest,
     ): ResponseEntity<ParcelKioskScanResponse> {
         val response = parcelService.scanAtKiosk(request)
         return ResponseEntity.ok(response)

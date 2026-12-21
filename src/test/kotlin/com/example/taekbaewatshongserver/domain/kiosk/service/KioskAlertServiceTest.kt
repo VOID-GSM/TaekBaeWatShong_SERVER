@@ -11,22 +11,30 @@ import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.mock.web.MockMultipartFile
 import java.time.LocalDateTime
 import java.util.Optional
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class KioskAlertServiceTest {
 
     private val kioskAlertRepository: KioskAlertRepository = mock(KioskAlertRepository::class.java)
     private val kioskAlertImageRepository: KioskAlertImageRepository = mock(KioskAlertImageRepository::class.java)
-    private val service = KioskAlertService(kioskAlertRepository, kioskAlertImageRepository)
+    private val service = KioskAlertService(
+        kioskAlertRepository,
+        kioskAlertImageRepository,
+        KioskAlertCreator(kioskAlertRepository, kioskAlertImageRepository),
+    )
 
     // Mockito 매처·캡처는 null을 돌려줘 Kotlin non-null 파라미터에 바로 넘기면 NPE가 난다. 매처를 등록한 뒤 더미 값을 넘긴다.
     private fun anyTime(): LocalDateTime {
@@ -56,7 +64,7 @@ class KioskAlertServiceTest {
     private fun stubSaves() {
         `when`(kioskAlertRepository.save(ArgumentMatchers.any(KioskAlert::class.java))).thenAnswer {
             val alert = it.getArgument<KioskAlert>(0)
-            KioskAlert(id = 1L, occurredAt = alert.occurredAt, createdAt = alert.createdAt)
+            KioskAlert(id = 1L, occurredAt = alert.occurredAt, createdAt = alert.createdAt, eventId = alert.eventId)
         }
         `when`(kioskAlertImageRepository.save(ArgumentMatchers.any(KioskAlertImage::class.java))).thenAnswer {
             it.getArgument<KioskAlertImage>(0)
@@ -83,7 +91,8 @@ class KioskAlertServiceTest {
 
         val response = service.createAlert(imageOf(bytes), occurredAt.toString())
 
-        assertEquals(1L, response.id)
+        assertEquals(1L, response.alert.id)
+        assertTrue(response.created)
         val alertCaptor = ArgumentCaptor.forClass(KioskAlert::class.java)
         verify(kioskAlertRepository).save(alertCaptor.capture())
         assertEquals(occurredAt, alertCaptor.value.occurredAt)
@@ -138,6 +147,87 @@ class KioskAlertServiceTest {
         service.createAlert(imageOf(jpegOf(16)), LocalDateTime.now().plusMinutes(4).withNano(0).toString())
 
         savedImage()
+    }
+
+    // ---- createAlert: 사건 ID(재전송) ----
+
+    private fun savedAlert(): KioskAlert {
+        val captor = ArgumentCaptor.forClass(KioskAlert::class.java)
+        verify(kioskAlertRepository).save(captor.capture())
+        return captor.value
+    }
+
+    @Test
+    fun `처음 보는 사건 ID면 앞뒤 공백을 지워 함께 저장하고 created를 true로 준다`() {
+        stubSaves()
+
+        val result = service.createAlert(imageOf(jpegOf(16)), recentOccurredAt(), "  event-1  ")
+
+        assertTrue(result.created)
+        assertEquals(1L, result.alert.id)
+        assertEquals("event-1", savedAlert().eventId)
+    }
+
+    @Test
+    fun `이미 저장된 사건 ID면 새로 저장하지 않고 그 기록 ID를 created false로 준다`() {
+        `when`(kioskAlertRepository.findByEventId("event-1"))
+            .thenReturn(KioskAlert(id = 7L, occurredAt = LocalDateTime.now().minusMinutes(5), eventId = "event-1"))
+
+        val result = service.createAlert(imageOf(jpegOf(16)), recentOccurredAt(), "event-1")
+
+        assertFalse(result.created)
+        assertEquals(7L, result.alert.id)
+        verify(kioskAlertRepository, never()).save(ArgumentMatchers.any(KioskAlert::class.java))
+        verifyNoInteractions(kioskAlertImageRepository)
+    }
+
+    @Test
+    fun `같은 사건 ID가 동시에 와서 유니크 제약에 걸리면 먼저 저장된 기록을 created false로 준다`() {
+        val existing = KioskAlert(id = 8L, occurredAt = LocalDateTime.now().minusMinutes(1), eventId = "event-1")
+        `when`(kioskAlertRepository.findByEventId("event-1")).thenReturn(null, existing)
+        `when`(kioskAlertRepository.save(ArgumentMatchers.any(KioskAlert::class.java)))
+            .thenThrow(DataIntegrityViolationException("Duplicate entry 'event-1'"))
+
+        val result = service.createAlert(imageOf(jpegOf(16)), recentOccurredAt(), "event-1")
+
+        assertFalse(result.created)
+        assertEquals(8L, result.alert.id)
+        verifyNoInteractions(kioskAlertImageRepository)
+    }
+
+    @Test
+    fun `사건 ID 없이 저장하다 무결성 오류가 나면 다시 조회하지 않고 그대로 던진다`() {
+        `when`(kioskAlertRepository.save(ArgumentMatchers.any(KioskAlert::class.java)))
+            .thenThrow(DataIntegrityViolationException("other"))
+
+        assertThrows<DataIntegrityViolationException> { service.createAlert(imageOf(jpegOf(16)), recentOccurredAt(), null) }
+
+        verify(kioskAlertRepository, never()).findByEventId(ArgumentMatchers.anyString())
+    }
+
+    @Test
+    fun `사건 ID가 공백뿐이면 보내지 않은 것으로 보고 조회 없이 저장한다`() {
+        stubSaves()
+
+        val result = service.createAlert(imageOf(jpegOf(16)), recentOccurredAt(), "   ")
+
+        assertTrue(result.created)
+        assertNull(savedAlert().eventId)
+        verify(kioskAlertRepository, never()).findByEventId(ArgumentMatchers.anyString())
+    }
+
+    @Test
+    fun `사건 ID는 64자까지 허용하고 65자면 400이며 아무것도 저장하지 않는다`() {
+        stubSaves()
+        service.createAlert(imageOf(jpegOf(16)), recentOccurredAt(), "a".repeat(64))
+
+        val e = assertThrows<KioskException.InvalidEventId> {
+            service.createAlert(imageOf(jpegOf(16)), recentOccurredAt(), "a".repeat(65))
+        }
+
+        assertEquals(HttpStatus.BAD_REQUEST, e.status)
+        assertEquals("사건 ID(eventId)는 64자 이하여야 합니다.", e.message)
+        verify(kioskAlertRepository).save(ArgumentMatchers.any(KioskAlert::class.java))
     }
 
     // ---- createAlert: 사진 검증 ----

@@ -45,15 +45,16 @@ class KioskAlertController(
             - `occurredAt`: 촬영 시각. `yyyy-MM-ddTHH:mm:ss` 형식이고 오프셋(`+09:00`, `Z`) 없이 서버 시간(KST) 기준으로 보낸다. 초는 생략할 수 있다.
             - `occurredAt`이 서버 시각보다 5분 넘게 미래이거나 7일보다 오래됐으면 400이다.
             - 기록과 사진은 촬영 후 7일이 지나면 삭제된다.
-            - 같은 요청을 다시 보내면 기록이 하나 더 생긴다.
+            - `eventId`(선택): 키오스크가 사건마다 만든 ID(예: UUID), 64자 이하. 응답을 못 받고 같은 `eventId`로 다시 보내면 새로 저장하지 않고 처음 저장한 기록의 ID를 200으로 돌려준다. 보내지 않으면 보낼 때마다 기록이 하나씩 생긴다.
             - 두 값이 모두 틀리면 사진 쪽 오류가 먼저 반환된다.
         """,
     )
     @ApiResponses(
         ApiResponse(responseCode = "201", description = "저장 성공. 기록 ID를 반환한다."),
+        ApiResponse(responseCode = "200", description = "같은 `eventId`로 이미 저장된 기록이 있음. 새로 저장하지 않고 그 기록 ID를 반환한다."),
         ApiResponse(
             responseCode = "400",
-            description = "사진이 없거나 JPEG가 아님, 또는 촬영 시각이 없거나 형식·범위가 잘못됨",
+            description = "사진이 없거나 JPEG가 아님, 촬영 시각이 없거나 형식·범위가 잘못됨, 또는 사건 ID가 64자를 넘음",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -70,6 +71,7 @@ class KioskAlertController(
                             name = "보관 기간 초과",
                             value = """{"message": "촬영 시각(occurredAt)이 보관 기간(7일)보다 오래되었습니다."}""",
                         ),
+                        ExampleObject(name = "사건 ID 길이 초과", value = """{"message": "사건 ID(eventId)는 64자 이하여야 합니다."}"""),
                     ],
                 ),
             ],
@@ -105,9 +107,13 @@ class KioskAlertController(
         @Parameter(description = "촬영 시각 (서버 시간 기준, 오프셋 없음)", example = "2026-12-16T14:30:00")
         @RequestParam(name = "occurredAt", required = false)
         occurredAt: String?,
+        @Parameter(description = "키오스크가 사건마다 만든 ID (선택, 64자 이하). 재전송을 같은 기록으로 묶는다.", example = "3f2b8c1e-7a4d-4e1b-9c2a-5d6e7f809a1b")
+        @RequestParam(name = "eventId", required = false)
+        eventId: String?,
     ): ResponseEntity<KioskAlertCreateResponse> {
-        val response = kioskAlertService.createAlert(image, occurredAt)
-        return ResponseEntity.status(HttpStatus.CREATED).body(response)
+        val result = kioskAlertService.createAlert(image, occurredAt, eventId)
+        val status = if (result.created) HttpStatus.CREATED else HttpStatus.OK
+        return ResponseEntity.status(status).body(result.alert)
     }
 
     @Operation(

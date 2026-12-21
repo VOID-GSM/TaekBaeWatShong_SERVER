@@ -25,6 +25,11 @@ interface NotificationRepository : JpaRepository<Notification, Long> {
 
     fun existsByParcelAndRecipientAndType(parcel: Parcel, recipient: User, type: NotificationType): Boolean
 
+    // 택배를 지우기 전에 호출해야 외래 키에 걸리지 않는다.
+    @Modifying(flushAutomatically = true)
+    @Query("delete from Notification n where n.parcel = :parcel")
+    fun deleteAllByParcel(@Param("parcel") parcel: Parcel): Int
+
     // 받은 알림과, 이 사용자의 택배를 가리키는 알림을 함께 지운다. 택배를 지우기 전에 호출해야 한다.
     @Modifying(flushAutomatically = true)
     @Query(

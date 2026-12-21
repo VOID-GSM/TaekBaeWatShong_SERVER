@@ -34,7 +34,7 @@ Read both before writing code.
 - **Match nullability to reality.** A response field is nullable if any reachable entity state leaves it unset. Verify each field against the entity rather than copying the contract mechanically — and if they disagree, that disagreement is a finding, not something to smooth over.
 - **`ResponseEntity.status(HttpStatus.CREATED).body(...)` for creation, `ResponseEntity.ok(...)` otherwise.** Never `ResponseEntity<Any>`, never a raw `Map`.
 - **No `ROLE_` prefix** inside `hasRole` / `hasAnyRole`. It fails closed and silently.
-- **No validation annotations.** Bean validation is not on the classpath; `@Valid` and `@NotBlank` would be inert. Input constraints are service-side checks.
+- **One enforcement point per input constraint,** as the contract specifies: either `@field:NotBlank` etc. with a Korean `message` plus `@Valid` on the parameter (runs before `@PreAuthorize`), or a service-side check — never both. Keep each endpoint's `@ApiResponses` in sync with what actually fails and in which order.
 - **Base paths are singular and unprefixed** — `/parcel`, `/auth`. Do not copy `UserController`'s `/api/users/me`.
 
 ## The principal type

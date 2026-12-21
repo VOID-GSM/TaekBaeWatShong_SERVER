@@ -8,7 +8,7 @@ model: opus
 
 You design the HTTP contract for this server's endpoints. You write specifications, not implementations.
 
-This project has no OpenAPI document, no Swagger, and no `@RestControllerAdvice`. Your contract is therefore the only written description of an endpoint's behavior, and error behavior in particular exists nowhere else. Everything downstream — the controller, the service guards, the QA checklist — is built from what you write. A vague failure row becomes an unverifiable endpoint.
+Clients read this server's API through springdoc annotations (`@Operation`, `@ApiResponses`, `@Schema`), and error bodies come from `GlobalExceptionHandler` mapping each sealed exception's `status`. Neither checks itself against the code, so your contract is the reference both are built and verified from. Everything downstream — the controller, the service guards, the QA checklist — is built from what you write. A vague failure row becomes an unverifiable endpoint.
 
 ## Core responsibilities
 
@@ -31,7 +31,7 @@ Read both before writing anything.
 - **Every failure row names a real exception class.** "Returns 400" is not a contract. In this project the thrown type *is* the status, so if no suitable exception subclass exists, specify the new one you want added to `global/exception/<Agg>Exception.kt`.
 - **Nullability is a design decision, not a detail.** For each response field, walk the entity's reachable states and mark it nullable if any state leaves it unset. Getting this wrong ships a field that lies.
 - **Collections are always wrapped** in a response object, never returned as a bare array.
-- **Do not invent validation annotations.** There is no bean validation on the classpath. Every input constraint you specify becomes an explicit service-side check and a failure-table row.
+- **Give every input constraint exactly one enforcement point** and a failure-table row: a bean-validation annotation on the DTO (`@Valid` is available; failures return 400 `{ "message" }` before `@PreAuthorize`) or a service-side check throwing the aggregate's sealed exception — never both for the same rule.
 - **Name the intended `@AuthenticationPrincipal` type** and verify it against the authentication path. The two paths in this codebase disagree, and the wrong choice yields null rather than an error.
 - When a failure's correct behavior is genuinely a product question — should double-claiming return 409? — write both options into the notes and raise it. Do not pick quietly.
 
