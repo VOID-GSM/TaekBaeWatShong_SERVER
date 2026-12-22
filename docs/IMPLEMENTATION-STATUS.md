@@ -67,7 +67,7 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | — arrival state + `arrivedAt` | **DONE** | count-up is rendered client-side from `arrivedAt` |
 | — product name | **DONE** | `alias` |
 | — **delivery progress stage** | **DONE** | `ParcelResponse.deliveryStage`, polled from SmartTaekbae by `ParcelTrackingScheduler` |
-| Zone map with per-zone counts | **DONE** | `GET /parcel/zone/summary` gives every logged-in user the ARRIVED count per zone A–F (`GET /parcel/zone`, with parcel details, is STAFF only). `ParcelZoneMapResponse` (image + labels) is still **never used by any controller or service** (defect 6) |
+| Zone map with per-zone counts | **DONE** | `GET /parcel/zone/summary` gives every logged-in user the ARRIVED count per zone A–F (`GET /parcel/zone`, with parcel details, is STAFF only). No endpoint serves a zone map image; the unused `ParcelZoneMapResponse` was deleted (#152) |
 | Unclaimed TOP 3 | **DONE** | `GET /parcel/unclaimed/ranking` — ARRIVED parcels left 24 hours or more (`Parcel.OVERDUE_HOURS`), oldest first, at most 3 |
 | Pickup by barcode scan | **DONE** | `PATCH /parcel/claim` by invoice number, with ownership check |
 | Lost report | **DONE** | `report` aggregate: `POST /report` for one's own parcel only (one report per parcel, 409 on a repeat), `GET /report/me`, `GET /report/{reportId}` |
@@ -154,9 +154,9 @@ Every controller now declares `@AuthenticationPrincipal user: User`, matching wh
 
 The parcel list queries in `ParcelRepository` load `owner`, `claimedBy` and `delegate` with `@EntityGraph`.
 
-### 6. `ParcelZoneMapResponse` is dead code
+### ~~6. `ParcelZoneMapResponse` is dead code~~ — resolved
 
-Defined with `imageUrl` and zone labels, referenced by nothing. Either wire it to a zone-map endpoint or delete it — an unused DTO reads as an existing feature.
+The unused DTO was deleted (#152). Zone labels come from the `Zone` enum's `description`; no endpoint serves a zone map image.
 
 ### 7. OAuth flow will not survive a second instance
 
