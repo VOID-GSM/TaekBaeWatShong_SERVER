@@ -14,16 +14,9 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenRespon
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter
 import org.springframework.web.client.RestTemplate
 
-class DataGsmAuthorizationCodeTokenResponseClient : OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> {
-
-    private val restTemplate = RestTemplate(
-        listOf(
-            OAuth2AccessTokenResponseHttpMessageConverter(),
-            MappingJackson2HttpMessageConverter(),
-        ),
-    ).apply {
-        errorHandler = OAuth2ErrorResponseErrorHandler()
-    }
+class DataGsmAuthorizationCodeTokenResponseClient(
+    private val restTemplate: RestTemplate = defaultRestTemplate(),
+) : OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> {
 
     override fun getTokenResponse(authorizationGrantRequest: OAuth2AuthorizationCodeGrantRequest): OAuth2AccessTokenResponse {
         val clientRegistration = authorizationGrantRequest.clientRegistration
@@ -50,5 +43,16 @@ class DataGsmAuthorizationCodeTokenResponseClient : OAuth2AccessTokenResponseCli
             OAuth2Error("invalid_token_response"),
             "DataGSM 토큰 응답을 파싱하지 못했습니다",
         )
+    }
+
+    companion object {
+        internal fun defaultRestTemplate() = RestTemplate(
+            listOf(
+                OAuth2AccessTokenResponseHttpMessageConverter(),
+                MappingJackson2HttpMessageConverter(),
+            ),
+        ).apply {
+            errorHandler = OAuth2ErrorResponseErrorHandler()
+        }
     }
 }
