@@ -209,7 +209,7 @@ class NotificationController(
         ApiResponse(responseCode = "201", description = "등록 성공 (기존 토큰을 갱신한 경우에도 201)"),
         ApiResponse(
             responseCode = "400",
-            description = "`deviceToken`이 Expo 푸시 토큰(`ExponentPushToken[...]`) 형식이 아니거나, `platform`이 ANDROID / IOS / WEB 중 하나가 아님. 요청 본문을 JSON으로 읽을 수 없을 때도 같은 형식으로 응답한다.",
+            description = "`deviceToken`이 255자를 넘거나 Expo 푸시 토큰(`ExponentPushToken[...]`) 형식이 아니거나, `platform`이 ANDROID / IOS / WEB 중 하나가 아님. 요청 본문을 JSON으로 읽을 수 없을 때도 같은 형식으로 응답한다.",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
@@ -234,7 +234,7 @@ class NotificationController(
     @PostMapping("/token")
     fun registerDeviceToken(
         @AuthenticationPrincipal user: User,
-        @RequestBody request: DeviceTokenRegisterRequest,
+        @RequestBody @Valid request: DeviceTokenRegisterRequest,
     ): ResponseEntity<DeviceTokenResponse> {
         val response = deviceTokenService.registerDeviceToken(user, request)
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
