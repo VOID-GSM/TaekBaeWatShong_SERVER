@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.domain.user.repository
 
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
+import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import jakarta.persistence.LockModeType
@@ -16,6 +17,9 @@ interface UserRepository : JpaRepository<User, Long> {
     fun existsByEmail(email: String): Boolean
 
     fun existsByIdAndWithdrawnAtIsNull(id: Long): Boolean
+
+    // 관리자의 이메일 가입 계정 찾기. 이메일은 유일하므로 단건이다.
+    fun findByEmailAndProviderAndWithdrawnAtIsNull(email: String, provider: AuthProvider): User?
 
     fun existsByRoleAndWithdrawnAtIsNull(role: Role): Boolean
 
