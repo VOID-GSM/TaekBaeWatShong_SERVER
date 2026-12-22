@@ -27,6 +27,7 @@ import org.junit.jupiter.api.assertThrows
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
+import org.mockito.ArgumentMatchers.argThat
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
@@ -38,6 +39,7 @@ import org.mockito.Mockito.verifyNoMoreInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.CannotAcquireLockException
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.transaction.PlatformTransactionManager
@@ -436,6 +438,35 @@ class ParcelServiceTest {
         `when`(trackingService.track("CJ대한통운", "123456789012")).thenReturn(result)
         `when`(parcelRepository.save(any(Parcel::class.java))).thenAnswer { it.getArgument<Parcel>(0) }
         service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "123456789012"))
+    }
+
+    @Test
+    fun `등록은 중복 확인 트랜잭션을 닫은 뒤 외부 배송 조회를 하고 새 트랜잭션에서 저장한다`() {
+        register(TrackingResult.Found(DeliveryStage.IN_TRANSIT))
+
+        val order = inOrder(trackingService, transactionManager, parcelRepository, eventPublisher)
+        order.verify(transactionManager).getTransaction(argThat { it?.isReadOnly == true })
+        order.verify(parcelRepository).existsByInvoiceNumber(InvoiceNumber.from("123456789012"))
+        order.verify(transactionManager).commit(any())
+        order.verify(trackingService).track("CJ대한통운", "123456789012")
+        order.verify(transactionManager).getTransaction(argThat { it?.isReadOnly == false })
+        order.verify(parcelRepository).save(any(Parcel::class.java))
+        order.verify(eventPublisher).publishEvent(ParcelRegisteredEvent(0L))
+        order.verify(transactionManager).commit(any())
+    }
+
+    @Test
+    fun `중복 확인 뒤 같은 운송장이 먼저 저장되면 409로 거부하고 알리지 않는다`() {
+        `when`(trackingService.track("CJ대한통운", "123456789012")).thenReturn(TrackingResult.Found(null))
+        `when`(parcelRepository.save(any(Parcel::class.java))).thenThrow(DataIntegrityViolationException("uk_parcels_invoice_number"))
+
+        val exception = assertThrows<ParcelException.Conflict> {
+            service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "123456789012"))
+        }
+
+        assertEquals("이미 등록된 운송장 번호입니다.", exception.message)
+        verify(transactionManager).rollback(any())
+        verifyNoInteractions(eventPublisher)
     }
 
     @Test
