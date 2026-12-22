@@ -309,20 +309,24 @@ class ChatbotHttpIntegrationTest @Autowired constructor(
     }
 
     @Test
-    fun `새 상담을 동시에 시작해도 교착되지 않는다`() {
+    fun `새 상담을 동시에 시작해도 교착되지 않고 ACTIVE 상담은 하나만 남는다`() {
         repeat(10) {
             val student = newUser()
             val start = CountDownLatch(1)
             val requests = (1..4).map {
                 async {
                     start.await()
-                    call(student, "POST", "/chatbot/sessions").first
+                    call(student, "POST", "/chatbot/sessions")
                 }
             }
 
             start.countDown()
 
-            assertEquals(List(4) { 201 }, requests.map { it.await() })
+            val responses = requests.map { it.await() }
+            assertEquals(List(4) { 201 }, responses.map { it.first })
+            val activeIds = chatbotSessionRepository.findIdsByUserAndStatus(student, ChatbotSessionStatus.ACTIVE)
+            assertEquals(1, activeIds.size)
+            assertEquals(activeIds.single(), chatbotService.getActiveSession(student).session?.id)
         }
     }
 }
