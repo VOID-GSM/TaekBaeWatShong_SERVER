@@ -164,7 +164,7 @@ class ReportController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님 (VOID 팀 계정 포함)",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
     )
@@ -199,7 +199,7 @@ class ReportController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님",
+            description = "학생생활안전부 관리자(ADMIN + adminType STAFF)가 아님 (VOID 팀 계정 포함)",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
         ApiResponse(
@@ -240,7 +240,7 @@ class ReportController(
         ApiResponse(responseCode = "200", description = "이미 있던 채팅방을 연결했거나 반환함"),
         ApiResponse(
             responseCode = "403",
-            description = "관리자가 아니거나, 신고자와 채팅할 수 없음",
+            description = "학생생활안전부 관리자가 아니거나(VOID 팀 계정 포함), 신고자와 채팅할 수 없음",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
