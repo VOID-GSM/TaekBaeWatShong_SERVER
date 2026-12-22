@@ -32,7 +32,7 @@ Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, c
 | GET | `/admin/kiosks` | ADMIN with `adminType` STAFF | kiosk accounts |
 | DELETE | `/admin/kiosks/{userId}` | ADMIN with `adminType` STAFF | deactivate a kiosk account (withdrawal), revoking its refresh tokens and sessions; 404 if not an active kiosk |
 | POST | `/parcel/claim-qr` | STUDENT, TEACHER, ADMIN (not KIOSK) | issue my pickup QR, valid 5 minutes, single use, replaces the old one |
-| GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN (not KIOSK) | search people by `?keyword=` to delegate pickup to |
+| GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN STAFF only (not DRIVER, untyped ADMIN, KIOSK) | search people by `?keyword=` to delegate pickup to |
 | GET | `/parcel/delegated` | STUDENT, TEACHER, ADMIN (not KIOSK) | uncollected parcels others delegated to me |
 | PATCH | `/parcel/{parcelId}` | STUDENT, TEACHER, ADMIN (not KIOSK) + owner | change the alias only; invoice number and carrier are fixed (delete and re-register) |
 | DELETE | `/parcel/{parcelId}` | STUDENT, TEACHER, ADMIN (not KIOSK) + owner | delete a mistaken registration — PENDING only, refused (409) when a lost report exists; deletes the parcel's notifications first |

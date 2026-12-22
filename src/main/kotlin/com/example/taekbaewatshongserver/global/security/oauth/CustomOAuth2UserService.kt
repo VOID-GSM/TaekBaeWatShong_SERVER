@@ -84,6 +84,7 @@ class CustomOAuth2UserService(
             AuthController.LoginType.ADMIN -> resolveAdminUser(userInfo, provider, inviteCode)
             AuthController.LoginType.CLIENT -> {
                 val existing = userRepository.findByEmail(userInfo.email)
+                rejectLocalAccount(existing, LOCAL_ACCOUNT_CLIENT_MESSAGE)
                 if (existing != null) {
                     applyUserInfo(existing, userInfo)
                     userRepository.save(existing)
@@ -127,7 +128,7 @@ class CustomOAuth2UserService(
 
         // 부트스트랩은 관리자가 한 명도 없을 때만 인정한다. 한 명이라도 있으면 초대 코드 경로로 넘어간다.
         if (adminBootstrap.isBootstrapEmail(userInfo.email) && !userRepository.existsByRoleAndWithdrawnAtIsNull(Role.ADMIN)) {
-            rejectLocalAccount(existing)
+            rejectLocalAccount(existing, LOCAL_ACCOUNT_ADMIN_MESSAGE)
             if (existing != null) {
                 applyUserInfo(existing, userInfo)
                 existing.promoteToAdmin(BOOTSTRAP_ADMIN_TYPE)
@@ -138,7 +139,7 @@ class CustomOAuth2UserService(
 
         if (inviteCode != null) {
             // consume보다 먼저 검사해야 거절된 시도가 코드 인원을 쓰지 않는다.
-            rejectLocalAccount(existing)
+            rejectLocalAccount(existing, LOCAL_ACCOUNT_ADMIN_MESSAGE)
             val candidate = existing?.also { applyUserInfo(it, userInfo) } ?: newAdminUser(userInfo, provider)
             // AdminInviteCodeException은 AuthenticationException이 아니라서 그대로 던지면 실패 핸들러를 거치지 않고 500이 된다.
             return try {
@@ -151,13 +152,11 @@ class CustomOAuth2UserService(
         throw OAuth2AuthenticationException(OAuth2Error("not_admin"), "관리자 계정이 아닙니다")
     }
 
-    // 이메일 가입은 이메일 소유를 확인하지 않는다. 남이 먼저 만든 LOCAL 계정을 소셜 로그인으로 승격하면 그 비밀번호를 아는 사람이 관리자가 된다.
-    private fun rejectLocalAccount(existing: User?) {
+    // 이메일 가입은 이메일 소유를 확인하지 않으므로, 같은 이메일의 LOCAL 계정은 소셜 로그인과 연결하지 않는다.
+    // 일반 로그인, 관리자 로그인의 부트스트랩·초대 코드 경로에 쓰고, 안내 문구만 경로에 맞춰 다르게 준다.
+    private fun rejectLocalAccount(existing: User?, message: String) {
         if (existing != null && existing.provider == AuthProvider.LOCAL) {
-            throw OAuth2AuthenticationException(
-                OAuth2Error("local_account"),
-                "이메일로 가입한 계정은 소셜 로그인으로 관리자 등록을 할 수 없습니다. 이메일 관리자 가입에서 초대 코드를 입력해주세요",
-            )
+            throw OAuth2AuthenticationException(OAuth2Error("local_account"), message)
         }
     }
 
@@ -236,6 +235,9 @@ class CustomOAuth2UserService(
 
     companion object {
         const val ID_TOKEN_PARAMETER = "id_token"
+
+        const val LOCAL_ACCOUNT_CLIENT_MESSAGE = "이메일로 가입한 계정입니다. 이메일 로그인으로 로그인해주세요"
+        const val LOCAL_ACCOUNT_ADMIN_MESSAGE = "이메일로 가입한 계정은 소셜 로그인으로 관리자 등록을 할 수 없습니다. 이메일 관리자 가입에서 초대 코드를 입력해주세요"
 
         // 첫 관리자는 학생생활안전부 계정이므로 학생·선생님 문의 채팅을 받는 STAFF로 등록한다.
         val BOOTSTRAP_ADMIN_TYPE = AdminType.STAFF

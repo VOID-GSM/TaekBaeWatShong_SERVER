@@ -47,6 +47,7 @@ class ParcelDelegateController(
             - 학번은 응답에 담지 않고 학년·반만 내려 준다. 같은 반에 이름이 같은 사람이 있으면 학번 전체로 검색해 구분한다.
             - 채팅에서 나를 차단했거나 내가 차단한 사람은 나오지 않는다.
             - 이름순으로 최대 20명이다. 원하는 사람이 없으면 검색어를 더 길게 입력한다.
+            - 학생·선생님과 학생생활안전부 관리자(ADMIN + adminType STAFF)만 검색할 수 있다. 택배기사 관리자(DRIVER)·유형이 정해지지 않은 관리자·키오스크 계정은 403이다.
         """,
     )
     @ApiResponses(
@@ -63,11 +64,11 @@ class ParcelDelegateController(
         ),
         ApiResponse(
             responseCode = "403",
-            description = "키오스크 계정은 검색할 수 없음",
+            description = "학생·선생님·학생생활안전부 관리자가 아님 (택배기사 관리자, 유형이 정해지지 않은 관리자, 키오스크 계정)",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
     )
-    @PreAuthorize("hasAnyRole('STUDENT', 'TEACHER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('STUDENT', 'TEACHER') or hasAuthority('ADMIN_STAFF')")
     @GetMapping("/delegate/candidates")
     fun searchCandidates(
         @AuthenticationPrincipal user: User,
