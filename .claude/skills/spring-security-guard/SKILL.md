@@ -65,7 +65,7 @@ Two details in that comparison to get right:
 - **Order matters.** Load-then-check returns 404 for a non-existent resource and 403 for someone else's. Checking first would leak nothing but cannot be written, since ownership is unknown before the load. Keep this order.
 - **`parcel.owner.id` and `user.id` are both `Long?`** (`User.id` is nullable). `!=` on two nulls is `false`, so a pair of unsaved entities would compare as "same owner". In practice both are persisted so both are non-null, but do not replicate this pattern on a path where either side might be transient.
 
-A third pattern exists for endpoints that are scoped rather than checked: `GET /parcel/me` passes `userPrincipal.user` into a repository method that filters by owner, so there is nothing to deny. Prefer this shape when the endpoint returns a collection — filtering at the query is both safer and faster than loading everything and checking each row.
+A third pattern exists for endpoints that are scoped rather than checked: `GET /parcel/me` passes the principal `user` into a repository method that filters by owner, so there is nothing to deny. Prefer this shape when the endpoint returns a collection — filtering at the query is both safer and faster than loading everything and checking each row.
 
 ## Rule 3 — know which principal type arrives
 
@@ -85,9 +85,9 @@ So on a JWT-authenticated endpoint:
 @AuthenticationPrincipal p: UserPrincipal      // resolves to null on this path
 ```
 
-`ParcelController` declares `UserPrincipal` and dereferences `.user`. Under a plain Bearer-token call that is an NPE, not a 401. `UserController` declares `User`. **This is a live inconsistency in the codebase, not a style choice.**
+Every controller currently declares `User`; the old `ParcelController` declaration of `UserPrincipal` has been resolved. A `UserPrincipal` declaration on a Bearer-token endpoint would be an NPE, not a 401.
 
-When writing a new endpoint: declare `User` for anything reached with a Bearer token. When touching an existing `UserPrincipal` endpoint, do not silently "fix" it — the change alters runtime behavior for every caller. Report it and let the user decide whether to unify on `User` or make the filter emit `UserPrincipal`. `spring-qa-verify` flags this on every review.
+When writing a new endpoint: declare `User` for anything reached with a Bearer token. `spring-qa-verify` flags any endpoint that does not.
 
 Note also that the filter hits the database on **every request** to load the user. That is a known cost, not a bug to fix in passing.
 
