@@ -13,9 +13,11 @@ import com.example.taekbaewatshongserver.domain.chatbot.entity.ChatbotSessionSta
 import com.example.taekbaewatshongserver.domain.chatbot.repository.ChatbotMessageRepository
 import com.example.taekbaewatshongserver.domain.chatbot.repository.ChatbotSessionRepository
 import com.example.taekbaewatshongserver.domain.user.entity.User
+import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.ChatbotException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
 
@@ -28,6 +30,7 @@ import java.time.LocalDateTime
 class ChatbotSessionStore(
     private val chatbotSessionRepository: ChatbotSessionRepository,
     private val chatbotMessageRepository: ChatbotMessageRepository,
+    private val userRepository: UserRepository,
     private val properties: ChatbotProperties,
 ) {
 
@@ -35,8 +38,14 @@ class ChatbotSessionStore(
      * 학생당 ACTIVE 상담은 하나만 둔다. 기존 ACTIVE 상담은 닫는다.
      *
      * 연계 중인 상담은 잠금이 풀릴 때까지 기다렸다가, 잠근 뒤의 최신 상태로 다시 판단하므로 HANDED_OFF를 덮어쓰지 않는다.
+     *
+     * 동시에 두 번 시작하면 둘 다 "ACTIVE 없음"을 보고 각자 만들 수 있으므로, 만들기 직전에 users 행을 잠가 직렬화하고
+     * 최신 커밋 상태로 다시 조회해 그사이 다른 요청이 만든 ACTIVE 상담이 있으면 그것을 돌려준다.
+     * 잠금 순서는 회원 탈퇴와 같은 챗봇 상담 → users다. users를 먼저 잠그면 상담을 잠근 채 별도 트랜잭션으로
+     * 채팅방을 만드는 연계와 서로 기다리는데, 두 커넥션에 걸쳐 있어 MySQL이 교착으로 감지하지 못한다.
+     * 재조회가 스냅샷이 아닌 최신 커밋을 읽도록 READ_COMMITTED로 연다.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     fun createSession(user: User, now: LocalDateTime = LocalDateTime.now()): ChatbotSessionResponse {
         val activeIds = chatbotSessionRepository.findIdsByUserAndStatus(user, ChatbotSessionStatus.ACTIVE)
         if (activeIds.isNotEmpty()) {
@@ -45,7 +54,14 @@ class ChatbotSessionStore(
                 .forEach { it.close(now) }
         }
 
-        val session = chatbotSessionRepository.save(ChatbotSession(user = user, createdAt = now))
+        val locked = userRepository.findByIdForUpdate(requireNotNull(user.id))
+        if (locked == null || locked.isWithdrawn) {
+            throw AccessDeniedException("탈퇴한 계정은 챗봇 상담을 시작할 수 없습니다.")
+        }
+        chatbotSessionRepository.findFirstByUserAndStatusOrderByIdDesc(locked, ChatbotSessionStatus.ACTIVE)
+            ?.let { return ChatbotSessionResponse.from(it) }
+
+        val session = chatbotSessionRepository.save(ChatbotSession(user = locked, createdAt = now))
         return ChatbotSessionResponse.from(session)
     }
 
