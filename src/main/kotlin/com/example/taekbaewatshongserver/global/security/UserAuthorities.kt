@@ -17,7 +17,7 @@ object UserAuthorities {
     const val STAFF_ADMIN = "ADMIN_STAFF"
     const val KIOSK_ADMIN = "ADMIN_KIOSK"
 
-    fun of(user: User): List<GrantedAuthority> = buildList {
+    fun of(user: User, adminBootstrap: AdminBootstrap): List<GrantedAuthority> = buildList {
         if (user.isKiosk) {
             add(SimpleGrantedAuthority(KIOSK_ADMIN))
             return@buildList

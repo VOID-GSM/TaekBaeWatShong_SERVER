@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.global.config
 
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import com.example.taekbaewatshongserver.global.security.JsonAuthenticationEntryPoint
 import com.example.taekbaewatshongserver.global.security.UserAuthorities
 import com.example.taekbaewatshongserver.global.security.jwt.JwtAuthenticationFilter
@@ -44,6 +45,7 @@ class SecurityConfig(
     private val corsAllowedOrigins: CorsAllowedOrigins,
     private val appleClientSecretGenerator: AppleClientSecretGenerator,
     private val objectMapper: ObjectMapper,
+    private val adminBootstrap: AdminBootstrap,
 ) {
 
     @Bean
@@ -98,7 +100,7 @@ class SecurityConfig(
             // 지정하지 않으면 oauth2Login 기본 진입점이 쓰여 인증 실패가 302 /login 이 된다. 권한 부족(403)은 기본 처리 그대로 둔다.
             .exceptionHandling { it.authenticationEntryPoint(JsonAuthenticationEntryPoint(objectMapper)) }
             .addFilterBefore(
-                JwtAuthenticationFilter(jwtTokenProvider, userRepository),
+                JwtAuthenticationFilter(jwtTokenProvider, userRepository, adminBootstrap),
                 UsernamePasswordAuthenticationFilter::class.java,
             )
 

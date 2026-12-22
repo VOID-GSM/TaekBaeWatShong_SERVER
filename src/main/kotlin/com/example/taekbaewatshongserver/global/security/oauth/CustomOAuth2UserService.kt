@@ -8,6 +8,7 @@ import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.AdminInviteCodeException
 import com.example.taekbaewatshongserver.global.security.AdminBootstrap
+import com.example.taekbaewatshongserver.global.security.UserAuthorities
 import com.example.taekbaewatshongserver.global.security.UserPrincipal
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpSession
@@ -105,7 +106,7 @@ class CustomOAuth2UserService(
         }
 
         session.removeAttribute(AuthController.LOGIN_TYPE_SESSION_KEY)
-        return UserPrincipal(user, attributes, type)
+        return UserPrincipal(user, UserAuthorities.of(user, adminBootstrap), attributes, type)
     }
 
     private fun requireAdminLoginForApple(session: HttpSession) {

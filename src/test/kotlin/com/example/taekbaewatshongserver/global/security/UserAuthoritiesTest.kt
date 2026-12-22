@@ -11,6 +11,7 @@ class UserAuthoritiesTest {
 
     private fun authoritiesOf(role: Role, adminType: AdminType? = null): List<String> = UserAuthorities.of(
         User(id = 1L, email = "user@gsm.hs.kr", name = "사용자", provider = AuthProvider.GOOGLE, role = role, adminType = adminType),
+        AdminBootstrap("teamvoid@gsm.hs.kr"),
     ).map { it.authority }
 
     @Test
