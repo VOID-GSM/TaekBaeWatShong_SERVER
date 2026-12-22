@@ -49,6 +49,9 @@ class AuthController(
             **파라미터 규칙**
             - `provider=google`이면 `role`(STUDENT 또는 TEACHER)이 필수다. 처음 가입할 때의 역할로 쓰인다.
             - `provider=datagsm`이면 DataGSM 계정 유형으로 역할이 정해지므로 `role`을 생략해도 된다. 보낸다면 계정 유형과 같아야 하며, 다르면 `?error=`로 실패한다.
+
+            **이메일 가입 계정**
+            - 같은 이메일로 이메일·비밀번호 가입(LOCAL)한 계정이 이미 있으면 소셜 로그인과 연결하지 않고 `?error=이메일로 가입한 계정입니다. 이메일 로그인으로 로그인해주세요`로 실패한다. 이 계정은 `POST /auth/email/login`으로 로그인한다.
         """,
     )
     @ApiResponses(
