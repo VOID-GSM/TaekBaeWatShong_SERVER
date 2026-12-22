@@ -36,9 +36,10 @@ class UnclaimedReminderScheduler(
     /**
      * 미수령 일수([Parcel.unclaimedDays], 도착 후 24시간 단위)가 재알림 단계에 이른 택배에 그 단계 알림을 한 번씩 보낸다.
      * 실행 간격이 24시간 이하면 실행 사이에 미수령 일수가 1보다 많이 늘지 않아 모든 단계를 지나고, 단계는 (택배, 단계) 유니크 키로 한 번만 보낸다.
-     * 단계에 이른 뒤 첫 실행 때 보내므로 알림은 단계에 이른 시각보다 최대 실행 간격(기본 24시간)만큼 늦을 수 있다.
+     * 단계에 이른 뒤 첫 실행 때 보내므로 알림은 단계에 이른 시각보다 최대 실행 간격만큼 늦을 수 있다.
+     * 기본값은 08~20시 매시 정각이라 낮에는 1시간 이내로 늦고, 20시 이후에 단계에 이르면 다음 날 08시에 보낸다(가장 긴 간격 12시간).
      */
-    @Scheduled(cron = "\${notification.unclaimed-reminder.cron:0 0 8 * * *}", zone = ServerTimeZone.ID)
+    @Scheduled(cron = "\${notification.unclaimed-reminder.cron:0 0 8-20 * * *}", zone = ServerTimeZone.ID)
     fun sendUnclaimedReminders() {
         sendUnclaimedReminders(LocalDateTime.now())
     }
