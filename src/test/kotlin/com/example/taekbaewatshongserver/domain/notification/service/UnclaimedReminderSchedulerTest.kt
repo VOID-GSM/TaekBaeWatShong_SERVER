@@ -117,6 +117,62 @@ class UnclaimedReminderSchedulerTest {
     }
 
     @Test
+    fun `08시부터 20시까지 매시 실행하면 낮에 단계에 이른 택배는 1시간 안에 단계마다 한 번씩 보낸다`() {
+        // 월요일 14:00에 도착한 택배
+        val daytimeParcel = Parcel(
+            id = 4L,
+            deliveryCompany = "CJ대한통운",
+            invoiceNumber = InvoiceNumber.from("604112345679"),
+            alias = "책",
+            owner = owner,
+            status = ParcelStatus.ARRIVED,
+            arrivedAt = LocalDateTime.of(2026, 11, 30, 14, 0),
+        )
+        `when`(parcelRepository.findAllByStatusOrderByCreatedAtDesc(ParcelStatus.ARRIVED)).thenReturn(listOf(daytimeParcel))
+
+        val sentAt = mutableMapOf<Int, LocalDateTime>()
+        var date = LocalDate.of(2026, 11, 30)
+        repeat(7) {
+            for (hour in 8..20) {
+                val runAt = at(date, LocalTime.of(hour, 0))
+                val before = saved.size
+                scheduler.sendUnclaimedReminders(runAt)
+                saved.drop(before).forEach { sentAt[it.unclaimedDays!!] = runAt }
+            }
+            date = date.plusDays(1)
+        }
+
+        assertEquals(listOf(1, 3, 5), saved.map { it.unclaimedDays })
+        assertEquals(
+            mapOf(
+                1 to LocalDateTime.of(2026, 12, 1, 14, 0),
+                3 to LocalDateTime.of(2026, 12, 3, 14, 0),
+                5 to LocalDateTime.of(2026, 12, 5, 14, 0),
+            ),
+            sentAt,
+        )
+    }
+
+    @Test
+    fun `08시부터 20시까지 매시 실행하면 20시 이후에 단계에 이른 택배는 다음 날 08시에 보낸다`() {
+        val sentAt = mutableListOf<LocalDateTime>()
+        var date = LocalDate.of(2026, 11, 30)
+        repeat(3) {
+            for (hour in 8..20) {
+                val runAt = at(date, LocalTime.of(hour, 0))
+                val before = saved.size
+                scheduler.sendUnclaimedReminders(runAt)
+                repeat(saved.size - before) { sentAt.add(runAt) }
+            }
+            date = date.plusDays(1)
+        }
+
+        // 23:50 도착 → 다음 날 23:50에 1일째 → 그다음 08:00 실행에서 한 번
+        assertEquals(listOf(1), saved.map { it.unclaimedDays })
+        assertEquals(listOf(LocalDateTime.of(2026, 12, 1, 8, 0)), sentAt)
+    }
+
+    @Test
     fun `실행을 건너뛰어도 도달한 가장 높은 단계 중 보내지 않은 것을 한 번 보낸다`() {
         // 1일째 알림 뒤 서버가 내려가 3일째 실행을 놓쳤다.
         scheduler.sendUnclaimedReminders(at(LocalDate.of(2026, 12, 1)))
