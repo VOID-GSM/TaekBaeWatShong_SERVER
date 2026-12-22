@@ -43,7 +43,7 @@ Declare `@AuthenticationPrincipal user: User` for any endpoint reached with a Be
 
 Spring injects `null` on a type mismatch instead of failing, so the wrong declaration surfaces as a `NullPointerException` in the service, not a 401.
 
-`ParcelController` currently declares `UserPrincipal` and reads `.user`. **Do not silently change existing endpoints** — that alters runtime behavior for live callers. Report the mismatch to the leader and `spring-security-engineer`, and follow the aggregate's existing style for new endpoints in that file unless told otherwise.
+Every existing controller already declares `User`; the old `ParcelController` mismatch is resolved. Keep new endpoints the same.
 
 ## Input / output protocol
 
