@@ -88,28 +88,87 @@ class ParcelServiceTest {
             assertEquals(listOf(status), service.getAllParcels(status).parcels.map { it.status })
         }
 
-        verify(parcelRepository, never()).findAllByOrderByCreatedAtDesc()
+        verify(parcelRepository, never()).findAllExcludingClaimedBefore(
+            claimed = any() ?: ParcelStatus.CLAIMED,
+            claimedAfter = any() ?: LocalDateTime.MIN,
+        )
     }
 
     @Test
-    fun `상태를 생략하면 3일이 지난 수령 택배만 뺀다`() {
+    fun `상태를 생략하면 3일이 지난 수령 택배를 DB 조회에서 뺀다`() {
         val now = LocalDateTime.now()
-        `when`(parcelRepository.findAllByOrderByCreatedAtDesc()).thenReturn(
+        val rows = listOf(
+            parcel(1L, ParcelStatus.PENDING),
+            parcel(2L, ParcelStatus.ARRIVED, now.minusDays(5)),
+            parcel(3L, ParcelStatus.CLAIMED, now.minusDays(5), now.minusDays(2)),
+        )
+        val captor = ArgumentCaptor.forClass(LocalDateTime::class.java)
+        `when`(
+            parcelRepository.findAllExcludingClaimedBefore(
+                claimed = eq(ParcelStatus.CLAIMED) ?: ParcelStatus.CLAIMED,
+                claimedAfter = captor.capture() ?: LocalDateTime.MIN,
+            ),
+        ).thenReturn(rows)
+
+        val before = LocalDateTime.now()
+        val ids = service.getAllParcels(null).parcels.map { it.id }
+        val after = LocalDateTime.now()
+
+        assertEquals(listOf(1L, 2L, 3L), ids)
+        assertTrue(captor.value in before.minusDays(3)..after.minusDays(3))
+    }
+
+    @Test
+    fun `내 택배를 상태 없이 조회하면 3일이 지난 수령 택배를 DB 조회에서 뺀다`() {
+        val now = LocalDateTime.now()
+        val captor = ArgumentCaptor.forClass(LocalDateTime::class.java)
+        `when`(
+            parcelRepository.findAllByOwnerExcludingClaimedBefore(
+                owner = eq(owner) ?: owner,
+                claimed = eq(ParcelStatus.CLAIMED) ?: ParcelStatus.CLAIMED,
+                claimedAfter = captor.capture() ?: LocalDateTime.MIN,
+            ),
+        ).thenReturn(
             listOf(
-                parcel(1L, ParcelStatus.PENDING),
-                parcel(2L, ParcelStatus.ARRIVED, now.minusDays(5)),
-                parcel(3L, ParcelStatus.CLAIMED, now.minusDays(5), now.minusDays(2)),
-                parcel(4L, ParcelStatus.CLAIMED, now.minusDays(5), now.minusDays(4)),
+                parcel(1L, ParcelStatus.ARRIVED, now.minusDays(1)),
+                parcel(2L, ParcelStatus.CLAIMED, now.minusDays(5), now.minusDays(2)),
             ),
         )
 
-        assertEquals(listOf(1L, 2L, 3L), service.getAllParcels(null).parcels.map { it.id })
+        val before = LocalDateTime.now()
+        val ids = service.getMyParcels(owner, null).parcels.map { it.id }
+        val after = LocalDateTime.now()
+
+        assertEquals(listOf(1L, 2L), ids)
+        assertTrue(captor.value in before.minusDays(3)..after.minusDays(3))
+    }
+
+    @Test
+    fun `내 택배를 PENDING·ARRIVED로 조회하면 상태로 조회한다`() {
+        listOf(ParcelStatus.PENDING, ParcelStatus.ARRIVED).forEach { status ->
+            `when`(parcelRepository.findAllByOwnerAndStatusOrderByCreatedAtDesc(owner, status))
+                .thenReturn(listOf(parcel(1L, status)))
+
+            assertEquals(listOf(status), service.getMyParcels(owner, status).parcels.map { it.status })
+        }
+
+        verify(parcelRepository, never()).findAllByOwnerExcludingClaimedBefore(
+            owner = any() ?: owner,
+            claimed = any() ?: ParcelStatus.CLAIMED,
+            claimedAfter = any() ?: LocalDateTime.MIN,
+        )
     }
 
     @Test
     fun `내 택배 JSON에 서버 기준 방치 값이 실린다`() {
         val now = LocalDateTime.now()
-        `when`(parcelRepository.findAllByOwnerOrderByCreatedAtDesc(owner)).thenReturn(
+        `when`(
+            parcelRepository.findAllByOwnerExcludingClaimedBefore(
+                owner = eq(owner) ?: owner,
+                claimed = eq(ParcelStatus.CLAIMED) ?: ParcelStatus.CLAIMED,
+                claimedAfter = any() ?: LocalDateTime.MIN,
+            ),
+        ).thenReturn(
             listOf(
                 parcel(1L, ParcelStatus.ARRIVED, now.minusHours(25)),
                 parcel(2L, ParcelStatus.ARRIVED, now.minusHours(23)),
