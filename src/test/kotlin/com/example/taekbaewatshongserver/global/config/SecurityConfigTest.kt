@@ -2,8 +2,11 @@ package com.example.taekbaewatshongserver.global.config
 
 import com.example.taekbaewatshongserver.domain.admin.controller.AdminInviteCodeController
 import com.example.taekbaewatshongserver.domain.admin.controller.AdminKioskController
+import com.example.taekbaewatshongserver.domain.admin.controller.AdminLocalAccountController
+import com.example.taekbaewatshongserver.domain.admin.dto.response.AdminLocalAccountListResponse
 import com.example.taekbaewatshongserver.domain.admin.service.AdminInviteCodeService
 import com.example.taekbaewatshongserver.domain.admin.service.AdminKioskService
+import com.example.taekbaewatshongserver.domain.admin.service.AdminLocalAccountService
 import com.example.taekbaewatshongserver.domain.chat.controller.ChatController
 import com.example.taekbaewatshongserver.domain.chat.controller.ChatReportController
 import com.example.taekbaewatshongserver.domain.chat.service.ChatReportService
@@ -108,6 +111,9 @@ class SecurityConfigTest {
     private lateinit var parcelDelegateService: ParcelDelegateService
 
     @Autowired
+    private lateinit var adminLocalAccountService: AdminLocalAccountService
+
+    @Autowired
     private lateinit var oAuth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler
 
     @Autowired
@@ -143,6 +149,7 @@ class SecurityConfigTest {
             kioskAlertService,
             kioskSessionService,
             parcelDelegateService,
+            adminLocalAccountService,
             oAuth2AuthenticationFailureHandler,
             parcelService,
             reportService,
@@ -531,6 +538,84 @@ class SecurityConfigTest {
     }
 
     @Test
+    fun `이메일 가입 계정 조회·비활성화는 학생생활안전부 관리자를 통과시킨다`() {
+        val staff = givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
+        val token = validToken(ADMIN_ID)
+
+        mockMvc.get(LOCAL_ACCOUNTS) {
+            param("email", "student@gsm.hs.kr")
+            header("Authorization", "Bearer $token")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.accounts") { isEmpty() }
+        }
+        mockMvc.delete("$LOCAL_ACCOUNTS/20") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isNoContent() } }
+
+        verify(adminLocalAccountService).search("student@gsm.hs.kr")
+        verify(adminLocalAccountService).deactivate(staff, 20L)
+    }
+
+    @Test
+    fun `이메일 가입 계정 조회·비활성화는 택배기사·유형 미지정 관리자·키오스크·선생님·학생에게 403이고 서비스까지 가지 않는다`() {
+        givenUser(DRIVER_ADMIN_ID, Role.ADMIN, AdminType.DRIVER)
+        givenUser(UNTYPED_ADMIN_ID, Role.ADMIN)
+        givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+        givenUser(TEACHER_ID, Role.TEACHER)
+        givenUser(STUDENT_ID, Role.STUDENT)
+        givenUser(COUNCIL_STUDENT_ID, Role.STUDENT).studentCouncil = true
+
+        listOf(DRIVER_ADMIN_ID, UNTYPED_ADMIN_ID, KIOSK_ADMIN_ID, TEACHER_ID, STUDENT_ID, COUNCIL_STUDENT_ID).forEach { id ->
+            val token = validToken(id)
+            mockMvc.get(LOCAL_ACCOUNTS) {
+                param("email", "student@gsm.hs.kr")
+                header("Authorization", "Bearer $token")
+            }.andExpect { status { isForbidden() } }
+            mockMvc.delete("$LOCAL_ACCOUNTS/20") { header("Authorization", "Bearer $token") }
+                .andExpect { status { isForbidden() } }
+        }
+
+        verifyNoInteractions(adminLocalAccountService)
+    }
+
+    @Test
+    fun `키오스크 계정은 이메일 가입 계정 경로에 필터 단계에서 막힌다`() {
+        givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+        val token = validToken(KIOSK_ADMIN_ID)
+
+        val results = listOf(
+            mockMvc.get(LOCAL_ACCOUNTS) {
+                param("email", "student@gsm.hs.kr")
+                header("Authorization", "Bearer $token")
+            },
+            mockMvc.delete("$LOCAL_ACCOUNTS/20") { header("Authorization", "Bearer $token") },
+        )
+        results.forEach { result ->
+            result.andExpect { status { isForbidden() } }
+            assertNull(result.andReturn().handler)
+        }
+    }
+
+    @Test
+    fun `이메일 가입 계정 경로는 허용 목록에 걸리지 않아 토큰이 없거나 위조면 401이다`() {
+        listOf(null, forgedToken).forEach { token ->
+            val results = listOf(
+                mockMvc.get(LOCAL_ACCOUNTS) {
+                    param("email", "student@gsm.hs.kr")
+                    token?.let { header("Authorization", "Bearer $it") }
+                },
+                mockMvc.delete("$LOCAL_ACCOUNTS/20") { token?.let { header("Authorization", "Bearer $it") } },
+            )
+            results.forEach { result ->
+                result.andExpectUnauthorized()
+                assertNull(result.andReturn().handler)
+            }
+        }
+
+        verifyNoInteractions(adminLocalAccountService)
+    }
+
+    @Test
     fun `VOID 팀 계정은 학생생활안전부 전용 API에 403이고 서비스까지 가지 않는다`() {
         givenUser(VOID_ID, Role.ADMIN, AdminType.STAFF, email = VOID_EMAIL)
         val token = validToken(VOID_ID)
@@ -714,6 +799,7 @@ class SecurityConfigTest {
         KioskAlertController::class,
         KioskSessionController::class,
         ParcelDelegateController::class,
+        AdminLocalAccountController::class,
         ParcelController::class,
         ReportController::class,
         ChatReportController::class,
@@ -760,6 +846,11 @@ class SecurityConfigTest {
         @Bean
         fun parcelDelegateService(): ParcelDelegateService = mock(ParcelDelegateService::class.java) { invocation ->
             if (invocation.method.name == "searchCandidates") ParcelDelegateCandidateListResponse(candidates = emptyList()) else null
+        }
+
+        @Bean
+        fun adminLocalAccountService(): AdminLocalAccountService = mock(AdminLocalAccountService::class.java) { invocation ->
+            if (invocation.method.name == "search") AdminLocalAccountListResponse(accounts = emptyList()) else null
         }
 
         @Bean
@@ -813,6 +904,7 @@ class SecurityConfigTest {
         private const val KIOSK_ALERT_IMAGE = "/parcel/kiosk/alerts/1/image"
         private const val KIOSK_SESSION = "/parcel/kiosk/session"
         private const val DELEGATE_CANDIDATES = "/parcel/delegate/candidates"
+        private const val LOCAL_ACCOUNTS = "/admin/local-accounts"
         private val JPEG_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
     }
 }

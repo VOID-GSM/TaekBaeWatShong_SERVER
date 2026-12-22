@@ -31,10 +31,12 @@ import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.interfaces.RSAPublicKey
 import java.time.Instant
+import java.time.LocalDateTime
 import java.util.Date
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -49,7 +51,8 @@ class CustomOAuth2UserServiceTest {
     private var otherAdminExists = false
     private val userRepository: UserRepository = mock(UserRepository::class.java) { invocation ->
         when (invocation.method.name) {
-            "findByEmail" -> usersByEmail[invocation.getArgument(0)]
+            // DB처럼 계정의 현재 이메일로 찾는다. 탈퇴로 이메일이 바뀐 계정은 원래 주소로 찾히지 않는다.
+            "findByEmail" -> usersByEmail.values.firstOrNull { it.email == invocation.getArgument<String>(0) }
             "existsByRoleAndWithdrawnAtIsNull" -> {
                 val role = invocation.getArgument<Role>(0)
                 (role == Role.ADMIN && otherAdminExists) || usersByEmail.values.any { it.role == role }
@@ -468,6 +471,40 @@ class CustomOAuth2UserServiceTest {
 
         val session = (RequestContextHolder.currentRequestAttributes() as ServletRequestAttributes).request.session!!
         assertEquals(AuthController.LoginType.CLIENT.name, session.getAttribute(AuthController.LOGIN_TYPE_SESSION_KEY))
+    }
+
+    @Test
+    fun `관리자가 LOCAL 계정을 비활성화하면 같은 이메일의 소셜 로그인은 새 계정을 만든다`() {
+        val local = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.LOCAL)
+        // 관리자 비활성화는 회원 탈퇴(UserWithdrawalService)를 그대로 쓰고, 마지막에 이 메서드로 계정을 익명화한다.
+        local.withdraw(LocalDateTime.now())
+
+        val principal = clientLogin(
+            mapOf("sub" to "1", "email" to "student@gsm.hs.kr", "name" to "홍길동"),
+            registrationId = AuthController.PROVIDER_GOOGLE,
+            signupRole = Role.STUDENT,
+        )
+
+        val user = (principal as UserPrincipal).user
+        assertNotSame(local, user)
+        assertEquals(listOf(user), savedUsers)
+        assertEquals("student@gsm.hs.kr", user.email)
+        assertEquals(AuthProvider.GOOGLE, user.provider)
+        assertEquals(Role.STUDENT, user.role)
+        assertEquals(AuthProvider.LOCAL, local.provider)
+        assertTrue(local.isWithdrawn)
+    }
+
+    @Test
+    fun `관리자가 비활성화한 LOCAL 계정의 이메일로 DataGSM 로그인해도 새 계정을 만든다`() {
+        val local = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.LOCAL)
+        local.withdraw(LocalDateTime.now())
+
+        val user = (clientLogin(dataGsmAttributes(status = "ACTIVE")) as UserPrincipal).user
+
+        assertNotSame(local, user)
+        assertEquals(AuthProvider.DATAGSM, user.provider)
+        assertEquals("student@gsm.hs.kr", user.email)
     }
 
     @Test

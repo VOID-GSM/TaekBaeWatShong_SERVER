@@ -35,6 +35,8 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | DELETE | `/parcel/kiosk/session` | ADMIN with `adminType` KIOSK | end the session in `X-Kiosk-Session`; 204 even if it is already gone |
 | GET | `/admin/kiosks` | ADMIN with `adminType` STAFF | kiosk accounts |
 | DELETE | `/admin/kiosks/{userId}` | ADMIN with `adminType` STAFF | deactivate a kiosk account (withdrawal), revoking its refresh tokens and sessions; 404 if not an active kiosk |
+| GET | `/admin/local-accounts` | ADMIN with `adminType` STAFF | find an active email-signup (LOCAL) account by exact `?email=` → `accounts` (0 or 1: `userId`, `email`, `name`, `role`); social and withdrawn accounts are not listed |
+| DELETE | `/admin/local-accounts/{userId}` | ADMIN with `adminType` STAFF | deactivate a LOCAL account through the normal withdrawal (refresh tokens revoked, email replaced, so the owner of the address can then sign in with a social login as a new account); 404 if not an active LOCAL account, 409 for the caller, any ADMIN account, or an account with an ARRIVED parcel (#144) |
 | POST | `/parcel/claim-qr` | STUDENT, TEACHER, ADMIN (not KIOSK) | issue my pickup QR, valid 5 minutes, single use, replaces the old one |
 | GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN STAFF only (not DRIVER, untyped ADMIN, KIOSK) | search people by `?keyword=` to delegate pickup to |
 | GET | `/parcel/delegated` | STUDENT, TEACHER, ADMIN (not KIOSK) | uncollected parcels others delegated to me |
@@ -110,6 +112,7 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | Driver session and bulk arrival with the driver recorded | **DONE** | `POST /parcel/kiosk/driver/scan`, `PATCH /parcel/kiosk/arrive` (#108, #109). Earlier arrivals and the single scan leave `arrivedByDriver` null |
 | Pickup session and bulk pickup | **DONE** | `POST /parcel/kiosk/claimer/scan`, `GET /parcel/kiosk/claimable`, `PATCH /parcel/kiosk/claim` (#110) |
 | Kiosk account list and deactivation | **DONE** | `GET /admin/kiosks`, `DELETE /admin/kiosks/{userId}` (#111) |
+| Email-signup account cleanup | **DONE** | `GET /admin/local-accounts`, `DELETE /admin/local-accounts/{userId}` — email signup does not verify ownership, so a STAFF admin can clear a LOCAL account that blocks the social login of the same address (#144). No email verification |
 | Expired or missing token on any API | **DONE** | 401 `{ "message" }` instead of a 302 to `/login`; the OAuth login start and callback still redirect (#105) |
 
 ## What blocks what
