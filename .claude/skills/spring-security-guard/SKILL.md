@@ -134,7 +134,7 @@ Three consequences to keep in mind rather than to fix silently:
 
 - **The flow depends on an HTTP session while `SessionCreationPolicy.STATELESS` is configured.** It works because Spring Security's OAuth2 authorization-request repository still creates a session for the redirect, but it is fragile — any change to session handling can break login without touching the OAuth code.
 - **Neither the session nor the code store is distributed.** Running more than one instance breaks login, since the callback may land on a different node than the one holding the session and the code.
-- **`OAuth2AuthenticationFailureHandler` puts `exception.localizedMessage` into the redirect URL,** exposing internal messages to the browser. Worth reporting; changing it alters what the frontend receives, so confirm before editing.
+- **`OAuth2AuthenticationFailureHandler` forwards a message to `?error=` only for codes in `USER_FACING_ERROR_CODES`.** When you throw a new `OAuth2AuthenticationException` with a Korean guide message, add its `OAuth2Error` code to that set, or the app gets the fixed fallback message instead. Never add a code that Spring or a provider also uses with raw response details (e.g. `invalid_token_response`). Every failure redirect also carries `errorCode`.
 
 The Google user's identity is read from `sub`/`name`/`email` (`GoogleOAuth2UserInfo`).
 
