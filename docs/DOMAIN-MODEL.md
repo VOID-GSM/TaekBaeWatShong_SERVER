@@ -57,13 +57,13 @@ Transitions are entity methods, each setting the status and its paired timestamp
 
 | Method | Effect |
 |--------|--------|
-| `markAsArrived(zone?, driver?)` | `status = ARRIVED`, `arrivedAt = now()`, optionally assigns the zone, records the driver |
+| `markAsArrived(zone?, driver?)` | `PENDING` only: `status = ARRIVED`, `arrivedAt = now()`, optionally assigns the zone, records the driver |
 | `updateDeliveryStage(stage)` | `PENDING` only: stores the carrier stage; `DELIVERED` also sets `ARRIVED`, `arrivedAt`, and `arrivalSource = CARRIER` |
-| `confirmArrivalByScan(zone?, driver?)` | first scan of a parcel that arrived via `CARRIER`: assigns the zone, records the driver, keeps `arrivedAt` |
+| `confirmArrivalByScan(zone?, driver?)` | first scan of a parcel that arrived via `CARRIER` (`isAwaitingScan`) only: assigns the zone, records the driver, keeps `arrivedAt` |
 | `updateZone(zone)` | reassigns the zone without touching status |
-| `markAsClaimed(claimer)` | `status = CLAIMED`, `claimedAt = now()`, `claimedBy = claimer` |
+| `markAsClaimed(claimer)` | `ARRIVED` only: `status = CLAIMED`, `claimedAt = now()`, `claimedBy = claimer` |
 
-**No transition currently validates its source state.** `markAsClaimed()` succeeds on a `PENDING` parcel, and `markAsArrived()` succeeds on an already-`CLAIMED` one, overwriting `arrivedAt`. Whether that is acceptable is open product question #3 in PRODUCT.md. If guards are wanted, they belong in the service (which can throw a typed `ParcelException`), not the entity.
+**The status transitions check their source state in the entity.** `markAsArrived()`, `confirmArrivalByScan()` and `markAsClaimed()` throw `ParcelException.InvalidStatus` (409) when the parcel is in the wrong state, and so do `checkDeletable()` (delete needs `PENDING`) and `changeDelegate()` (refused once `CLAIMED`). `updateDeliveryStage()` is the exception: it is called by the tracking scheduler, so on a parcel that is no longer `PENDING` it returns `false` instead of throwing. `updateZone()` has no source state by design — a zone can be changed in any state. So a second `PATCH /parcel/claim` on a picked-up parcel is currently a 409 — that is the behavior in place for open product question #3 in PRODUCT.md (double pickup).
 
 The spec's **delivery progress stage** (배송 진행단계) is a *second, finer* axis carried by `DeliveryStage`, not this enum. `ParcelStatus` tracks the parcel's lifecycle **at the school**; the progress stage tracks it **in the carrier's network** (집화 → 간선상차 → 배송출발 …). They are separate enums (`ParcelStatus`, `DeliveryStage`) with one link: whichever comes first, the arrival scan or the carrier reporting delivery, moves the parcel to `ARRIVED`. A scan wins even while the carrier still says "in transit".
 
