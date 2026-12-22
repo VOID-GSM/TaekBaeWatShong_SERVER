@@ -70,7 +70,7 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | Pickup by barcode scan | **DONE** | `PATCH /parcel/claim` by invoice number, with ownership check |
 | Lost report | **DONE** | `report` aggregate: `POST /report` for one's own parcel only (one report per parcel, 409 on a repeat), `GET /report/me`, `GET /report/{reportId}` |
 | 1:1 chat | **DONE** | REST `/chat/**` + realtime STOMP push (`/ws-chat`, `/user/queue/chat`) + Expo device push to the recipient, not stored in the notification list (#84). See `docs/CHAT-REALTIME.md` |
-| Notifications | **DONE** | `notification` aggregate persists every notification; `ParcelEventListener` (async, after commit) covers registered, arrived, zone assigned, picked up and delegated, `UnclaimedReminderScheduler` sends the day-count reminder (1, 3 and 5 days by default, daily at 08:00) without repeats, and report events notify both sides. `PushNotificationListener` delivers each one as an Expo push. List, read, delete, device token and settings under `/notification` |
+| Notifications | **DONE** | `notification` aggregate persists every notification; `ParcelEventListener` (async, after commit) covers registered, arrived, zone assigned, picked up and delegated, `UnclaimedReminderScheduler` sends the day-count reminder (1, 3 and 5 days by default, counted in 24-hour periods since arrival like `isOverdue`, daily at 08:00) without repeats, and report events notify both sides. `PushNotificationListener` delivers each one as an Expo push. List, read, delete, device token and settings under `/notification` |
 
 ## Admin
 

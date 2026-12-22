@@ -203,7 +203,7 @@ When the camera sees someone take a parcel without scanning it, the kiosk upload
 
 These are the rules the server must enforce; they are the ones most likely to be assumed rather than implemented.
 
-1. **Neglect threshold: more than 1 day after arrival.** A parcel arriving at 14:00 on day 1 becomes neglected after 14:00 on day 2. Whether the boundary is calendar-day or 24-hour based is a decision the current code has already made implicitly — see IMPLEMENTATION-STATUS.
+1. **Neglect threshold: 1 day after arrival, where a day is 24 elapsed hours, not a calendar date** (#135). A parcel arriving at 23:50 on day 1 is still at 0 days at 08:00 on day 2, and becomes 1 day unclaimed — and neglected — at 23:50 on day 2. The same count drives the unclaimed reminder, `unclaimedDays`, `isOverdue`, and the TOP 3.
 2. **Picked-up retention: 3 days.** Claimed parcels disappear from admin and client lists 3 days after pickup. They are *filtered*, not deleted — the row stays for audit.
 3. **The count-up timer is client-side.** The server supplies `arrivedAt`; the frontend renders the running clock. The server must not try to push per-second updates.
 4. **TOP 3 is a ranking, not a filter.** It shows the three longest-neglected parcels, so it needs an ordering by neglect duration, not merely a "neglected = true" flag.
@@ -216,7 +216,7 @@ These are the rules the server must enforce; they are the ones most likely to be
 Points the brief does not settle. They need answers before the corresponding endpoints can be specified.
 
 1. **Delivery progress stages** — what is the stage vocabulary, and does it come verbatim from the carrier API or map onto a fixed internal enum?
-2. **Neglect boundary** — calendar days or elapsed 24-hour periods?
+2. ~~**Neglect boundary**~~ — settled in #135: elapsed 24-hour periods since arrival. The reminder used to count calendar dates while `isOverdue` and the TOP 3 counted 24 hours; all of them now use `Parcel.unclaimedDays(now)`.
 3. **Double pickup** — is scanning an already-picked-up parcel an error (409) or idempotent?
 4. **Lost report lifecycle** — does a report have a status (received / investigating / resolved), or is it a flat list?
 5. **Driver identity** — is a driver a `User` with a new role, or a separate entity? The brief lists drivers as Admin-app users but they never log in with Google; they are identified by QR.
