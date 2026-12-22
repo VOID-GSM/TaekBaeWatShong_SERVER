@@ -6,18 +6,22 @@ Legend: **DONE** works as specified · **PARTIAL** exists but incomplete or dive
 
 ## Existing API surface
 
-Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, chatbot and admin endpoints are not listed here yet — Swagger UI (`/swagger-ui.html`) is the complete list.
+Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management. Chat, report, notification, chatbot and admin invite-code endpoints are not listed here yet — Swagger UI (`/swagger-ui.html`) is the complete list.
 
 | Verb | Path | Access | Purpose |
 |------|------|--------|---------|
 | POST | `/parcel` | authenticated | register a parcel |
-| GET | `/parcel` | ADMIN, TEACHER | all parcels, optional `?status=` |
+| GET | `/parcel` | ADMIN with `adminType` STAFF | all parcels, optional `?status=` |
 | GET | `/parcel/me` | authenticated | my parcels, optional `?status=` |
-| PATCH | `/parcel/complete` | ADMIN, TEACHER | arrival scan by invoice number |
+| PATCH | `/parcel/complete` | ADMIN with `adminType` STAFF | arrival scan by invoice number |
 | PATCH | `/parcel/complete/bulk` | ADMIN with `adminType` STAFF | arrive up to 50 invoices at once with the single-scan rules; failures are skipped and returned in `failed` |
+| POST | `/qr` | ADMIN or STUDENT (not KIOSK) | register a driver and issue its QR (`qrImageUrl` is a PNG data URL); every call creates a new driver and token |
+| POST | `/qr/scan` | ADMIN (any `adminType` except KIOSK) | record a driver QR scan with the scanning admin; each scan is a separate record |
 | GET | `/qr/{driverId}/parcels` | ADMIN with `adminType` STAFF | parcels needing an arrival scan (PENDING, or carrier-arrived and not yet scanned) from the driver's carrier — matched by carrier, not by driver |
-| GET | `/parcel/zone` | ADMIN, TEACHER | parcels grouped by zone, optional `?zone=` |
-| PATCH | `/parcel/{parcelId}/zone` | ADMIN, TEACHER | reassign zone |
+| GET | `/parcel/zone` | ADMIN with `adminType` STAFF | parcels grouped by zone, optional `?zone=` |
+| GET | `/parcel/zone/summary` | authenticated | ARRIVED parcel count per zone, always A–F in order (0 for an empty zone); no parcel details, unassigned parcels not counted |
+| GET | `/parcel/unclaimed/ranking` | authenticated | up to 3 ARRIVED parcels left 24 hours or more since `arrivedAt`, oldest first; owner name, zone and server-computed `elapsedSeconds` |
+| PATCH | `/parcel/{parcelId}/zone` | ADMIN with `adminType` STAFF | reassign zone |
 | PATCH | `/parcel/claim` | authenticated + owner | pickup scan by invoice number |
 | PATCH | `/parcel/kiosk/scan` | ADMIN with `adminType` KIOSK or STAFF | kiosk scan: PENDING → ARRIVED; first scan of a carrier-arrived parcel records the scan and zone; ARRIVED → CLAIMED only with the QR token of the owner or the owner's delegate, recorded in `claimedBy` |
 | POST | `/parcel/kiosk/alerts` | ADMIN with `adminType` KIOSK or STAFF | upload a missed-scan alert: `multipart/form-data` with `image` (JPEG, ≤ 2MB), `occurredAt` (KST, no offset) and optional `eventId` → 201 `{ "id" }`, or 200 with the stored id when the `eventId` was already received |
@@ -39,6 +43,7 @@ Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, c
 | PATCH / DELETE | `/parcel/{parcelId}/delegate` | parcel owner | set / clear the one delegate who may pick it up |
 | DELETE | `/parcel/{parcelId}/delegate/me` | the delegate | decline a delegation |
 | GET | `/api/users/me` | authenticated | current user |
+| DELETE | `/api/users/me` | authenticated | withdraw my account → 204; 409 with an arrived uncollected parcel, as the last admin, or as the invite-code-issuing first admin |
 | GET | `/auth/login?role=` | public | start Google OAuth (client) |
 | GET | `/auth/admin/login?provider=` | public | start social login (admin) — `google`, `datagsm`, or `apple` (Sign in with Apple is admin-only; `/auth/login?provider=apple` is 400) |
 | GET | `/auth/token?code=` | public | exchange one-time code for JWT + refresh token |
