@@ -37,14 +37,18 @@ data class ParcelResponse(
     val delegateName: String? = null,
     @field:Schema(description = "실제로 가져간 사람 이름. 대리 수령이면 주인과 다르다. 수령 전이거나 수령자를 기록하기 전에 수령한 택배면 null", example = "김철수")
     val claimedByName: String? = null,
-    @field:Schema(description = "도착 후 찾아가지 않은 일수 (날짜 기준). ARRIVED가 아니면 0", example = "2")
+    @field:Schema(
+        description = "도착 후 찾아가지 않은 일수. 날짜가 아니라 도착 후 흐른 24시간 단위로 센다(23:50 도착이면 다음 날 23:50부터 1). " +
+            "응답을 만든 시점의 서버 시각으로 계산한다. ARRIVED가 아니면 0",
+        example = "2",
+    )
     val unclaimedDays: Int,
     @field:Schema(
         description = "도착 후 흐른 시간(초). 응답을 만든 시점의 서버 시각으로 계산한다. ARRIVED가 아니면 null",
         example = "97200",
     )
     val elapsedSeconds: Long?,
-    @field:Schema(description = "방치 여부 (서버 시각으로 도착 후 24시간 이상 지난 ARRIVED 택배면 true)", example = "true")
+    @field:Schema(description = "방치 여부 (서버 시각으로 도착 후 24시간 이상 지난 ARRIVED 택배, 즉 unclaimedDays가 1 이상이면 true)", example = "true")
     val isOverdue: Boolean,
     @field:Schema(description = "등록 시각", example = "2026-11-07T09:00:00")
     val createdAt: LocalDateTime,
