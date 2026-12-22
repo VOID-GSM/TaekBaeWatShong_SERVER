@@ -163,9 +163,9 @@ class ParcelController(
 | `JwtAuthenticationFilter` (every normal API call) | the raw `User` entity |
 | OAuth2 login handlers | `UserPrincipal` (wraps `User`) |
 
-`ParcelController` declares `@AuthenticationPrincipal userPrincipal: UserPrincipal` and reads `userPrincipal.user`; `UserController` declares `@AuthenticationPrincipal user: User`. Both compile, and Spring injects `null` rather than failing when the runtime type does not match — which surfaces as a `NullPointerException` deep in the service, not as a 401.
+Every controller currently declares `@AuthenticationPrincipal user: User` (the old `ParcelController` mismatch is resolved). A `UserPrincipal` declaration would still compile, and Spring injects `null` rather than failing when the runtime type does not match — which surfaces as a `NullPointerException` deep in the service, not as a 401.
 
-**For a normal JWT-authenticated endpoint, declare `@AuthenticationPrincipal user: User`.** If you follow `ParcelController` and declare `UserPrincipal`, verify against `JwtAuthenticationFilter` that the principal really is a `UserPrincipal` on that path. Flag this mismatch when you encounter it rather than silently picking one — it is a live inconsistency, and `spring-qa-verify` checks for it.
+**For a normal JWT-authenticated endpoint, declare `@AuthenticationPrincipal user: User`,** as every existing controller does. `UserPrincipal` belongs only to the OAuth2 login path; `spring-qa-verify` flags a Bearer-token endpoint that declares it.
 
 ## Services
 

@@ -42,7 +42,7 @@ Read both before touching anything under `global/security/` or `global/config/`.
 
 These are pre-existing and changing them alters behavior for live clients. Report them with a recommendation and let the user decide:
 
-- **Principal type inconsistency.** `JwtAuthenticationFilter` sets the raw `User` entity; OAuth2 sets `UserPrincipal`. `ParcelController` declares `UserPrincipal`, `UserController` declares `User`. A mismatch yields `null`, not a 401 — an NPE in the service.
+- **Principal type.** `JwtAuthenticationFilter` sets the raw `User` entity; OAuth2 sets `UserPrincipal`. Every controller currently declares `User` (the old `ParcelController` mismatch is resolved). A new endpoint that declares `UserPrincipal` would get `null`, not a 401 — an NPE in the service.
 - **OAuth2 depends on an HTTP session** while `SessionCreationPolicy.STATELESS` is configured, and neither the session nor `OneTimeAuthCodeStore` (in-memory, 30s TTL) is distributed. Login breaks on a second instance.
 - **`OAuth2AuthenticationFailureHandler` puts `exception.localizedMessage` into the redirect URL,** exposing internal messages to the browser.
 - **`JwtAuthenticationFilter` hits the database on every request** to load the user.

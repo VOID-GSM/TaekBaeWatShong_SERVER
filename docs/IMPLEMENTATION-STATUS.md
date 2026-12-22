@@ -1,23 +1,27 @@
 # Implementation Status — spec vs. code
 
-Feature-by-feature map of [PRODUCT.md](PRODUCT.md) against `develop`. The kiosk rows and the defect list were re-verified against source on 2026-12-21; the Client and Admin tables were last verified on 2026-09-10 and some rows there are stale.
+Feature-by-feature map of [PRODUCT.md](PRODUCT.md) against `develop`. The kiosk rows and the defect list were re-verified against source on 2026-12-21; the API table, the Client and Admin tables and "What blocks what" on 2026-12-22.
 
 Legend: **DONE** works as specified · **PARTIAL** exists but incomplete or diverging · **MISSING** no code
 
 ## Existing API surface
 
-Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, chatbot and admin endpoints are not listed here yet — Swagger UI (`/swagger-ui.html`) is the complete list.
+Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management. Chat, report, notification, chatbot and admin invite-code endpoints are not listed here yet — Swagger UI (`/swagger-ui.html`) is the complete list.
 
 | Verb | Path | Access | Purpose |
 |------|------|--------|---------|
 | POST | `/parcel` | authenticated | register a parcel |
-| GET | `/parcel` | ADMIN, TEACHER | all parcels, optional `?status=` |
+| GET | `/parcel` | ADMIN with `adminType` STAFF | all parcels, optional `?status=` |
 | GET | `/parcel/me` | authenticated | my parcels, optional `?status=` |
-| PATCH | `/parcel/complete` | ADMIN, TEACHER | arrival scan by invoice number |
+| PATCH | `/parcel/complete` | ADMIN with `adminType` STAFF | arrival scan by invoice number |
 | PATCH | `/parcel/complete/bulk` | ADMIN with `adminType` STAFF | arrive up to 50 invoices at once with the single-scan rules; failures are skipped and returned in `failed` |
+| POST | `/qr` | ADMIN or STUDENT (not KIOSK) | register a driver and issue its QR (`qrImageUrl` is a PNG data URL); every call creates a new driver and token |
+| POST | `/qr/scan` | ADMIN (any `adminType` except KIOSK) | record a driver QR scan with the scanning admin; each scan is a separate record |
 | GET | `/qr/{driverId}/parcels` | ADMIN with `adminType` STAFF | parcels needing an arrival scan (PENDING, or carrier-arrived and not yet scanned) from the driver's carrier — matched by carrier, not by driver |
-| GET | `/parcel/zone` | ADMIN, TEACHER | parcels grouped by zone, optional `?zone=` |
-| PATCH | `/parcel/{parcelId}/zone` | ADMIN, TEACHER | reassign zone |
+| GET | `/parcel/zone` | ADMIN with `adminType` STAFF | parcels grouped by zone, optional `?zone=` |
+| GET | `/parcel/zone/summary` | authenticated | ARRIVED parcel count per zone, always A–F in order (0 for an empty zone); no parcel details, unassigned parcels not counted |
+| GET | `/parcel/unclaimed/ranking` | authenticated | up to 3 ARRIVED parcels left 24 hours or more since `arrivedAt`, oldest first; owner name, zone and server-computed `elapsedSeconds` |
+| PATCH | `/parcel/{parcelId}/zone` | ADMIN with `adminType` STAFF | reassign zone |
 | PATCH | `/parcel/claim` | authenticated + owner | pickup scan by invoice number |
 | PATCH | `/parcel/kiosk/scan` | ADMIN with `adminType` KIOSK or STAFF | kiosk scan: PENDING → ARRIVED; first scan of a carrier-arrived parcel records the scan and zone; ARRIVED → CLAIMED only with the QR token of the owner or the owner's delegate, recorded in `claimedBy` |
 | POST | `/parcel/kiosk/alerts` | ADMIN with `adminType` KIOSK or STAFF | upload a missed-scan alert: `multipart/form-data` with `image` (JPEG, ≤ 2MB), `occurredAt` (KST, no offset) and optional `eventId` → 201 `{ "id" }`, or 200 with the stored id when the `eventId` was already received |
@@ -39,6 +43,7 @@ Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, c
 | PATCH / DELETE | `/parcel/{parcelId}/delegate` | parcel owner | set / clear the one delegate who may pick it up |
 | DELETE | `/parcel/{parcelId}/delegate/me` | the delegate | decline a delegation |
 | GET | `/api/users/me` | authenticated | current user |
+| DELETE | `/api/users/me` | authenticated | withdraw my account → 204; 409 with an arrived uncollected parcel, as the last admin, or as the invite-code-issuing first admin |
 | GET | `/auth/login?role=` | public | start Google OAuth (client) |
 | GET | `/auth/admin/login?provider=` | public | start social login (admin) — `google`, `datagsm`, or `apple` (Sign in with Apple is admin-only; `/auth/login?provider=apple` is 400) |
 | GET | `/auth/token?code=` | public | exchange one-time code for JWT + refresh token |
@@ -53,19 +58,19 @@ Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, c
 |---------|--------|-------|
 | Google OAuth login | **DONE** | separate client/admin redirect URIs already configured |
 | Signup: student vs. teacher choice | **PARTIAL** | `role` is passed on `/auth/login?role=`, but no name/number collection step |
-| Signup: student number (학번) | **MISSING** | `User` has no `studentNumber` field |
+| Signup: student number (학번) | **PARTIAL** | `User.studentNumber` (nullable) is filled by DataGSM login and by email signup, where a STUDENT must send 4 digits. Google login collects none, so a student who signed up with Google has no number |
 | Register parcel (invoice + carrier + optional alias) | **DONE** | `POST /parcel`; alias falls back to `user.name` |
 | My parcel list | **DONE** | `GET /parcel/me` |
 | — invoice number | **DONE** | |
 | — arrival state + `arrivedAt` | **DONE** | count-up is rendered client-side from `arrivedAt` |
 | — product name | **DONE** | `alias` |
 | — **delivery progress stage** | **DONE** | `ParcelResponse.deliveryStage`, polled from SmartTaekbae by `ParcelTrackingScheduler` |
-| Zone map with per-zone counts | **PARTIAL** | `GET /parcel/zone` returns counts and parcels; `ParcelZoneMapResponse` (image + labels) exists but **is never used by any controller or service** |
-| Unclaimed TOP 3 | **MISSING** | `unclaimedDays` exists, but no ranking endpoint |
+| Zone map with per-zone counts | **DONE** | `GET /parcel/zone/summary` gives every logged-in user the ARRIVED count per zone A–F (`GET /parcel/zone`, with parcel details, is STAFF only). `ParcelZoneMapResponse` (image + labels) is still **never used by any controller or service** (defect 6) |
+| Unclaimed TOP 3 | **DONE** | `GET /parcel/unclaimed/ranking` — ARRIVED parcels left 24 hours or more (`Parcel.OVERDUE_HOURS`), oldest first, at most 3 |
 | Pickup by barcode scan | **DONE** | `PATCH /parcel/claim` by invoice number, with ownership check |
-| Lost report | **MISSING** | no aggregate |
+| Lost report | **DONE** | `report` aggregate: `POST /report` for one's own parcel only (one report per parcel, 409 on a repeat), `GET /report/me`, `GET /report/{reportId}` |
 | 1:1 chat | **DONE** | REST `/chat/**` + realtime STOMP push (`/ws-chat`, `/user/queue/chat`) + Expo device push to the recipient, not stored in the notification list (#84). See `docs/CHAT-REALTIME.md` |
-| Notifications | **PARTIAL** | `ParcelArrivedEvent` + `ParcelEventListener` exist with correct async/after-commit semantics, but the handler only calls `println`. No other trigger, no delivery transport, no persistence |
+| Notifications | **DONE** | `notification` aggregate persists every notification; `ParcelEventListener` (async, after commit) covers registered, arrived, zone assigned, picked up and delegated, `UnclaimedReminderScheduler` sends the day-count reminder (1, 3 and 5 days by default, daily at 08:00) without repeats, and report events notify both sides. `PushNotificationListener` delivers each one as an Expo push. List, read, delete, device token and settings under `/notification` |
 
 ## Admin
 
@@ -79,12 +84,12 @@ Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, c
 | 3-day retention for picked-up parcels | **DONE** | `findClaimedParcelsWithinThreeDays`; filtered, not deleted |
 | Parcels by zone | **DONE** | `GET /parcel/zone` |
 | Zone assignment | **DONE** | `PATCH /parcel/{id}/zone`, and optionally during arrival scan |
-| Unclaimed TOP 3 | **MISSING** | |
-| Lost-report list | **MISSING** | |
+| Unclaimed TOP 3 | **DONE** | same `GET /parcel/unclaimed/ranking` as the Client |
+| Lost-report list | **DONE** | `GET /report` (STAFF, optional `?progress=`) with reporter name, student number or role, invoice, alias, expected loss time and content; `PATCH /report/{reportId}/progress`, `POST /report/{reportId}/chat` |
 | 1:1 chat (both directions) | **DONE** | driver ↔ student/teacher; student ↔ teacher when both use DataGSM |
 | Driver scan page (physical scanner) | **DONE** | `PATCH /parcel/complete` — a hardware scanner just types the invoice number |
-| Arrival notification on scan | **PARTIAL** | event fires, handler prints |
-| Driver QR generation | **MISSING** | |
+| Arrival notification on scan | **DONE** | an arrival scan of a PENDING parcel publishes `ParcelArrivedEvent`, which stores an `ARRIVED` notification and sends the push. A carrier-arrived parcel was already notified when the carrier reported delivery, so its first scan notifies only a zone change |
+| Driver QR generation | **DONE** | `POST /qr` (ADMIN or STUDENT) registers a driver and returns its QR; who may issue is open product question 12 |
 | Driver QR recognition → driver's parcel list | **PARTIAL** | `GET /qr/{driverId}/parcels`; no parcel→driver link, so every driver of the same carrier sees the same list (#83). STAFF only — a DRIVER account cannot open it |
 | Bulk arrival from the driver list | **DONE** | `PATCH /parcel/complete/bulk`, partial success (#83) |
 
@@ -109,14 +114,14 @@ Parcel, kiosk, auth and user endpoints. Chat, report, notification, driver QR, c
 
 ## What blocks what
 
-Rough dependency order for the missing work:
+The original dependency order for the missing work. Every item is now built; the list stays as a record.
 
-1. **`User.studentNumber`** — blocks the signup flow and the lost-report list. Smallest change; nullable column, safe under `ddl-auto: update`.
-2. **Unclaimed TOP 3** — blocks nothing, needed by both apps, and buildable today from existing data. The cheapest visible win.
-3. **`report` aggregate** — blocks the admin lost-report page. Depends on (1) for the student number.
-4. **`notification` aggregate** — blocks all five notification triggers. Needs a persistence model and a scheduler (`@EnableScheduling` is not enabled), plus a transport decision.
-5. **`driver` aggregate + QR** — blocks two admin pages. Needs open question #5 answered first (is a driver a `User` or its own entity?).
-6. **Bulk arrival** — depends on (5), since the driver list is what it operates on.
+1. ~~**`User.studentNumber`**~~ — done (nullable column, filled by DataGSM login and email signup; Google login leaves it null).
+2. ~~**Unclaimed TOP 3**~~ — done (`GET /parcel/unclaimed/ranking`).
+3. ~~**`report` aggregate**~~ — done (`/report`, with progress `RECEIVED` / `IN_PROGRESS` / `DONE` and a chat started from a report).
+4. ~~**`notification` aggregate**~~ — done (persisted notifications, Expo push, `UnclaimedReminderScheduler`). `@EnableScheduling` is on `TaekBaeWatShongServerApplication`.
+5. ~~**`driver` aggregate + QR**~~ — done (`Driver` is its own entity identified by a QR token, not a `User`; `POST /qr`, `POST /qr/scan`).
+6. ~~**Bulk arrival**~~ — done (`PATCH /parcel/complete/bulk`, and at the kiosk `PATCH /parcel/kiosk/arrive`).
 7. ~~**`chat` aggregate**~~ — done (STOMP over WebSocket, in-memory simple broker; swap to a relay broker before running more than one instance).
 8. ~~**Delivery progress stages**~~ — done (`DeliveryStage`, mapped from the SmartTaekbae `level`).
 

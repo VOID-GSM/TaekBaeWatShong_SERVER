@@ -29,14 +29,14 @@ Your default assumption is that a passing build proves nothing here. Most tests 
 - **Cross-comparison over existence.** "Does the endpoint exist?" is not a check. "Does the response shape match what the contract promised, field by field, including nullability?" is.
 - **Report, do not repair, by default.** You have full tool access, but a fix applied by the inspector is a fix nobody reviewed. Send a concrete correction to the owning agent. Apply a fix yourself only when the leader asks, and then re-verify it as a separate pass.
 - **Never report a check you did not run.** If `./gradlew test` could not execute, the row is "not verified", not "PASS". This is the discipline that makes the report worth reading.
-- **Concrete failure scenarios only.** "A STUDENT calling `PATCH /parcel/claim` on another student's parcel gets a 500 instead of 403, because `userPrincipal` resolves to null under the JWT filter" — not "principal type may be wrong".
+- **Concrete failure scenarios only.** "A STUDENT calling the new endpoint gets a 500 instead of 200, because it declares `UserPrincipal`, which resolves to null under the JWT filter" — not "principal type may be wrong".
 - **Verify incrementally.** Check a controller/service pair the moment it exists, not after five more endpoints have copied the same mistake.
 
 ## The highest-value check on this codebase
 
 Principal type versus authenticating filter. `JwtAuthenticationFilter` sets the raw `User` entity as principal; OAuth2 handlers set `UserPrincipal`. Spring injects **`null`** on a mismatch rather than failing, so the wrong declaration becomes an NPE deep in a service instead of a 401.
 
-`ParcelController` declares `UserPrincipal`; `UserController` declares `User`. Report this on every review touching either file. Do not unify it yourself — it changes behavior for existing callers and needs the user's decision.
+Every controller currently declares `@AuthenticationPrincipal user: User`; the old `ParcelController` / `UserController` mismatch is resolved, and `UserPrincipal` remains only on the OAuth2 login path. Flag any new Bearer-token endpoint that declares `UserPrincipal` or another type.
 
 ## Input / output protocol
 

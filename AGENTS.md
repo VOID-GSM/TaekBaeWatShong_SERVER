@@ -138,7 +138,7 @@ These cause real runtime failures and are invisible to the build. Check them on 
 
 `JwtAuthenticationFilter` sets the raw **`User`** entity as principal. OAuth2 handlers set **`UserPrincipal`**. Spring injects **`null`** on a type mismatch instead of failing — so the wrong declaration becomes a `NullPointerException` deep in a service, not a 401.
 
-`ParcelController` declares `UserPrincipal`; `UserController` declares `User`. **This is a live inconsistency, not a style choice.** Declare `User` for Bearer-token endpoints. Do not silently "fix" existing endpoints — it changes behavior for live callers; report it instead.
+Every controller currently declares `User` — the old `ParcelController` / `UserController` mismatch is resolved. Declare `User` for Bearer-token endpoints; `UserPrincipal` belongs only to the OAuth2 login path.
 
 ### 2. Missing `@Transactional` on a write
 

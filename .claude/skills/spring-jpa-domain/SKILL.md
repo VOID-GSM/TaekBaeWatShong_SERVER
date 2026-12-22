@@ -34,15 +34,22 @@ When a change is not safely expressible under `ddl-auto: update`, flag it in you
 State lives in the entity, and transitions are methods on it. The reason is visible in `Parcel`:
 
 ```kotlin
-fun markAsArrived(assignedZone: Zone? = null) {
-    this.status = ParcelStatus.ARRIVED
-    this.arrivedAt = LocalDateTime.now()
+fun markAsArrived(assignedZone: Zone? = null, driver: Driver? = null) {
+    if (this.status != ParcelStatus.PENDING) {
+        throw ParcelException.InvalidStatus("도착 대기(PENDING) 상태의 택배만 스캔 완료할 수 있습니다. (현재 상태: ${this.status})")
+    }
+    arrive(ArrivalSource.SCAN)          // status, arrivedAt, arrivalSource together
     assignedZone?.let { this.zone = it }
+    this.arrivedByDriver = driver
 }
 
-fun markAsClaimed() {
+fun markAsClaimed(claimer: User) {
+    if (this.status != ParcelStatus.ARRIVED) {
+        throw ParcelException.InvalidStatus("도착 완료(ARRIVED) 상태의 택배만 수령 처리할 수 있습니다. (현재 상태: ${this.status})")
+    }
     this.status = ParcelStatus.CLAIMED
     this.claimedAt = LocalDateTime.now()
+    this.claimedBy = claimer
 }
 ```
 
@@ -52,7 +59,7 @@ When adding a transition:
 
 1. Name it for the business event (`markAsArrived`), not the field (`setStatus`).
 2. Set every field the new state implies, in one method.
-3. Decide whether it should reject an invalid source state. `Parcel`'s methods currently do not — `markAsClaimed()` works on a `PENDING` parcel. If the contract says that should fail, add the guard in the **service** (so it can throw a typed `ParcelException`) rather than in the entity (which would have to throw an untyped error). Note the choice.
+3. Decide which source states it accepts and guard them **in the entity**, as the existing transitions do: `markAsArrived()`, `confirmArrivalByScan()`, `markAsClaimed()`, `checkDeletable()` and `changeDelegate()` throw `ParcelException.InvalidStatus` (409) on a wrong state, so every caller — REST, kiosk, bulk — gets the same rule. Return a value instead of throwing only when the caller is a scheduler that should skip silently (`updateDeliveryStage()` returns `false` on a non-`PENDING` parcel). A method with no source state, like `updateZone()`, should say so in the contract. Note the choice.
 4. Derived reads stay computed properties: `unclaimedDays` recalculates from `arrivedAt` and today. Never store a derived value.
 
 ## Repository query design

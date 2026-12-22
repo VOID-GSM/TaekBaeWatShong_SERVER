@@ -89,7 +89,7 @@ Watch for exceptions escaping from a layer that has no mapping: `trackingService
 
 **This is the highest-value check in this codebase.** `JwtAuthenticationFilter` sets the raw `User` entity as principal; OAuth2 handlers set `UserPrincipal`. Spring injects **`null`** on a type mismatch rather than failing, so the wrong declaration becomes a `NullPointerException` inside the service — a 500 with a confusing stack trace, not a 401.
 
-`ParcelController` declares `UserPrincipal`; `UserController` declares `User`. Report this mismatch on every review that touches either. Do not unify it as a drive-by fix — it changes runtime behavior for existing callers and needs the user's decision.
+Every controller currently declares `@AuthenticationPrincipal user: User` — the old `ParcelController` / `UserController` mismatch is resolved (defect 2 in `docs/IMPLEMENTATION-STATUS.md`), and `UserPrincipal` remains only on the OAuth2 login path. So this check now guards new code: flag any controller method reached with a Bearer token that declares `UserPrincipal`, or anything else that is not `User`.
 
 ### 6. Repository query names ↔ entity properties
 
@@ -144,7 +144,7 @@ Severity: **BLOCKER** (wrong behavior at runtime — mismatched principal, unmap
 ## Reporting discipline
 
 - Cite `file:line` on **both** sides of a boundary finding. A finding citing one side has not actually been cross-checked.
-- Give a concrete failure scenario — "a STUDENT calling PATCH /parcel/claim on another student's parcel gets 500 instead of 403 because `userPrincipal` is null" — not "principal type may be wrong".
+- Give a concrete failure scenario — "a STUDENT calling the new endpoint gets 500 instead of 200 because it declares `UserPrincipal`, which is null under the JWT filter" — not "principal type may be wrong".
 - Send boundary findings to **both** owning agents, since either side could be the one to change.
 - Never report a passing check you did not run. If `./gradlew test` could not run, the build row is "not verified", not "PASS".
 
