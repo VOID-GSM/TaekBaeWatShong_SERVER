@@ -439,6 +439,18 @@ class ParcelServiceTest {
     }
 
     @Test
+    fun `등록은 외부 배송 조회를 마친 뒤에 트랜잭션을 열어 저장하고 커밋한다`() {
+        register(TrackingResult.Found(DeliveryStage.IN_TRANSIT))
+
+        val order = inOrder(trackingService, transactionManager, parcelRepository, eventPublisher)
+        order.verify(trackingService).track("CJ대한통운", "123456789012")
+        order.verify(transactionManager).getTransaction(any())
+        order.verify(parcelRepository).save(any(Parcel::class.java))
+        order.verify(eventPublisher).publishEvent(ParcelRegisteredEvent(0L))
+        order.verify(transactionManager).commit(any())
+    }
+
+    @Test
     fun `등록할 때 조회된 배송 단계를 함께 저장한다`() {
         val response = register(TrackingResult.Found(DeliveryStage.IN_TRANSIT))
 
