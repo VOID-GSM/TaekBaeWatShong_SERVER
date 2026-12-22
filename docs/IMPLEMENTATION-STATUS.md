@@ -162,7 +162,7 @@ Defined with `imageUrl` and zone labels, referenced by nothing. Either wire it t
 
 `OneTimeAuthCodeStore` is an in-memory map with a 30-second TTL, and the login flow depends on an HTTP session while `SessionCreationPolicy.STATELESS` is configured. Running two instances breaks login. Fine for now; a deployment blocker later.
 
-`OAuth2AuthenticationFailureHandler` also puts `exception.localizedMessage` directly into the redirect URL, exposing internal messages to the browser.
+`OAuth2AuthenticationFailureHandler` passes the exception message to `?error=` only for the error codes our own code throws with a Korean guide message (`USER_FACING_ERROR_CODES`); any other failure gets a fixed message and `errorCode=oauth_failed`, and the original is only logged (#150). A new `OAuth2Error` code must be added to that set, or its message is replaced by the fixed one.
 
 ### ~~8. Effectively no tests~~ — resolved
 
