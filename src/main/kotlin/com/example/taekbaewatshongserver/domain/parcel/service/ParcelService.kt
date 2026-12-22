@@ -81,8 +81,10 @@ class ParcelService(
         val parcels = when (status) {
             ParcelStatus.CLAIMED -> parcelRepository.findClaimedParcelsWithinThreeDays(threeDaysAgo = threeDaysAgo)
             ParcelStatus.PENDING, ParcelStatus.ARRIVED -> parcelRepository.findAllByStatusOrderByCreatedAtDesc(status)
-            null -> parcelRepository.findAllByOrderByCreatedAtDesc()
-                .filter { it.status != ParcelStatus.CLAIMED || it.claimedAt?.isAfter(threeDaysAgo) == true }
+            null -> parcelRepository.findAllExcludingClaimedBefore(
+                claimed = ParcelStatus.CLAIMED,
+                claimedAfter = threeDaysAgo,
+            )
         }
 
         return ParcelListResponse(parcels.map { ParcelResponse.from(it, now) })
@@ -98,14 +100,12 @@ class ParcelService(
                 status = ParcelStatus.CLAIMED,
                 claimedAt = threeDaysAgo,
             )
-            else -> {
-                val userParcels = parcelRepository.findAllByOwnerOrderByCreatedAtDesc(user)
-                if (status != null) {
-                    userParcels.filter { it.status == status }
-                } else {
-                    userParcels.filter { it.status != ParcelStatus.CLAIMED || it.claimedAt?.isAfter(threeDaysAgo) == true }
-                }
-            }
+            ParcelStatus.PENDING, ParcelStatus.ARRIVED -> parcelRepository.findAllByOwnerAndStatusOrderByCreatedAtDesc(user, status)
+            null -> parcelRepository.findAllByOwnerExcludingClaimedBefore(
+                owner = user,
+                claimed = ParcelStatus.CLAIMED,
+                claimedAfter = threeDaysAgo,
+            )
         }
 
         return ParcelListResponse(parcels.map { ParcelResponse.from(it, now) })

@@ -27,9 +27,6 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     fun findByInvoiceNumber(@Param("invoiceNumber") invoiceNumber: InvoiceNumber): Parcel?
 
     @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
-    fun findAllByOwnerOrderByCreatedAtDesc(owner: User): List<Parcel>
-
-    @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     fun findAllByOwnerAndStatusOrderByCreatedAtDesc(owner: User, status: ParcelStatus): List<Parcel>
 
     @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
@@ -37,6 +34,22 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
         owner: User,
         status: ParcelStatus,
         claimedAt: LocalDateTime,
+    ): List<Parcel>
+
+    // 수령한 지 오래된 택배를 뺀 내 택배 목록. claimedAt이 비어 있는 수령 택배는 비교가 참이 아니므로 빠진다.
+    @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
+    @Query(
+        """
+        SELECT p FROM Parcel p
+        WHERE p.owner = :owner
+          AND (p.status <> :claimed OR p.claimedAt > :claimedAfter)
+        ORDER BY p.createdAt DESC
+    """,
+    )
+    fun findAllByOwnerExcludingClaimedBefore(
+        @Param("owner") owner: User,
+        @Param("claimed") claimed: ParcelStatus,
+        @Param("claimedAfter") claimedAfter: LocalDateTime,
     ): List<Parcel>
 
     @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
@@ -56,8 +69,20 @@ interface ParcelRepository : JpaRepository<Parcel, Long> {
     @Query("select count(p) from Parcel p where p.status = :status and (p.owner = :user or p.delegate = :user)")
     fun countByStatusAndClaimableBy(@Param("status") status: ParcelStatus, @Param("user") user: User): Long
 
+    // 수령한 지 오래된 택배를 뺀 전체 택배 목록. claimedAt이 비어 있는 수령 택배는 비교가 참이 아니므로 빠진다.
     @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
-    fun findAllByOrderByCreatedAtDesc(): List<Parcel>
+    @Query(
+        """
+        SELECT p FROM Parcel p
+        WHERE p.status <> :claimed
+           OR p.claimedAt > :claimedAfter
+        ORDER BY p.createdAt DESC
+    """,
+    )
+    fun findAllExcludingClaimedBefore(
+        @Param("claimed") claimed: ParcelStatus,
+        @Param("claimedAfter") claimedAfter: LocalDateTime,
+    ): List<Parcel>
 
     @EntityGraph(attributePaths = ["owner", "claimedBy", "delegate"])
     fun findAllByStatusOrderByCreatedAtDesc(status: ParcelStatus): List<Parcel>
