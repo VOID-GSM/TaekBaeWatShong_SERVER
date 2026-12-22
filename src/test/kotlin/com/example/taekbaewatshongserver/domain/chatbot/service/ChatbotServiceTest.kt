@@ -18,12 +18,14 @@ import com.example.taekbaewatshongserver.domain.report.service.ReportService
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
+import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.ChatbotException
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
@@ -65,6 +67,7 @@ class ChatbotServiceTest {
 
     private val sessionRepository: ChatbotSessionRepository = mock(ChatbotSessionRepository::class.java)
     private val messageRepository: ChatbotMessageRepository = mock(ChatbotMessageRepository::class.java)
+    private val userRepository: UserRepository = mock(UserRepository::class.java)
     private val parcelService: ParcelService = mock(ParcelService::class.java)
     private val llmClient: LlmClient = mock(LlmClient::class.java)
     private val objectMapper = Jackson2ObjectMapperBuilder.json()
@@ -75,6 +78,7 @@ class ChatbotServiceTest {
     private val savedMessages = mutableListOf<ChatbotMessage>()
 
     init {
+        `when`(userRepository.findByIdForUpdate(1L)).thenReturn(student)
         `when`(sessionRepository.findWithUserById(10L)).thenReturn(session)
         `when`(sessionRepository.findById(10L)).thenReturn(Optional.of(session))
         `when`(messageRepository.save(anyOf(ChatbotMessage::class.java))).thenAnswer { invocation ->
@@ -89,7 +93,7 @@ class ChatbotServiceTest {
     }
 
     private fun service(properties: ChatbotProperties = ChatbotProperties(llm = ChatbotProperties.Llm(apiKey = "key"))) = ChatbotService(
-        chatbotSessionStore = ChatbotSessionStore(sessionRepository, messageRepository, properties),
+        chatbotSessionStore = ChatbotSessionStore(sessionRepository, messageRepository, userRepository, properties),
         boundedLlmCaller = BoundedLlmCaller(llmClient, properties),
         chatbotToolExecutor = ChatbotToolExecutor(parcelService, mock(ReportService::class.java), objectMapper),
         chatbotInFlightGuard = ChatbotInFlightGuard(),
@@ -280,7 +284,7 @@ class ChatbotServiceTest {
         )
         val realClient = OpenRouterLlmClient(properties, objectMapper, builder.build(), clock, ChatbotDailyLlmCallBudget(properties, clock))
         val service = ChatbotService(
-            chatbotSessionStore = ChatbotSessionStore(sessionRepository, messageRepository, properties),
+            chatbotSessionStore = ChatbotSessionStore(sessionRepository, messageRepository, userRepository, properties),
             boundedLlmCaller = BoundedLlmCaller(realClient, properties),
             chatbotToolExecutor = ChatbotToolExecutor(parcelService, mock(ReportService::class.java), objectMapper),
             chatbotInFlightGuard = ChatbotInFlightGuard(),
@@ -483,6 +487,56 @@ class ChatbotServiceTest {
         assertEquals(11L, response.id)
         assertEquals(ChatbotSessionStatus.ACTIVE, response.status)
         assertTrue(response.handoffAvailable)
+    }
+
+    @Test
+    fun `진행 중인 상담이 없으면 users 행을 잠그고 다시 확인한 뒤 새로 만든다`() {
+        `when`(sessionRepository.save(anyOf(ChatbotSession::class.java))).thenAnswer { ChatbotSession(id = 11L, user = student) }
+
+        val response = service().createSession(student)
+
+        assertEquals(11L, response.id)
+        val order = inOrder(userRepository, sessionRepository)
+        order.verify(userRepository).findByIdForUpdate(1L)
+        order.verify(sessionRepository).findFirstByUserAndStatusOrderByIdDesc(student, ChatbotSessionStatus.ACTIVE)
+        order.verify(sessionRepository).save(anyOf(ChatbotSession::class.java))
+    }
+
+    @Test
+    fun `잠근 뒤 다시 보니 동시 요청이 만든 ACTIVE 상담이 있으면 새로 만들지 않고 그것을 돌려준다`() {
+        val concurrent = ChatbotSession(id = 12L, user = student)
+        `when`(sessionRepository.findFirstByUserAndStatusOrderByIdDesc(student, ChatbotSessionStatus.ACTIVE)).thenReturn(concurrent)
+
+        val response = service().createSession(student)
+
+        assertEquals(12L, response.id)
+        assertEquals(ChatbotSessionStatus.ACTIVE, concurrent.status)
+        verify(sessionRepository, never()).save(anyOf(ChatbotSession::class.java))
+    }
+
+    @Test
+    fun `상담을 먼저 잠근 뒤 users 행을 잠근다`() {
+        val previous = ChatbotSession(id = 5L, user = student)
+        `when`(sessionRepository.findIdsByUserAndStatus(student, ChatbotSessionStatus.ACTIVE)).thenReturn(listOf(5L))
+        `when`(sessionRepository.findAllByIdInForUpdate(listOf(5L))).thenReturn(listOf(previous))
+        `when`(sessionRepository.save(anyOf(ChatbotSession::class.java))).thenAnswer { ChatbotSession(id = 11L, user = student) }
+
+        service().createSession(student)
+
+        val order = inOrder(sessionRepository, userRepository)
+        order.verify(sessionRepository).findAllByIdInForUpdate(listOf(5L))
+        order.verify(userRepository).findByIdForUpdate(1L)
+        order.verify(sessionRepository).findFirstByUserAndStatusOrderByIdDesc(student, ChatbotSessionStatus.ACTIVE)
+    }
+
+    @Test
+    fun `잠근 계정이 탈퇴했으면 상담을 만들지 않는다`() {
+        val withdrawn = User(id = 1L, email = "kim2301@gsm.hs.kr", name = "김학생", provider = AuthProvider.DATAGSM, role = Role.STUDENT)
+        withdrawn.withdraw(LocalDateTime.now())
+        `when`(userRepository.findByIdForUpdate(1L)).thenReturn(withdrawn)
+
+        assertFailsWith<AccessDeniedException> { service().createSession(student) }
+        verify(sessionRepository, never()).save(anyOf(ChatbotSession::class.java))
     }
 
     @Test
