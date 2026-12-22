@@ -4,6 +4,7 @@ import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
@@ -22,7 +23,7 @@ class JwtAuthenticationFilterTest {
     private val provider = JwtTokenProvider(SECRET, 60_000L)
     private val expiredToken = JwtTokenProvider(SECRET, -60_000L).createToken(USER_ID, "user@gsm.hs.kr")
     private val userRepository: UserRepository = mock(UserRepository::class.java)
-    private val filter = JwtAuthenticationFilter(provider, userRepository)
+    private val filter = JwtAuthenticationFilter(provider, userRepository, AdminBootstrap(VOID_EMAIL))
     private val user = User(
         id = USER_ID,
         email = "user@gsm.hs.kr",
@@ -92,5 +93,6 @@ class JwtAuthenticationFilterTest {
         private const val USER_ID = 7L
         private const val SECRET = "test-secret-key-that-is-at-least-32-bytes!!"
         private const val OTHER_SECRET = "another-secret-key-that-is-at-least-32-bytes"
+        private const val VOID_EMAIL = "void@gsm.hs.kr"
     }
 }

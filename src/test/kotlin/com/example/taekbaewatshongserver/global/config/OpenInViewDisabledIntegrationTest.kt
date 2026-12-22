@@ -99,6 +99,8 @@ class OpenInViewDisabledIntegrationTest @Autowired constructor(
         tx {
             listOf(
                 "delete from notifications where recipient_id in ($ids)",
+                // 새 분실 신고 알림은 이 테스트 밖의 학생생활안전부 관리자에게도 갈 수 있으므로 택배 기준으로도 지운다.
+                "delete from notifications where parcel_id in (select id from parcels where user_id in ($ids))",
                 "delete from notification_settings where user_id in ($ids)",
                 "delete from reports where user_id in ($ids)",
                 "delete from parcels where user_id in ($ids)",

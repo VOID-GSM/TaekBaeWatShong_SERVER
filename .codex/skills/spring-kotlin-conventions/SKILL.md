@@ -86,7 +86,7 @@ class Parcel(
 - **Every `@ManyToOne` is `FetchType.LAZY`.** JPA defaults `@ManyToOne` to EAGER, which silently produces N+1 queries the moment a list endpoint is added.
 - **Enums persist as `EnumType.STRING`,** never ordinal — ordinals break when someone reorders an enum constant.
 - **State changes go through named methods on the entity,** not setters called from a service. `Parcel` exposes `markAsArrived()`, `updateZone()`, `markAsClaimed()`; each sets the status *and* its paired timestamp together so the two can never drift. Add new transitions the same way instead of assigning `parcel.status = ...` from a service.
-- **Derived values are computed properties,** not stored columns — see `Parcel.unclaimedDays`. Stored duplicates of derivable state go stale.
+- **Derived values are computed,** not stored columns — see `Parcel.unclaimedDays(now)`. Stored duplicates of derivable state go stale.
 - Id conventions differ: `Parcel.id` is `Long = 0L`, `User.id` is `Long? = null`. Match the aggregate you are extending, and remember the difference when comparing ids across aggregates (`parcel.owner.id != user.id` compares two `Long?`).
 - There is no auditing base class and no `@CreatedDate`. Timestamps are plain properties defaulted with `LocalDateTime.now()`.
 
@@ -163,9 +163,9 @@ class ParcelController(
 | `JwtAuthenticationFilter` (every normal API call) | the raw `User` entity |
 | OAuth2 login handlers | `UserPrincipal` (wraps `User`) |
 
-`ParcelController` declares `@AuthenticationPrincipal userPrincipal: UserPrincipal` and reads `userPrincipal.user`; `UserController` declares `@AuthenticationPrincipal user: User`. Both compile, and Spring injects `null` rather than failing when the runtime type does not match — which surfaces as a `NullPointerException` deep in the service, not as a 401.
+Every controller currently declares `@AuthenticationPrincipal user: User` (the old `ParcelController` mismatch is resolved). A `UserPrincipal` declaration would still compile, and Spring injects `null` rather than failing when the runtime type does not match — which surfaces as a `NullPointerException` deep in the service, not as a 401.
 
-**For a normal JWT-authenticated endpoint, declare `@AuthenticationPrincipal user: User`.** If you follow `ParcelController` and declare `UserPrincipal`, verify against `JwtAuthenticationFilter` that the principal really is a `UserPrincipal` on that path. Flag this mismatch when you encounter it rather than silently picking one — it is a live inconsistency, and `spring-qa-verify` checks for it.
+**For a normal JWT-authenticated endpoint, declare `@AuthenticationPrincipal user: User`,** as every existing controller does. `UserPrincipal` belongs only to the OAuth2 login path; `spring-qa-verify` flags a Bearer-token endpoint that declares it.
 
 ## Services
 

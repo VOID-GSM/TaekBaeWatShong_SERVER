@@ -107,7 +107,7 @@ State in the contract which principal type the controller declares, and verify i
 - Normal JWT-authenticated calls arrive with the raw **`User`** entity as principal (`JwtAuthenticationFilter`).
 - OAuth2 login handlers see **`UserPrincipal`**.
 
-`ParcelController` declares `UserPrincipal` and reads `.user`; `UserController` declares `User`. Spring injects `null` on a type mismatch instead of failing, so the wrong choice becomes an NPE in the service rather than a 401. Write the intended type into the contract explicitly and flag the inconsistency if the endpoint's auth path contradicts the aggregate's existing style.
+Every controller currently declares `User`. Spring injects `null` on a type mismatch instead of failing, so the wrong choice becomes an NPE in the service rather than a 401. Write the intended type into the contract explicitly — `User` for any Bearer-token endpoint.
 
 ## Worked example
 

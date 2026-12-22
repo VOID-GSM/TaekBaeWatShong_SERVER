@@ -209,7 +209,7 @@ class ReportServiceTest {
     @Test
     fun `분실 신고도 공백·하이픈을 지운 운송장 번호로 택배를 찾는다`() {
         val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from("123456789012"), alias = "운동화", owner = student)
-        `when`(parcelRepository.findByInvoiceNumber(InvoiceNumber.from("123456789012"))).thenReturn(parcel)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("123456789012"))).thenReturn(parcel)
         `when`(reportRepository.save(ArgumentMatchers.any(Report::class.java))).thenAnswer { it.getArgument<Report>(0) }
 
         val response = service.createReport(
@@ -218,6 +218,45 @@ class ReportServiceTest {
         )
 
         assertEquals("123456789012", response.invoiceNumber)
+    }
+
+    @Test
+    fun `분실 신고는 택배 행을 잠가서 찾고, 그 사이 택배가 지워졌으면 409가 아니라 404 예외를 던진다`() {
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("123456789012"))).thenReturn(null)
+
+        assertThrows<ReportException.ParcelNotFound> {
+            service.createReport(student, ReportCreateRequest("123456789012", LocalDateTime.of(2026, 11, 8, 18, 0), "보관함에 택배가 없습니다."))
+        }
+        verify(parcelRepository).findByInvoiceNumberForUpdate(InvoiceNumber.from("123456789012"))
+        verify(parcelRepository, never()).findByInvoiceNumber(InvoiceNumber.from("123456789012"))
+        verify(reportRepository, never()).save(ArgumentMatchers.any(Report::class.java))
+    }
+
+    @Test
+    fun `분실 신고를 접수하면 저장된 신고 ID로 접수 알림 이벤트를 발행한다`() {
+        val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from("604112345678"), alias = "운동화", owner = student)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("604112345678"))).thenReturn(parcel)
+        `when`(reportRepository.save(ArgumentMatchers.any(Report::class.java))).thenAnswer {
+            val report = it.getArgument<Report>(0)
+            Report(id = 7L, parcel = report.parcel, reporter = report.reporter, lostEstimatedAt = report.lostEstimatedAt, content = report.content)
+        }
+
+        service.createReport(student, ReportCreateRequest("604112345678", LocalDateTime.of(2026, 11, 8, 18, 0), "보관함에 택배가 없습니다."))
+
+        verify(eventPublisher).publishEvent(ReportCreatedEvent(7L))
+    }
+
+    @Test
+    fun `이미 신고된 택배면 접수 알림 이벤트를 발행하지 않는다`() {
+        val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from("604112345678"), alias = "운동화", owner = student)
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("604112345678"))).thenReturn(parcel)
+        `when`(reportRepository.existsByParcel(parcel)).thenReturn(true)
+
+        assertThrows<ReportException.Conflict> {
+            service.createReport(student, ReportCreateRequest("604112345678", LocalDateTime.of(2026, 11, 8, 18, 0), "보관함에 택배가 없습니다."))
+        }
+
+        verifyNoInteractions(eventPublisher)
     }
 
     @Test

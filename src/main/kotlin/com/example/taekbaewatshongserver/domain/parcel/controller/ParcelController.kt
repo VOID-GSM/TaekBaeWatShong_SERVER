@@ -37,24 +37,27 @@ class ParcelController(
         summary = "택배 등록",
         description = """
             로그인한 사용자가 받을 택배를 운송장 번호로 등록한다. 등록된 택배는 PENDING(도착 예정) 상태로 시작한다.
+            단, 택배사에서 이미 배송 완료로 조회되면 자동 배송 조회로 도착 처리된 택배와 같은 상태로 등록된다.
 
             - 운송장 번호의 공백과 하이픈(–, － 같은 대시 문자 포함), 제로폭 공백 같은 보이지 않는 서식 문자는 지우고 저장한다. 응답의 `invoiceNumber`는 지운 뒤의 값이라 보낸 값과 다를 수 있다.
             - 택배사·운송장 번호는 스마트택배 API로 검증한다. API 장애이거나 조회를 지원하지 않는 택배사면 검증을 건너뛰고 등록한다.
-            - 택배사에서 이미 배송 완료된 운송장은 등록할 수 없다.
+            - 택배사에서 이미 배송 완료된 운송장(학교에 도착한 뒤 늦게 등록한 택배)도 등록할 수 있다. 이때 응답은 `status`=ARRIVED, `deliveryStage`=DELIVERED, `arrivedAt`=등록 시각, `zone`=null이고, 관리자·키오스크 스캔을 기다린다. 첫 스캔은 도착 시각을 바꾸지 않고 구역만 기록한다.
             - 택배사에 아직 배송 정보가 없는 운송장도 등록할 수 있다. 이때 `deliveryStage`는 null이다.
             - `alias`를 비우면 사용자 이름이 별칭으로 저장된다.
-            - 등록하면 본인에게 `REGISTERED` 알림이 생성된다.
+            - 등록하면 본인에게 `REGISTERED` 알림이 생성된다. 배송 완료로 등록된 택배는 자동 배송 조회와 같이 `ARRIVED` 알림도 함께 생성된다(두 알림의 생성 순서는 보장하지 않는다).
         """,
     )
     @ApiResponses(
         ApiResponse(responseCode = "201", description = "등록 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있거나(공백·하이픈뿐인 경우 포함), 유효하지 않거나 배송 조회가 되지 않는 택배",
+            description = "`deliveryCompany`가 비어 있음 / `deliveryCompany`·`invoiceNumber`·`alias`가 255자를 넘음 / 운송장 번호가 비어 있거나(공백·하이픈뿐인 경우 포함), 유효하지 않거나 배송 조회가 되지 않는 택배",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
                     examples = [
+                        ExampleObject(name = "빈 택배사", value = """{"message": "택배사를 입력해 주세요."}"""),
+                        ExampleObject(name = "길이 초과", value = """{"message": "별칭은 255자 이하로 입력해 주세요."}"""),
                         ExampleObject(name = "빈 운송장 번호", value = """{"message": "운송장 번호를 입력해 주세요."}"""),
                         ExampleObject(name = "조회 실패", value = """{"message": "유효하지 않은 운송장 번호이거나 조회할 수 없는 택배입니다."}"""),
                     ],
@@ -63,13 +66,12 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "이미 등록된 운송장 번호(다른 사용자가 등록한 경우 포함)이거나, 택배사에서 이미 배송 완료된 택배",
+            description = "이미 등록된 운송장 번호(다른 사용자가 등록한 경우 포함)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
                     examples = [
                         ExampleObject(name = "중복 등록", value = """{"message": "이미 등록된 운송장 번호입니다."}"""),
-                        ExampleObject(name = "이미 배송 완료", value = """{"message": "이미 도착 처리된 택배입니다."}"""),
                     ],
                 ),
             ],
@@ -78,7 +80,7 @@ class ParcelController(
     @PostMapping
     fun registerParcel(
         @AuthenticationPrincipal user: User,
-        @RequestBody request: ParcelRegisterRequest,
+        @Valid @RequestBody request: ParcelRegisterRequest,
     ): ResponseEntity<ParcelResponse> {
         val response = parcelService.registerParcel(user, request)
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
@@ -326,6 +328,7 @@ class ParcelController(
             택배의 보관 구역을 배정하거나 다른 구역으로 옮긴다. 택배 상태와 관계없이 변경할 수 있다.
 
             - 택배가 ARRIVED 상태일 때만 택배 주인에게 `ZONE_ASSIGNED` 알림이 생성된다.
+            - 이미 배정된 구역과 같은 구역을 보내면 200으로 응답하지만 알림은 다시 생성되지 않는다.
         """,
     )
     @ApiResponses(

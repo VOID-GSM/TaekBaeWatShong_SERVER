@@ -32,7 +32,7 @@ data class ParcelClaimResponse(
             zone = parcel.zone,
             status = parcel.status.name,
             claimedAt = parcel.claimedAt,
-            unclaimedDays = parcel.unclaimedDays,
+            unclaimedDays = parcel.unclaimedDays(LocalDateTime.now()),
         )
     }
 }

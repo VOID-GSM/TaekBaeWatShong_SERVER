@@ -174,6 +174,23 @@ The kiosk does not know a parcel's state, so one scan does whatever the state ca
 
 A repeated arrival scan never turns into a pickup, because pickup always needs a QR.
 
+### Person sessions (사람 세션)
+
+The kiosk account only proves that a request comes from a registered kiosk. **Who** is working at it right now is a separate, short-lived **session**, opened by scanning that person's QR. A person's own login token never reaches the kiosk.
+
+| Session | Opened by | What it allows |
+|---------|-----------|----------------|
+| Driver | the driver's QR (the same QR the Admin app scans) | mark many parcels arrived at once; each parcel records **which driver brought it** |
+| Pickup | the person's pickup QR (single use — scanning it uses it up) | list the arrived parcels that person may take (their own and those delegated to them) and pick up several at once |
+
+- A session lasts **3 minutes and is extended on every request**. Ending it explicitly is always allowed, even if it already expired.
+- A session works only on the kiosk that opened it, and a kiosk holds **one session at a time** — scanning a new QR ends the previous person's session.
+- The pickup list shows only the **last 4 digits** of each invoice number, because others can see the screen.
+- Bulk arrival and bulk pickup report a result per parcel: the rest are still processed when one fails.
+- The single barcode scan above keeps working without a session.
+
+학생생활안전부 admins can list kiosk accounts and **deactivate** one (lost or replaced device). Deactivation ends the account's refresh tokens and open sessions; an access token already issued stops working on its next request.
+
 ### Missed-scan alerts (미스캔 의심 기록)
 
 When the camera sees someone take a parcel without scanning it, the kiosk uploads **one photo and the time it was taken**. 학생생활안전부 admins review these in the Admin app.
@@ -186,7 +203,7 @@ When the camera sees someone take a parcel without scanning it, the kiosk upload
 
 These are the rules the server must enforce; they are the ones most likely to be assumed rather than implemented.
 
-1. **Neglect threshold: more than 1 day after arrival.** A parcel arriving at 14:00 on day 1 becomes neglected after 14:00 on day 2. Whether the boundary is calendar-day or 24-hour based is a decision the current code has already made implicitly — see IMPLEMENTATION-STATUS.
+1. **Neglect threshold: 1 day after arrival, where a day is 24 elapsed hours, not a calendar date** (#135). A parcel arriving at 23:50 on day 1 is still at 0 days at 08:00 on day 2, and becomes 1 day unclaimed — and neglected — at 23:50 on day 2. The same count drives the unclaimed reminder, `unclaimedDays`, `isOverdue`, and the TOP 3.
 2. **Picked-up retention: 3 days.** Claimed parcels disappear from admin and client lists 3 days after pickup. They are *filtered*, not deleted — the row stays for audit.
 3. **The count-up timer is client-side.** The server supplies `arrivedAt`; the frontend renders the running clock. The server must not try to push per-second updates.
 4. **TOP 3 is a ranking, not a filter.** It shows the three longest-neglected parcels, so it needs an ordering by neglect duration, not merely a "neglected = true" flag.
@@ -199,7 +216,7 @@ These are the rules the server must enforce; they are the ones most likely to be
 Points the brief does not settle. They need answers before the corresponding endpoints can be specified.
 
 1. **Delivery progress stages** — what is the stage vocabulary, and does it come verbatim from the carrier API or map onto a fixed internal enum?
-2. **Neglect boundary** — calendar days or elapsed 24-hour periods?
+2. ~~**Neglect boundary**~~ — settled in #135: elapsed 24-hour periods since arrival. The reminder used to count calendar dates while `isOverdue` and the TOP 3 counted 24 hours; all of them now use `Parcel.unclaimedDays(now)`.
 3. **Double pickup** — is scanning an already-picked-up parcel an error (409) or idempotent?
 4. **Lost report lifecycle** — does a report have a status (received / investigating / resolved), or is it a flat list?
 5. **Driver identity** — is a driver a `User` with a new role, or a separate entity? The brief lists drivers as Admin-app users but they never log in with Google; they are identified by QR.
@@ -208,4 +225,6 @@ Points the brief does not settle. They need answers before the corresponding end
 8. **Zone assignment** — who assigns a zone, and when? The current API allows an admin to set it manually and to set it during arrival scanning.
 9. **Kiosk clock tolerance** — the server rejects a missed-scan photo time more than 5 minutes in the future, because a Raspberry Pi has no battery-backed clock before NTP sync. The 5-minute tolerance, and rejecting at all, were assumptions in #80, not requirements.
 10. **On-site camera notice** — whether a notice must be posted at the locker in addition to the signup terms. To be confirmed with the school (#74).
-11. **Kiosk retransmission** — a kiosk that loses the response and resends an alert creates a duplicate today. How the kiosk identifies an event is tracked in #103.
+11. ~~**Kiosk retransmission**~~ — settled in #114: the kiosk sends its own `eventId` per alert, and a resend with the same id returns the stored alert instead of creating a duplicate.
+12. **Driver QR issuance is open to all students** (#118), and the driver name and carrier are free text, so anyone can make a QR for a driver who does not exist and open a driver session with it. Who issued a QR is not recorded.
+13. **Kiosk session lengths** — the 3-minute session and the 5-minute pickup QR were assumptions in #117; the kiosk request proposed 60 seconds for the QR.

@@ -138,7 +138,7 @@ These cause real runtime failures and are invisible to the build. Check them on 
 
 `JwtAuthenticationFilter` sets the raw **`User`** entity as principal. OAuth2 handlers set **`UserPrincipal`**. Spring injects **`null`** on a type mismatch instead of failing — so the wrong declaration becomes a `NullPointerException` deep in a service, not a 401.
 
-`ParcelController` declares `UserPrincipal`; `UserController` declares `User`. **This is a live inconsistency, not a style choice.** Declare `User` for Bearer-token endpoints. Do not silently "fix" existing endpoints — it changes behavior for live callers; report it instead.
+Every controller currently declares `User` — the old `ParcelController` / `UserController` mismatch is resolved. Declare `User` for Bearer-token endpoints; `UserPrincipal` belongs only to the OAuth2 login path.
 
 ### 2. Missing `@Transactional` on a write
 
@@ -150,7 +150,7 @@ Authorities are already `ROLE_${user.role}`, and `hasRole` / `hasAnyRole` add th
 
 Write `hasAnyRole('ADMIN', 'TEACHER')`. Roles are `STUDENT`, `TEACHER`, `ADMIN`, and **there is no hierarchy** — `ADMIN` does not satisfy `hasRole('TEACHER')`. List every permitted role.
 
-Admin sub-types are separate authorities, checked with `hasAuthority`: `ADMIN_STAFF` (STAFF) and `ADMIN_KIOSK` (KIOSK). **A KIOSK account has `role == ADMIN` but does not get `ROLE_ADMIN`** (`UserAuthorities`), so `hasRole('ADMIN')` endpoints reject it by design. In service code, `user.role == Role.ADMIN` still matches it.
+Admin sub-types are separate authorities, checked with `hasAuthority`: `ADMIN_STAFF` (STAFF) and `ADMIN_KIOSK` (KIOSK). **A KIOSK account has `role == ADMIN` but does not get `ROLE_ADMIN`** (`UserAuthorities`), so `hasRole('ADMIN')` endpoints reject it by design. In service code, `user.role == Role.ADMIN` still matches it. Likewise **the VOID team account (`AdminBootstrap.isVoidTeam`) is STAFF but does not get `ADMIN_STAFF`** (#130), so it is rejected by 학생생활안전부-only endpoints while keeping `ROLE_ADMIN`; in service code `user.isStaffAdmin` is still true for it, which is what keeps it a chat partner and the chatbot `VOID_TEAM` assignee. Gate 학생생활안전부-only features with the authority, not with `isStaffAdmin`.
 
 ### 4. `ddl-auto: update` is additive only
 

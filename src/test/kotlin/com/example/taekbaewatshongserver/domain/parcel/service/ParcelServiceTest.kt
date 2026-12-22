@@ -5,6 +5,7 @@ import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelClaimRe
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelCompleteRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelKioskScanRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelRegisterRequest
+import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelZoneAssignRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelBulkCompleteResponse
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelKioskScanResponse
 import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.assertThrows
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
+import org.mockito.ArgumentMatchers.argThat
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
@@ -37,14 +39,17 @@ import org.mockito.Mockito.verifyNoMoreInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.CannotAcquireLockException
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
 import java.time.LocalDateTime
+import java.util.Optional
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ParcelServiceTest {
@@ -88,28 +93,87 @@ class ParcelServiceTest {
             assertEquals(listOf(status), service.getAllParcels(status).parcels.map { it.status })
         }
 
-        verify(parcelRepository, never()).findAllByOrderByCreatedAtDesc()
+        verify(parcelRepository, never()).findAllExcludingClaimedBefore(
+            claimed = any() ?: ParcelStatus.CLAIMED,
+            claimedAfter = any() ?: LocalDateTime.MIN,
+        )
     }
 
     @Test
-    fun `상태를 생략하면 3일이 지난 수령 택배만 뺀다`() {
+    fun `상태를 생략하면 3일이 지난 수령 택배를 DB 조회에서 뺀다`() {
         val now = LocalDateTime.now()
-        `when`(parcelRepository.findAllByOrderByCreatedAtDesc()).thenReturn(
+        val rows = listOf(
+            parcel(1L, ParcelStatus.PENDING),
+            parcel(2L, ParcelStatus.ARRIVED, now.minusDays(5)),
+            parcel(3L, ParcelStatus.CLAIMED, now.minusDays(5), now.minusDays(2)),
+        )
+        val captor = ArgumentCaptor.forClass(LocalDateTime::class.java)
+        `when`(
+            parcelRepository.findAllExcludingClaimedBefore(
+                claimed = eq(ParcelStatus.CLAIMED) ?: ParcelStatus.CLAIMED,
+                claimedAfter = captor.capture() ?: LocalDateTime.MIN,
+            ),
+        ).thenReturn(rows)
+
+        val before = LocalDateTime.now()
+        val ids = service.getAllParcels(null).parcels.map { it.id }
+        val after = LocalDateTime.now()
+
+        assertEquals(listOf(1L, 2L, 3L), ids)
+        assertTrue(captor.value in before.minusDays(3)..after.minusDays(3))
+    }
+
+    @Test
+    fun `내 택배를 상태 없이 조회하면 3일이 지난 수령 택배를 DB 조회에서 뺀다`() {
+        val now = LocalDateTime.now()
+        val captor = ArgumentCaptor.forClass(LocalDateTime::class.java)
+        `when`(
+            parcelRepository.findAllByOwnerExcludingClaimedBefore(
+                owner = eq(owner) ?: owner,
+                claimed = eq(ParcelStatus.CLAIMED) ?: ParcelStatus.CLAIMED,
+                claimedAfter = captor.capture() ?: LocalDateTime.MIN,
+            ),
+        ).thenReturn(
             listOf(
-                parcel(1L, ParcelStatus.PENDING),
-                parcel(2L, ParcelStatus.ARRIVED, now.minusDays(5)),
-                parcel(3L, ParcelStatus.CLAIMED, now.minusDays(5), now.minusDays(2)),
-                parcel(4L, ParcelStatus.CLAIMED, now.minusDays(5), now.minusDays(4)),
+                parcel(1L, ParcelStatus.ARRIVED, now.minusDays(1)),
+                parcel(2L, ParcelStatus.CLAIMED, now.minusDays(5), now.minusDays(2)),
             ),
         )
 
-        assertEquals(listOf(1L, 2L, 3L), service.getAllParcels(null).parcels.map { it.id })
+        val before = LocalDateTime.now()
+        val ids = service.getMyParcels(owner, null).parcels.map { it.id }
+        val after = LocalDateTime.now()
+
+        assertEquals(listOf(1L, 2L), ids)
+        assertTrue(captor.value in before.minusDays(3)..after.minusDays(3))
+    }
+
+    @Test
+    fun `내 택배를 PENDING·ARRIVED로 조회하면 상태로 조회한다`() {
+        listOf(ParcelStatus.PENDING, ParcelStatus.ARRIVED).forEach { status ->
+            `when`(parcelRepository.findAllByOwnerAndStatusOrderByCreatedAtDesc(owner, status))
+                .thenReturn(listOf(parcel(1L, status)))
+
+            assertEquals(listOf(status), service.getMyParcels(owner, status).parcels.map { it.status })
+        }
+
+        verify(parcelRepository, never()).findAllByOwnerExcludingClaimedBefore(
+            owner = any() ?: owner,
+            claimed = any() ?: ParcelStatus.CLAIMED,
+            claimedAfter = any() ?: LocalDateTime.MIN,
+        )
     }
 
     @Test
     fun `내 택배 JSON에 서버 기준 방치 값이 실린다`() {
         val now = LocalDateTime.now()
-        `when`(parcelRepository.findAllByOwnerOrderByCreatedAtDesc(owner)).thenReturn(
+        `when`(
+            parcelRepository.findAllByOwnerExcludingClaimedBefore(
+                owner = eq(owner) ?: owner,
+                claimed = eq(ParcelStatus.CLAIMED) ?: ParcelStatus.CLAIMED,
+                claimedAfter = any() ?: LocalDateTime.MIN,
+            ),
+        ).thenReturn(
             listOf(
                 parcel(1L, ParcelStatus.ARRIVED, now.minusHours(25)),
                 parcel(2L, ParcelStatus.ARRIVED, now.minusHours(23)),
@@ -377,20 +441,116 @@ class ParcelServiceTest {
     }
 
     @Test
+    fun `등록은 중복 확인 트랜잭션을 닫은 뒤 외부 배송 조회를 하고 새 트랜잭션에서 저장한다`() {
+        register(TrackingResult.Found(DeliveryStage.IN_TRANSIT))
+
+        val order = inOrder(trackingService, transactionManager, parcelRepository, eventPublisher)
+        order.verify(transactionManager).getTransaction(argThat { it?.isReadOnly == true })
+        order.verify(parcelRepository).existsByInvoiceNumber(InvoiceNumber.from("123456789012"))
+        order.verify(transactionManager).commit(any())
+        order.verify(trackingService).track("CJ대한통운", "123456789012")
+        order.verify(transactionManager).getTransaction(argThat { it?.isReadOnly == false })
+        order.verify(parcelRepository).save(any(Parcel::class.java))
+        order.verify(eventPublisher).publishEvent(ParcelRegisteredEvent(0L))
+        order.verify(transactionManager).commit(any())
+    }
+
+    @Test
+    fun `중복 확인 뒤 같은 운송장이 먼저 저장되면 409로 거부하고 알리지 않는다`() {
+        `when`(trackingService.track("CJ대한통운", "123456789012")).thenReturn(TrackingResult.Found(null))
+        `when`(parcelRepository.save(any(Parcel::class.java))).thenThrow(DataIntegrityViolationException("uk_parcels_invoice_number"))
+
+        val exception = assertThrows<ParcelException.Conflict> {
+            service.registerParcel(owner, ParcelRegisterRequest("CJ대한통운", "123456789012"))
+        }
+
+        assertEquals("이미 등록된 운송장 번호입니다.", exception.message)
+        verify(transactionManager).rollback(any())
+        verifyNoInteractions(eventPublisher)
+    }
+
+    @Test
     fun `등록할 때 조회된 배송 단계를 함께 저장한다`() {
         val response = register(TrackingResult.Found(DeliveryStage.IN_TRANSIT))
 
         assertEquals(ParcelStatus.PENDING, response.status)
         assertEquals(DeliveryStage.IN_TRANSIT, response.deliveryStage)
-        verify(eventPublisher, never()).publishEvent(ParcelArrivedEvent(0L))
+        assertNull(response.arrivedAt)
+        verify(eventPublisher).publishEvent(ParcelRegisteredEvent(0L))
+        verifyNoMoreInteractions(eventPublisher)
     }
 
     @Test
-    fun `이미 배송 완료된 택배는 등록을 거부하고 저장하지 않는다`() {
+    fun `이미 배송 완료된 택배는 자동 배송 조회와 같은 스캔 대기 상태로 등록하고 도착을 알린다`() {
+        val saved = ArgumentCaptor.forClass(Parcel::class.java)
+
+        val response = register(TrackingResult.Found(DeliveryStage.DELIVERED))
+
+        verify(parcelRepository).save(saved.capture())
+        val registered = saved.value
+        val synced = parcel(2L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
+        assertEquals(synced.status, registered.status)
+        assertEquals(synced.arrivalSource, registered.arrivalSource)
+        assertEquals(synced.deliveryStage, registered.deliveryStage)
+        assertTrue(registered.isAwaitingScan)
+        assertNotNull(registered.arrivedAt)
+        assertNull(registered.zone)
+
+        assertEquals(ParcelStatus.ARRIVED, response.status)
+        assertEquals(DeliveryStage.DELIVERED, response.deliveryStage)
+        assertEquals(registered.arrivedAt, response.arrivedAt)
+
+        val events = inOrder(eventPublisher)
+        events.verify(eventPublisher).publishEvent(ParcelRegisteredEvent(0L))
+        events.verify(eventPublisher).publishEvent(ParcelArrivedEvent(0L))
+        verifyNoMoreInteractions(eventPublisher)
+    }
+
+    @Test
+    fun `배송 완료로 등록한 택배의 첫 스캔은 도착 시각을 두고 구역만 기록한다`() {
+        val saved = ArgumentCaptor.forClass(Parcel::class.java)
+        register(TrackingResult.Found(DeliveryStage.DELIVERED))
+        verify(parcelRepository).save(saved.capture())
+        val registered = saved.value
+        val arrivedAt = registered.arrivedAt
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("123456789012"))).thenReturn(registered)
+
+        val response = service.completeParcelScan(ParcelCompleteRequest("123456789012", Zone.B))
+
+        assertEquals(ParcelStatus.ARRIVED, response.status)
+        assertEquals(Zone.B, response.zone)
+        assertEquals(arrivedAt, registered.arrivedAt)
+        assertFalse(registered.isAwaitingScan)
+        verify(eventPublisher).publishEvent(ParcelZoneAssignedEvent(0L))
+        verify(eventPublisher, times(1)).publishEvent(ParcelArrivedEvent(0L))
+    }
+
+    @Test
+    fun `배송 완료로 등록한 택배를 키오스크에서 스캔하면 수령이 아니라 도착으로 처리한다`() {
+        val saved = ArgumentCaptor.forClass(Parcel::class.java)
+        register(TrackingResult.Found(DeliveryStage.DELIVERED))
+        verify(parcelRepository).save(saved.capture())
+        val registered = saved.value
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("123456789012"))).thenReturn(registered)
+
+        val response = service.scanAtKiosk(ParcelKioskScanRequest("123456789012", zone = Zone.C))
+
+        assertEquals(ParcelKioskScanResponse.Action.ARRIVED, response.action)
+        assertEquals(Zone.C, registered.zone)
+        assertFalse(registered.isAwaitingScan)
+        verify(eventPublisher, times(1)).publishEvent(ParcelArrivedEvent(0L))
+    }
+
+    @Test
+    fun `이미 등록된 운송장은 배송 완료여도 외부 조회 없이 409로 거부한다`() {
+        `when`(parcelRepository.existsByInvoiceNumber(InvoiceNumber.from("123456789012"))).thenReturn(true)
+
         val exception = assertThrows<ParcelException.Conflict> { register(TrackingResult.Found(DeliveryStage.DELIVERED)) }
 
-        assertEquals("이미 도착 처리된 택배입니다.", exception.message)
+        assertEquals("이미 등록된 운송장 번호입니다.", exception.message)
+        verify(trackingService, never()).track(anyString(), anyString())
         verify(parcelRepository, never()).save(any(Parcel::class.java))
+        verifyNoInteractions(eventPublisher)
     }
 
     @Test
@@ -436,6 +596,49 @@ class ParcelServiceTest {
 
         assertFalse(parcel.isAwaitingScan)
         verify(eventPublisher, never()).publishEvent(ParcelZoneAssignedEvent(1L))
+    }
+
+    @Test
+    fun `도착한 택배를 다른 구역으로 옮기면 구역 배정을 한 번 알린다`() {
+        val parcel = parcel(1L, ParcelStatus.ARRIVED, LocalDateTime.now())
+        `when`(parcelRepository.findById(1L)).thenReturn(Optional.of(parcel))
+
+        val response = service.assignZone(1L, ParcelZoneAssignRequest(Zone.B))
+
+        assertEquals(Zone.B, response.zone)
+        assertEquals(Zone.B, parcel.zone)
+        verify(eventPublisher, times(1)).publishEvent(ParcelZoneAssignedEvent(1L))
+        verifyNoMoreInteractions(eventPublisher)
+    }
+
+    @Test
+    fun `도착한 택배를 같은 구역으로 다시 배정하면 알리지 않는다`() {
+        val parcel = parcel(1L, ParcelStatus.ARRIVED, LocalDateTime.now())
+        `when`(parcelRepository.findById(1L)).thenReturn(Optional.of(parcel))
+
+        val response = service.assignZone(1L, ParcelZoneAssignRequest(Zone.A))
+
+        assertEquals(Zone.A, response.zone)
+        verifyNoInteractions(eventPublisher)
+    }
+
+    @Test
+    fun `도착 전 택배는 구역이 바뀌어도 알리지 않는다`() {
+        val parcel = parcel(1L, ParcelStatus.PENDING)
+        `when`(parcelRepository.findById(1L)).thenReturn(Optional.of(parcel))
+
+        val response = service.assignZone(1L, ParcelZoneAssignRequest(Zone.B))
+
+        assertEquals(Zone.B, response.zone)
+        verifyNoInteractions(eventPublisher)
+    }
+
+    @Test
+    fun `없는 택배에 구역을 배정하면 NotFound를 던진다`() {
+        `when`(parcelRepository.findById(99L)).thenReturn(Optional.empty())
+
+        assertThrows<ParcelException.NotFound> { service.assignZone(99L, ParcelZoneAssignRequest(Zone.B)) }
+        verifyNoInteractions(eventPublisher)
     }
 
     @Test

@@ -3,6 +3,9 @@ package com.example.taekbaewatshongserver.domain.report.service
 import com.example.taekbaewatshongserver.domain.notification.entity.NotificationType
 import com.example.taekbaewatshongserver.domain.notification.service.NotificationService
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
+import com.example.taekbaewatshongserver.domain.user.entity.AdminType
+import com.example.taekbaewatshongserver.domain.user.entity.Role
+import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Component
@@ -15,6 +18,7 @@ import org.springframework.transaction.event.TransactionalEventListener
 class ReportEventListener(
     private val reportRepository: ReportRepository,
     private val notificationService: NotificationService,
+    private val userRepository: UserRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -47,5 +51,35 @@ class ReportEventListener(
             reportId = report.id,
         )
         log.info("[알림 발생] 수신자: {} | 내용: [{}] 분실 신고가 {} 상태가 되었습니다.", reporter.name, report.parcel.alias, event.progress)
+    }
+
+    /**
+     * 새 분실 신고를 탈퇴하지 않은 학생생활안전부 관리자 모두에게 알린다. 택배기사·키오스크 계정은 adminType이 달라 빠진다.
+     * 신고자가 학생생활안전부 관리자 본인이면 자기 신고 알림은 받지 않는다.
+     */
+    @Async
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun handleReportCreatedEvent(event: ReportCreatedEvent) {
+        val report = reportRepository.findById(event.reportId).orElse(null)
+        if (report == null) {
+            log.warn("[알림 발생 실패] 분실 신고를 찾을 수 없습니다. reportId: {}", event.reportId)
+            return
+        }
+        val reporterId = report.reporter.id
+        val recipients = userRepository.findAllByRoleAndAdminTypeAndWithdrawnAtIsNullOrderByIdAsc(Role.ADMIN, AdminType.STAFF)
+            .filter { it.id != reporterId }
+
+        recipients.forEach { admin ->
+            notificationService.create(
+                recipient = admin,
+                parcel = report.parcel,
+                type = NotificationType.REPORT_CREATED,
+                title = "새 분실 신고가 접수되었습니다",
+                message = "[${report.parcel.alias}] 새 분실 신고가 접수되었습니다.",
+                reportId = report.id,
+            )
+        }
+        log.info("[알림 발생] 새 분실 신고 reportId: {} | 수신자 {}명", report.id, recipients.size)
     }
 }

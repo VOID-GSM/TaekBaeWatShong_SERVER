@@ -2,21 +2,27 @@ package com.example.taekbaewatshongserver.global.security.oauth
 
 import com.example.taekbaewatshongserver.domain.admin.service.AdminInviteCodeService
 import com.example.taekbaewatshongserver.domain.user.entity.Role
+import com.example.taekbaewatshongserver.global.exception.AdminInviteCodeException
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.springframework.http.HttpStatus
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.web.server.ResponseStatusException
+import org.springframework.web.util.UriComponentsBuilder
+import java.net.URLDecoder
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class AuthControllerTest {
 
+    private val adminInviteCodeService = mock(AdminInviteCodeService::class.java)
     private val controller = AuthController(
         oneTimeAuthCodeStore = mock(OneTimeAuthCodeStore::class.java),
-        adminInviteCodeService = mock(AdminInviteCodeService::class.java),
+        adminInviteCodeService = adminInviteCodeService,
         adminRedirectUri = "http://localhost:3001/oauth2/redirect",
     )
 
@@ -44,6 +50,18 @@ class AuthControllerTest {
 
         assertEquals("/oauth2/authorization/apple", response.redirectedUrl)
         assertEquals(AuthController.LoginType.ADMIN.name, request.session!!.getAttribute(AuthController.LOGIN_TYPE_SESSION_KEY))
+    }
+
+    @Test
+    fun `관리자 로그인 시작에서 초대 코드가 유효하지 않으면 사유와 invalid_invite_code 코드를 붙여 관리자 앱으로 보낸다`() {
+        `when`(adminInviteCodeService.validate("K7Q2M9XA")).thenThrow(AdminInviteCodeException.Invalid())
+        val response = MockHttpServletResponse()
+
+        controller.adminLogin("google", "K7Q2M9XA", MockHttpServletRequest(), response)
+
+        val params = UriComponentsBuilder.fromUriString(assertNotNull(response.redirectedUrl)).build(true).queryParams
+        assertEquals(AdminInviteCodeException.Invalid().message, URLDecoder.decode(params.getFirst("error"), Charsets.UTF_8))
+        assertEquals("invalid_invite_code", params.getFirst("errorCode"))
     }
 
     @Test

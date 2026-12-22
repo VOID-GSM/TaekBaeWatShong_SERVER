@@ -18,6 +18,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
@@ -37,17 +38,20 @@ class ReportController(
             본인이 등록한 택배에 대해 분실 신고를 접수한다. 접수된 신고는 RECEIVED(접수) 상태로 시작한다.
 
             - 택배 한 건당 분실 신고는 하나만 할 수 있다.
+            - 접수되면 탈퇴하지 않은 학생생활안전부 관리자(ADMIN, 유형 STAFF) 모두에게 `REPORT_CREATED` 알림이 생성되고 푸시가 간다(신고자 본인 제외). 택배기사·키오스크 계정에는 가지 않는다. 푸시 `data`에는 `reportId`가 담긴다.
         """,
     )
     @ApiResponses(
         ApiResponse(responseCode = "201", description = "접수 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "`invoiceNumber`가 비어 있음 (공백·하이픈뿐인 경우 포함, `ErrorResponse`) / `lostEstimatedAt` 날짜 형식이 잘못되는 등 요청 본문을 읽을 수 없음 (`DefaultErrorResponse`)",
+            description = "`content`가 비어 있거나 1000자를 넘음 / `invoiceNumber`가 비어 있음 (공백·하이픈뿐인 경우 포함) (`ErrorResponse`) / `lostEstimatedAt` 날짜 형식이 잘못되는 등 요청 본문을 읽을 수 없음 (`DefaultErrorResponse`)",
             content = [
                 Content(
                     schema = Schema(oneOf = [ErrorResponse::class, DefaultErrorResponse::class]),
                     examples = [
+                        ExampleObject(name = "빈 설명", value = """{"message": "분실 상황 설명을 입력해 주세요."}"""),
+                        ExampleObject(name = "설명 길이 초과", value = """{"message": "분실 상황 설명은 1000자 이하로 입력해 주세요."}"""),
                         ExampleObject(name = "빈 운송장 번호", value = """{"message": "운송장 번호를 입력해 주세요."}"""),
                     ],
                 ),
@@ -82,7 +86,7 @@ class ReportController(
     @PostMapping
     fun createReport(
         @AuthenticationPrincipal user: User,
-        @RequestBody request: ReportCreateRequest,
+        @Valid @RequestBody request: ReportCreateRequest,
     ): ResponseEntity<ReportCreateResponse> {
         val response = reportService.createReport(user, request)
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
