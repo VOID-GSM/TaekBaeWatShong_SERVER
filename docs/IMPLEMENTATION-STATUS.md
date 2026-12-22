@@ -41,7 +41,7 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN STAFF only (not DRIVER, untyped ADMIN, KIOSK) | search people by `?keyword=` to delegate pickup to |
 | GET | `/parcel/delegated` | STUDENT, TEACHER, ADMIN (not KIOSK) | uncollected parcels others delegated to me |
 | PATCH | `/parcel/{parcelId}` | STUDENT, TEACHER, ADMIN (not KIOSK) + owner | change the alias only; invoice number and carrier are fixed (delete and re-register) |
-| DELETE | `/parcel/{parcelId}` | STUDENT, TEACHER, ADMIN (not KIOSK) + owner | delete a mistaken registration — PENDING, or ARRIVED via the carrier only and not yet scanned or zoned (`isAwaitingScan && zone == null`, #156); anything scanned, zoned or picked up is 409, and so is a parcel with a lost report; deletes the parcel's notifications first |
+| DELETE | `/parcel/{parcelId}` | STUDENT, TEACHER, ADMIN (not KIOSK) + owner | delete a mistaken registration — PENDING, or ARRIVED via the carrier only and not yet scanned or zoned (`isAwaitingScan && zone == null`, #156); an ARRIVED parcel that was scanned or zoned is 409, as is any picked-up parcel (a PENDING parcel stays deletable even with a zone), and so is a parcel with a lost report; deletes the parcel's notifications first |
 | PATCH / DELETE | `/parcel/{parcelId}/delegate` | parcel owner | set / clear the one delegate who may pick it up |
 | DELETE | `/parcel/{parcelId}/delegate/me` | the delegate | decline a delegation |
 | GET | `/api/users/me` | authenticated | current user |
