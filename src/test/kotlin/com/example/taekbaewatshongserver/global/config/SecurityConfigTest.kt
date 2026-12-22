@@ -7,6 +7,9 @@ import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCre
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertListResponse
 import com.example.taekbaewatshongserver.domain.kiosk.service.KioskAlertService
 import com.example.taekbaewatshongserver.domain.kiosk.service.KioskSessionService
+import com.example.taekbaewatshongserver.domain.parcel.controller.ParcelDelegateController
+import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelDelegateCandidateListResponse
+import com.example.taekbaewatshongserver.domain.parcel.service.ParcelDelegateService
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
@@ -63,6 +66,7 @@ import org.springframework.web.context.WebApplicationContext
 import org.springframework.web.servlet.config.annotation.EnableWebMvc
 import java.time.LocalDateTime
 import java.util.Optional
+import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -85,6 +89,9 @@ class SecurityConfigTest {
     private lateinit var kioskSessionService: KioskSessionService
 
     @Autowired
+    private lateinit var parcelDelegateService: ParcelDelegateService
+
+    @Autowired
     private lateinit var oAuth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler
 
     private lateinit var mockMvc: MockMvc
@@ -94,7 +101,7 @@ class SecurityConfigTest {
 
     @BeforeEach
     fun setUp() {
-        reset(userRepository, kioskAlertService, kioskSessionService, oAuth2AuthenticationFailureHandler)
+        reset(userRepository, kioskAlertService, kioskSessionService, parcelDelegateService, oAuth2AuthenticationFailureHandler)
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
     }
 
@@ -428,6 +435,49 @@ class SecurityConfigTest {
         verifyNoInteractions(kioskSessionService)
     }
 
+    @Test
+    fun `대리 수령인 검색은 학생·선생님·학생생활안전부 관리자를 통과시킨다`() {
+        givenUser(STUDENT_ID, Role.STUDENT)
+        givenUser(TEACHER_ID, Role.TEACHER)
+        givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
+
+        listOf(STUDENT_ID, TEACHER_ID, ADMIN_ID).forEach { id ->
+            mockMvc.get(DELEGATE_CANDIDATES) {
+                param("keyword", "홍길")
+                header("Authorization", "Bearer ${validToken(id)}")
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.candidates") { isEmpty() }
+            }
+        }
+
+        assertEquals(3, mockingDetails(parcelDelegateService).invocations.count { it.method.name == "searchCandidates" })
+    }
+
+    @Test
+    fun `대리 수령인 검색은 택배기사·유형 미지정 관리자·키오스크 계정에 403이고 서비스까지 가지 않는다`() {
+        givenUser(DRIVER_ADMIN_ID, Role.ADMIN, AdminType.DRIVER)
+        givenUser(UNTYPED_ADMIN_ID, Role.ADMIN)
+        givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
+
+        listOf(DRIVER_ADMIN_ID, UNTYPED_ADMIN_ID, KIOSK_ADMIN_ID).forEach { id ->
+            mockMvc.get(DELEGATE_CANDIDATES) {
+                param("keyword", "홍길")
+                header("Authorization", "Bearer ${validToken(id)}")
+            }.andExpect { status { isForbidden() } }
+        }
+
+        verifyNoInteractions(parcelDelegateService)
+    }
+
+    @Test
+    fun `대리 수령인 검색은 토큰이 없으면 401이다`() {
+        mockMvc.get(DELEGATE_CANDIDATES) { param("keyword", "홍길") }
+            .andExpectUnauthorized()
+
+        verifyNoInteractions(parcelDelegateService)
+    }
+
     private fun givenUser(id: Long, role: Role, adminType: AdminType? = null): User {
         val user = User(id = id, email = "u$id@gsm.hs.kr", name = "사용자$id", provider = AuthProvider.DATAGSM, role = role, adminType = adminType)
         `when`(userRepository.findById(id)).thenReturn(Optional.of(user))
@@ -479,13 +529,19 @@ class SecurityConfigTest {
     // 키오스크 기록 API는 대역 대신 실제 KioskAlertController를 띄운다. 게이트 식이 바뀌면 이 테스트가 바로 깨지게 하려는 것이다. 서비스만 목으로 둔다.
     @Configuration
     @EnableWebMvc
-    @Import(SecurityConfig::class, StubController::class, KioskAlertController::class, KioskSessionController::class)
+    @Import(SecurityConfig::class, StubController::class, KioskAlertController::class, KioskSessionController::class, ParcelDelegateController::class)
     class TestConfig {
         @Bean
         fun kioskAlertService(): KioskAlertService = mock(KioskAlertService::class.java)
 
         @Bean
         fun kioskSessionService(): KioskSessionService = mock(KioskSessionService::class.java)
+
+        // Kotlin의 non-null 파라미터와 any()가 충돌하므로 매처 대신 기본 Answer로 빈 검색 결과를 돌려준다. reset 뒤에도 유지된다.
+        @Bean
+        fun parcelDelegateService(): ParcelDelegateService = mock(ParcelDelegateService::class.java) { invocation ->
+            if (invocation.method.name == "searchCandidates") ParcelDelegateCandidateListResponse(candidates = emptyList()) else null
+        }
 
         @Bean
         fun customOAuth2UserService(): CustomOAuth2UserService = mock(CustomOAuth2UserService::class.java)
@@ -534,6 +590,7 @@ class SecurityConfigTest {
         private const val KIOSK_ALERTS = "/parcel/kiosk/alerts"
         private const val KIOSK_ALERT_IMAGE = "/parcel/kiosk/alerts/1/image"
         private const val KIOSK_SESSION = "/parcel/kiosk/session"
+        private const val DELEGATE_CANDIDATES = "/parcel/delegate/candidates"
         private val JPEG_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
     }
 }
