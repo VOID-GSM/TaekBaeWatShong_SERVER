@@ -38,7 +38,7 @@ class ReportController(
             본인이 등록한 택배에 대해 분실 신고를 접수한다. 접수된 신고는 RECEIVED(접수) 상태로 시작한다.
 
             - 택배 한 건당 분실 신고는 하나만 할 수 있다.
-            - 접수되면 탈퇴하지 않은 학생생활안전부 관리자(ADMIN, 유형 STAFF) 모두에게 `REPORT_CREATED` 알림이 생성되고 푸시가 간다(신고자 본인 제외). 택배기사·키오스크 계정에는 가지 않는다. 푸시 `data`에는 `reportId`가 담긴다.
+            - 접수되면 탈퇴하지 않은 학생생활안전부 관리자(ADMIN, 유형 STAFF) 모두에게 `REPORT_CREATED` 알림이 생성되고 푸시가 간다(신고자 본인 제외). 택배기사·키오스크 계정과 VOID 팀 계정에는 가지 않는다. 푸시 `data`에는 `reportId`가 담긴다.
         """,
     )
     @ApiResponses(
@@ -112,14 +112,15 @@ class ReportController(
         description = """
             분실 신고 한 건을 조회한다.
 
-            - 신고자 본인 또는 학생생활안전부 관리자(ADMIN + adminType STAFF)만 조회할 수 있다.
+            - 신고자 본인 또는 학생생활안전부 관리자(`ADMIN_STAFF` 권한)만 조회할 수 있다.
+            - VOID 팀 계정은 adminType이 STAFF여도 학생생활안전부가 아니므로 본인이 접수한 신고만 조회할 수 있다.
         """,
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "조회 성공"),
         ApiResponse(
             responseCode = "403",
-            description = "본인의 신고가 아님 (관리자 제외)",
+            description = "본인의 신고가 아니고 학생생활안전부 관리자도 아님 (VOID 팀·택배기사·키오스크 계정 포함)",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
         ApiResponse(
