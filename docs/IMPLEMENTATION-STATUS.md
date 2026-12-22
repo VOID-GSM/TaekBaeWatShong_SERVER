@@ -1,6 +1,6 @@
 # Implementation Status — spec vs. code
 
-Feature-by-feature map of [PRODUCT.md](PRODUCT.md) against `develop`. The kiosk rows and the defect list were re-verified against source on 2026-12-21; the Client and Admin tables were last verified on 2026-09-10 and some rows there are stale.
+Feature-by-feature map of [PRODUCT.md](PRODUCT.md) against `develop`. The kiosk rows and the defect list were re-verified against source on 2026-12-21; the API table, the Client and Admin tables and "What blocks what" on 2026-12-22.
 
 Legend: **DONE** works as specified · **PARTIAL** exists but incomplete or diverging · **MISSING** no code
 
