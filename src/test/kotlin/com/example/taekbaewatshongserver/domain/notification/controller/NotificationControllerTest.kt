@@ -17,6 +17,7 @@ import org.springframework.security.web.method.annotation.AuthenticationPrincipa
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -27,11 +28,12 @@ class NotificationControllerTest {
 
     private val notificationService: NotificationService = mock(NotificationService::class.java)
     private val notificationSettingService: NotificationSettingService = mock(NotificationSettingService::class.java)
+    private val deviceTokenService: DeviceTokenService = mock(DeviceTokenService::class.java)
     private val mockMvc: MockMvc = MockMvcBuilders
         .standaloneSetup(
             NotificationController(
                 notificationService,
-                mock(DeviceTokenService::class.java),
+                deviceTokenService,
                 notificationSettingService,
             ),
         )
@@ -58,6 +60,18 @@ class NotificationControllerTest {
             .andExpect(jsonPath("$.message").exists())
 
         verifyNoInteractions(notificationSettingService)
+    }
+
+    @Test
+    fun `디바이스 토큰이 255자를 넘으면 400이고 등록하지 않는다`() {
+        mockMvc.perform(
+            post("/notification/token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"deviceToken": "ExponentPushToken[${"x".repeat(240)}]", "platform": "ANDROID"}"""),
+        )
+            .andExpect(status().isBadRequest)
+
+        verifyNoInteractions(deviceTokenService)
     }
 
     @Test
