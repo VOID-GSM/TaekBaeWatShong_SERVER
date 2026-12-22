@@ -20,6 +20,7 @@ import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ReportException
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.mockito.ArgumentMatchers
@@ -58,7 +59,7 @@ class ReportServiceTest {
     private val chatService: ChatService = mock(ChatService::class.java)
     private val chatRoomRepository: ChatRoomRepository = mock(ChatRoomRepository::class.java)
     private val eventPublisher: ApplicationEventPublisher = mock(ApplicationEventPublisher::class.java)
-    private val service = ReportService(reportRepository, parcelRepository, chatService, chatRoomRepository, eventPublisher)
+    private val service = ReportService(reportRepository, parcelRepository, chatService, chatRoomRepository, eventPublisher, AdminBootstrap(VOID_EMAIL))
 
     private fun reportOf(reporter: User, chatRoom: ChatRoom? = null) = Report(
         id = 7L,
@@ -302,5 +303,9 @@ class ReportServiceTest {
         }
 
         verifyNoInteractions(parcelRepository, reportRepository)
+    }
+
+    private companion object {
+        const val VOID_EMAIL = "teamvoid0107@gmail.com"
     }
 }
