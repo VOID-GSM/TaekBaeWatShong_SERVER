@@ -59,7 +59,7 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | Google OAuth login | **DONE** | separate client/admin redirect URIs already configured |
 | Signup: student vs. teacher choice | **PARTIAL** | `role` is passed on `/auth/login?role=`, but no name/number collection step |
 | Signup: student number (학번) | **PARTIAL** | `User.studentNumber` (nullable) is filled by DataGSM login and by email signup, where a STUDENT must send 4 digits. Google login collects none, so a student who signed up with Google has no number |
-| Register parcel (invoice + carrier + optional alias) | **DONE** | `POST /parcel`; alias falls back to `user.name` |
+| Register parcel (invoice + carrier + optional alias) | **DONE** | `POST /parcel`; alias falls back to `user.name`. An invoice the carrier already reports as delivered (a parcel registered after it reached the school) is accepted in the same state the tracking scheduler gives a carrier-arrived parcel — ARRIVED, `arrivalSource = CARRIER`, awaiting its first scan — and also gets the `ARRIVED` notification (#133) |
 | My parcel list | **DONE** | `GET /parcel/me` |
 | — invoice number | **DONE** | |
 | — arrival state + `arrivedAt` | **DONE** | count-up is rendered client-side from `arrivedAt` |
@@ -131,7 +131,7 @@ Concrete problems, not style. Each is worth a decision before building on top of
 
 ### 1. Invoices are accepted unverified when tracking is unavailable
 
-`SmartTaekbaeTrackingService` returns `Unavailable` when `SMART_TAEKBAE_API_KEY` is blank, the carrier is not in `KnownDeliveryCompany`, or the API fails, and `registerParcel` then accepts the invoice. This is deliberate, so an outage does not block registration; the only trace is a log warning. Only error code 104 (400) or a parcel the carrier already reports as delivered (409) rejects an invoice.
+`SmartTaekbaeTrackingService` returns `Unavailable` when `SMART_TAEKBAE_API_KEY` is blank, the carrier is not in `KnownDeliveryCompany`, or the API fails, and `registerParcel` then accepts the invoice. This is deliberate, so an outage does not block registration; the only trace is a log warning. Only error code 104 (400) rejects an invoice; a parcel the carrier already reports as delivered is registered as carrier-arrived (#133).
 
 The call still runs **inside** the `@Transactional` write in `registerParcel`, so a slow API holds a database connection for up to its timeouts (3s connect, 5s read).
 
