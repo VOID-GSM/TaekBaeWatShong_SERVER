@@ -58,19 +58,19 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 |---------|--------|-------|
 | Google OAuth login | **DONE** | separate client/admin redirect URIs already configured |
 | Signup: student vs. teacher choice | **PARTIAL** | `role` is passed on `/auth/login?role=`, but no name/number collection step |
-| Signup: student number (학번) | **MISSING** | `User` has no `studentNumber` field |
+| Signup: student number (학번) | **PARTIAL** | `User.studentNumber` (nullable) is filled by DataGSM login and by email signup, where a STUDENT must send 4 digits. Google login collects none, so a student who signed up with Google has no number |
 | Register parcel (invoice + carrier + optional alias) | **DONE** | `POST /parcel`; alias falls back to `user.name` |
 | My parcel list | **DONE** | `GET /parcel/me` |
 | — invoice number | **DONE** | |
 | — arrival state + `arrivedAt` | **DONE** | count-up is rendered client-side from `arrivedAt` |
 | — product name | **DONE** | `alias` |
 | — **delivery progress stage** | **DONE** | `ParcelResponse.deliveryStage`, polled from SmartTaekbae by `ParcelTrackingScheduler` |
-| Zone map with per-zone counts | **PARTIAL** | `GET /parcel/zone` returns counts and parcels; `ParcelZoneMapResponse` (image + labels) exists but **is never used by any controller or service** |
-| Unclaimed TOP 3 | **MISSING** | `unclaimedDays` exists, but no ranking endpoint |
+| Zone map with per-zone counts | **DONE** | `GET /parcel/zone/summary` gives every logged-in user the ARRIVED count per zone A–F (`GET /parcel/zone`, with parcel details, is STAFF only). `ParcelZoneMapResponse` (image + labels) is still **never used by any controller or service** (defect 6) |
+| Unclaimed TOP 3 | **DONE** | `GET /parcel/unclaimed/ranking` — ARRIVED parcels left 24 hours or more (`Parcel.OVERDUE_HOURS`), oldest first, at most 3 |
 | Pickup by barcode scan | **DONE** | `PATCH /parcel/claim` by invoice number, with ownership check |
-| Lost report | **MISSING** | no aggregate |
+| Lost report | **DONE** | `report` aggregate: `POST /report` for one's own parcel only (one report per parcel, 409 on a repeat), `GET /report/me`, `GET /report/{reportId}` |
 | 1:1 chat | **DONE** | REST `/chat/**` + realtime STOMP push (`/ws-chat`, `/user/queue/chat`) + Expo device push to the recipient, not stored in the notification list (#84). See `docs/CHAT-REALTIME.md` |
-| Notifications | **PARTIAL** | `ParcelArrivedEvent` + `ParcelEventListener` exist with correct async/after-commit semantics, but the handler only calls `println`. No other trigger, no delivery transport, no persistence |
+| Notifications | **DONE** | `notification` aggregate persists every notification; `ParcelEventListener` (async, after commit) covers registered, arrived, zone assigned, picked up and delegated, `UnclaimedReminderScheduler` sends the day-count reminder (1, 3 and 5 days by default, daily at 08:00) without repeats, and report events notify both sides. `PushNotificationListener` delivers each one as an Expo push. List, read, delete, device token and settings under `/notification` |
 
 ## Admin
 
@@ -84,12 +84,12 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | 3-day retention for picked-up parcels | **DONE** | `findClaimedParcelsWithinThreeDays`; filtered, not deleted |
 | Parcels by zone | **DONE** | `GET /parcel/zone` |
 | Zone assignment | **DONE** | `PATCH /parcel/{id}/zone`, and optionally during arrival scan |
-| Unclaimed TOP 3 | **MISSING** | |
-| Lost-report list | **MISSING** | |
+| Unclaimed TOP 3 | **DONE** | same `GET /parcel/unclaimed/ranking` as the Client |
+| Lost-report list | **DONE** | `GET /report` (STAFF, optional `?progress=`) with reporter name, student number or role, invoice, alias, expected loss time and content; `PATCH /report/{reportId}/progress`, `POST /report/{reportId}/chat` |
 | 1:1 chat (both directions) | **DONE** | driver ↔ student/teacher; student ↔ teacher when both use DataGSM |
 | Driver scan page (physical scanner) | **DONE** | `PATCH /parcel/complete` — a hardware scanner just types the invoice number |
-| Arrival notification on scan | **PARTIAL** | event fires, handler prints |
-| Driver QR generation | **MISSING** | |
+| Arrival notification on scan | **DONE** | an arrival scan of a PENDING parcel publishes `ParcelArrivedEvent`, which stores an `ARRIVED` notification and sends the push. A carrier-arrived parcel was already notified when the carrier reported delivery, so its first scan notifies only a zone change |
+| Driver QR generation | **DONE** | `POST /qr` (ADMIN or STUDENT) registers a driver and returns its QR; who may issue is open product question 12 |
 | Driver QR recognition → driver's parcel list | **PARTIAL** | `GET /qr/{driverId}/parcels`; no parcel→driver link, so every driver of the same carrier sees the same list (#83). STAFF only — a DRIVER account cannot open it |
 | Bulk arrival from the driver list | **DONE** | `PATCH /parcel/complete/bulk`, partial success (#83) |
 
