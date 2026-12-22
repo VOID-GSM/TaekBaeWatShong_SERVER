@@ -91,4 +91,11 @@ class KioskClaimServiceTest {
 
         verifyNoInteractions(parcelRepository, eventPublisher)
     }
+
+    @Test
+    fun `택배 ID 목록에 null이 있으면 세션을 보기 전에 400이고 택배를 건드리지 않는다`() {
+        assertThrows<KioskException.InvalidParcelIds> { service.claim(kiosk, "token", KioskClaimRequest(parcelIds = listOf(10L, null))) }
+
+        verifyNoInteractions(kioskSessionService, parcelRepository, eventPublisher)
+    }
 }

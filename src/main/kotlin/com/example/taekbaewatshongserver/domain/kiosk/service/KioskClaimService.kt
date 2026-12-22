@@ -55,12 +55,14 @@ class KioskClaimService(
 
     @Transactional
     fun claim(kiosk: User, sessionToken: String?, request: KioskClaimRequest): KioskClaimResponse {
+        // 실패 목록은 택배 ID로 결과를 돌려주므로 null 원소는 건너뛰지 않고 요청 전체를 거절한다.
+        val parcelIds = request.parcelIds.map { it ?: throw KioskException.InvalidParcelIds() }
         val claimer = resolveClaimer(kiosk, sessionToken)
         val claimed = mutableListOf<KioskClaimResponse.Claimed>()
         val failed = mutableListOf<KioskClaimResponse.Failed>()
 
         // 동시에 같은 택배를 회수하는 요청끼리 교차 대기하지 않도록 id 순서로 한 건씩 잠근다.
-        request.parcelIds.distinct().sorted().forEach { parcelId ->
+        parcelIds.distinct().sorted().forEach { parcelId ->
             val parcel = parcelRepository.findByIdForUpdate(parcelId)
             val reason = when {
                 parcel == null -> KioskClaimResponse.Reason.NOT_FOUND

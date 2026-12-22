@@ -23,6 +23,10 @@ sealed class KioskException(
         message: String = "사건 ID(eventId)는 64자 이하여야 합니다.",
     ) : KioskException(HttpStatus.BAD_REQUEST, message)
 
+    class InvalidParcelIds(
+        message: String = "택배 ID에는 null을 넣을 수 없습니다.",
+    ) : KioskException(HttpStatus.BAD_REQUEST, message)
+
     class InvalidSession(
         message: String = "키오스크 세션이 없거나 만료되었습니다. QR을 다시 스캔해 주세요.",
     ) : KioskException(HttpStatus.UNAUTHORIZED, message)

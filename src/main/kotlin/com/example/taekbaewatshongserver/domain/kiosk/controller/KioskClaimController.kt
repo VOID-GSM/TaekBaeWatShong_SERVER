@@ -136,11 +136,14 @@ class KioskClaimController(
         ApiResponse(responseCode = "200", description = "처리 완료. 성공·실패를 건별로 반환한다."),
         ApiResponse(
             responseCode = "400",
-            description = "`parcelIds`가 비었거나 50개를 넘음",
+            description = "`parcelIds`가 비었거나 50개를 넘음 / `parcelIds`에 null이 들어 있음",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "택배는 1개 이상 50개 이하로 선택해 주세요."}""")],
+                    examples = [
+                        ExampleObject(name = "개수 오류", value = """{"message": "택배는 1개 이상 50개 이하로 선택해 주세요."}"""),
+                        ExampleObject(name = "null 원소", value = """{"message": "택배 ID에는 null을 넣을 수 없습니다."}"""),
+                    ],
                 ),
             ],
         ),

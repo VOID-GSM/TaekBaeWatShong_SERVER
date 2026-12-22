@@ -26,6 +26,9 @@ import org.springframework.web.server.ResponseStatusException
 private val EMAIL_REGEX = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 private val STUDENT_NUMBER_REGEX = Regex("^\\d{4}$")
 
+// users 테이블의 email·name 컬럼 길이(@Column 기본값)와 같다.
+private const val MAX_COLUMN_LENGTH = 255
+
 @Tag(name = ApiTags.EMAIL_AUTH)
 @SecurityRequirements
 @RestController
@@ -49,7 +52,7 @@ class EmailAuthController(
         ApiResponse(responseCode = "200", description = "가입 성공. 액세스 토큰(JWT)과 refresh token을 반환한다."),
         ApiResponse(
             responseCode = "400",
-            description = "이메일 형식 오류 / 비밀번호 길이 오류 / 이름이 비어 있음 / 학번이 4자리 숫자가 아님 / `role`이 STUDENT·TEACHER가 아님",
+            description = "이메일 형식 오류 / 이메일이 255자를 넘음 / 비밀번호 길이 오류 / 이름이 비어 있거나 255자를 넘음 / 학번이 4자리 숫자가 아님 / `role`이 STUDENT·TEACHER가 아님",
             content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
         ),
         ApiResponse(
@@ -60,11 +63,9 @@ class EmailAuthController(
     )
     @PostMapping("/signup")
     fun signUp(@RequestBody request: SignUpRequest): TokenResponse {
-        validateEmail(request.email)
+        validateSignUpEmail(request.email)
         validatePassword(request.password)
-        if (request.name.isBlank()) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "name은 비어있을 수 없습니다")
-        }
+        validateName(request.name)
         if (request.role == Role.STUDENT && !STUDENT_NUMBER_REGEX.matches(request.studentNumber ?: "")) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "학번은 4자리 숫자여야 합니다")
         }
@@ -119,7 +120,7 @@ class EmailAuthController(
         ApiResponse(responseCode = "200", description = "가입 성공. 액세스 토큰(JWT)과 refresh token을 반환한다."),
         ApiResponse(
             responseCode = "400",
-            description = "이메일 형식 오류 / 비밀번호 길이 오류 / 이름이 비어 있음 (`DefaultErrorResponse`) · 초대 코드 형식 오류 / 없거나 만료되었거나 사용 인원이 다 찬 초대 코드 (`ErrorResponse`)",
+            description = "이메일 형식 오류 / 이메일이 255자를 넘음 / 비밀번호 길이 오류 / 이름이 비어 있거나 255자를 넘음 (`DefaultErrorResponse`) · 초대 코드 형식 오류 / 없거나 만료되었거나 사용 인원이 다 찬 초대 코드 (`ErrorResponse`)",
             content = [
                 Content(
                     schema = Schema(oneOf = [ErrorResponse::class, DefaultErrorResponse::class]),
@@ -148,11 +149,9 @@ class EmailAuthController(
     )
     @PostMapping("/admin/signup")
     fun adminSignUp(@RequestBody request: AdminSignUpRequest): TokenResponse {
-        validateEmail(request.email)
+        validateSignUpEmail(request.email)
         validatePassword(request.password)
-        if (request.name.isBlank()) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "name은 비어있을 수 없습니다")
-        }
+        validateName(request.name)
         return emailAuthService.adminSignUp(request)
     }
 
@@ -192,6 +191,23 @@ class EmailAuthController(
     private fun validateEmail(email: String) {
         if (!EMAIL_REGEX.matches(email)) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "올바른 이메일 형식이 아닙니다")
+        }
+    }
+
+    // 가입 경로에서만 쓴다. 길이를 넘긴 값이 저장 단계의 DB 오류로 올라가면 "이미 가입된 이메일"(409)로 잘못 안내된다.
+    private fun validateSignUpEmail(email: String) {
+        validateEmail(email)
+        if (email.length > MAX_COLUMN_LENGTH) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "이메일은 ${MAX_COLUMN_LENGTH}자 이하여야 합니다")
+        }
+    }
+
+    private fun validateName(name: String) {
+        if (name.isBlank()) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "name은 비어있을 수 없습니다")
+        }
+        if (name.length > MAX_COLUMN_LENGTH) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "name은 ${MAX_COLUMN_LENGTH}자 이하여야 합니다")
         }
     }
 
