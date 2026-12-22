@@ -12,6 +12,7 @@ import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -27,7 +28,7 @@ class ReportEventListenerTest {
     private val reportRepository: ReportRepository = mock(ReportRepository::class.java)
     private val notificationService: NotificationService = mock(NotificationService::class.java)
     private val userRepository: UserRepository = mock(UserRepository::class.java)
-    private val listener = ReportEventListener(reportRepository, notificationService, userRepository)
+    private val listener = ReportEventListener(reportRepository, notificationService, userRepository, AdminBootstrap(VOID_EMAIL))
 
     private fun staffAdmin(id: Long) = User(id = id, email = "staff$id@gsm.hs.kr", name = "학생부$id", provider = AuthProvider.LOCAL, role = Role.ADMIN, adminType = AdminType.STAFF)
 
@@ -139,5 +140,9 @@ class ReportEventListenerTest {
         listener.handleReportCreatedEvent(ReportCreatedEvent(7L))
 
         verifyNoInteractions(notificationService, userRepository)
+    }
+
+    private companion object {
+        const val VOID_EMAIL = "teamvoid0107@gmail.com"
     }
 }
