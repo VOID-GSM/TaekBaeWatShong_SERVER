@@ -5,6 +5,7 @@ import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException
 import org.springframework.security.oauth2.core.OAuth2Error
 import org.springframework.web.util.UriComponentsBuilder
 import java.net.URI
@@ -68,6 +69,20 @@ class OAuth2AuthenticationFailureHandlerTest {
 
         val location = assertNotNull(response.redirectedUrl)
         assertFalse(location.contains("invalid_client"), location)
+        assertEquals(OAuth2AuthenticationFailureHandler.FALLBACK_ERROR_MESSAGE, decodedError(location))
+        assertEquals(OAuth2AuthenticationFailureHandler.FALLBACK_ERROR_CODE, queryParam(location, "errorCode"))
+    }
+
+    @Test
+    fun `제공자가 콜백으로 보낸 오류는 코드가 목록에 있어도 공통 문구와 공통 코드로 리다이렉트된다`() {
+        val providerError = OAuth2Error("not_admin", "provider internal detail", null)
+        val exception = OAuth2AuthenticationException(providerError, providerError.toString(), OAuth2AuthorizationException(providerError))
+        val response = MockHttpServletResponse()
+
+        handler.onAuthenticationFailure(adminRequest(), response, exception)
+
+        val location = assertNotNull(response.redirectedUrl)
+        assertFalse(location.contains("provider"), location)
         assertEquals(OAuth2AuthenticationFailureHandler.FALLBACK_ERROR_MESSAGE, decodedError(location))
         assertEquals(OAuth2AuthenticationFailureHandler.FALLBACK_ERROR_CODE, queryParam(location, "errorCode"))
     }
