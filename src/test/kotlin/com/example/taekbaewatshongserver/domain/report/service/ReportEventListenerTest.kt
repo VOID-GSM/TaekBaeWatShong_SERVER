@@ -124,6 +124,28 @@ class ReportEventListenerTest {
     }
 
     @Test
+    fun `VOID 팀 계정은 학생생활안전부가 아니므로 새 분실 신고 알림을 받지 않는다`() {
+        val report = reportBy(student)
+        val voidTeam = User(id = 9L, email = VOID_EMAIL, name = "VOID", provider = AuthProvider.GOOGLE, role = Role.ADMIN, adminType = AdminType.STAFF)
+        val staff = staffAdmin(10L)
+        `when`(reportRepository.findById(7L)).thenReturn(Optional.of(report))
+        `when`(userRepository.findAllByRoleAndAdminTypeAndWithdrawnAtIsNullOrderByIdAsc(Role.ADMIN, AdminType.STAFF)).thenReturn(listOf(voidTeam, staff))
+
+        listener.handleReportCreatedEvent(ReportCreatedEvent(7L))
+
+        verifyReportCreatedSentTo(staff, report)
+        verify(notificationService, never()).create(
+            recipient = voidTeam,
+            parcel = report.parcel,
+            type = NotificationType.REPORT_CREATED,
+            title = "새 분실 신고가 접수되었습니다",
+            message = "[운동화] 새 분실 신고가 접수되었습니다.",
+            unclaimedDays = null,
+            reportId = 7L,
+        )
+    }
+
+    @Test
     fun `학생생활안전부 관리자가 없으면 새 분실 신고 알림을 만들지 않는다`() {
         `when`(reportRepository.findById(7L)).thenReturn(Optional.of(reportBy(student)))
         `when`(userRepository.findAllByRoleAndAdminTypeAndWithdrawnAtIsNullOrderByIdAsc(Role.ADMIN, AdminType.STAFF)).thenReturn(emptyList())
