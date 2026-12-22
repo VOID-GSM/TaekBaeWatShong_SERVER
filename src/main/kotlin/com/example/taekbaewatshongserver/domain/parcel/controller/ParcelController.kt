@@ -50,11 +50,13 @@ class ParcelController(
         ApiResponse(responseCode = "201", description = "등록 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "운송장 번호가 비어 있거나(공백·하이픈뿐인 경우 포함), 유효하지 않거나 배송 조회가 되지 않는 택배",
+            description = "`deliveryCompany`가 비어 있음 / `deliveryCompany`·`invoiceNumber`·`alias`가 255자를 넘음 / 운송장 번호가 비어 있거나(공백·하이픈뿐인 경우 포함), 유효하지 않거나 배송 조회가 되지 않는 택배",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
                     examples = [
+                        ExampleObject(name = "빈 택배사", value = """{"message": "택배사를 입력해 주세요."}"""),
+                        ExampleObject(name = "길이 초과", value = """{"message": "별칭은 255자 이하로 입력해 주세요."}"""),
                         ExampleObject(name = "빈 운송장 번호", value = """{"message": "운송장 번호를 입력해 주세요."}"""),
                         ExampleObject(name = "조회 실패", value = """{"message": "유효하지 않은 운송장 번호이거나 조회할 수 없는 택배입니다."}"""),
                     ],
@@ -78,7 +80,7 @@ class ParcelController(
     @PostMapping
     fun registerParcel(
         @AuthenticationPrincipal user: User,
-        @RequestBody request: ParcelRegisterRequest,
+        @Valid @RequestBody request: ParcelRegisterRequest,
     ): ResponseEntity<ParcelResponse> {
         val response = parcelService.registerParcel(user, request)
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
