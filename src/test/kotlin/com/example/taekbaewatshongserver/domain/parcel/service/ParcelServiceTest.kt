@@ -47,6 +47,7 @@ import java.util.Optional
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ParcelServiceTest {
@@ -443,15 +444,82 @@ class ParcelServiceTest {
 
         assertEquals(ParcelStatus.PENDING, response.status)
         assertEquals(DeliveryStage.IN_TRANSIT, response.deliveryStage)
-        verify(eventPublisher, never()).publishEvent(ParcelArrivedEvent(0L))
+        assertNull(response.arrivedAt)
+        verify(eventPublisher).publishEvent(ParcelRegisteredEvent(0L))
+        verifyNoMoreInteractions(eventPublisher)
     }
 
     @Test
-    fun `이미 배송 완료된 택배는 등록을 거부하고 저장하지 않는다`() {
+    fun `이미 배송 완료된 택배는 자동 배송 조회와 같은 스캔 대기 상태로 등록하고 도착을 알린다`() {
+        val saved = ArgumentCaptor.forClass(Parcel::class.java)
+
+        val response = register(TrackingResult.Found(DeliveryStage.DELIVERED))
+
+        verify(parcelRepository).save(saved.capture())
+        val registered = saved.value
+        val synced = parcel(2L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
+        assertEquals(synced.status, registered.status)
+        assertEquals(synced.arrivalSource, registered.arrivalSource)
+        assertEquals(synced.deliveryStage, registered.deliveryStage)
+        assertTrue(registered.isAwaitingScan)
+        assertNotNull(registered.arrivedAt)
+        assertNull(registered.zone)
+
+        assertEquals(ParcelStatus.ARRIVED, response.status)
+        assertEquals(DeliveryStage.DELIVERED, response.deliveryStage)
+        assertEquals(registered.arrivedAt, response.arrivedAt)
+
+        val events = inOrder(eventPublisher)
+        events.verify(eventPublisher).publishEvent(ParcelRegisteredEvent(0L))
+        events.verify(eventPublisher).publishEvent(ParcelArrivedEvent(0L))
+        verifyNoMoreInteractions(eventPublisher)
+    }
+
+    @Test
+    fun `배송 완료로 등록한 택배의 첫 스캔은 도착 시각을 두고 구역만 기록한다`() {
+        val saved = ArgumentCaptor.forClass(Parcel::class.java)
+        register(TrackingResult.Found(DeliveryStage.DELIVERED))
+        verify(parcelRepository).save(saved.capture())
+        val registered = saved.value
+        val arrivedAt = registered.arrivedAt
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("123456789012"))).thenReturn(registered)
+
+        val response = service.completeParcelScan(ParcelCompleteRequest("123456789012", Zone.B))
+
+        assertEquals(ParcelStatus.ARRIVED, response.status)
+        assertEquals(Zone.B, response.zone)
+        assertEquals(arrivedAt, registered.arrivedAt)
+        assertFalse(registered.isAwaitingScan)
+        verify(eventPublisher).publishEvent(ParcelZoneAssignedEvent(0L))
+        verify(eventPublisher, times(1)).publishEvent(ParcelArrivedEvent(0L))
+    }
+
+    @Test
+    fun `배송 완료로 등록한 택배를 키오스크에서 스캔하면 수령이 아니라 도착으로 처리한다`() {
+        val saved = ArgumentCaptor.forClass(Parcel::class.java)
+        register(TrackingResult.Found(DeliveryStage.DELIVERED))
+        verify(parcelRepository).save(saved.capture())
+        val registered = saved.value
+        `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("123456789012"))).thenReturn(registered)
+
+        val response = service.scanAtKiosk(ParcelKioskScanRequest("123456789012", zone = Zone.C))
+
+        assertEquals(ParcelKioskScanResponse.Action.ARRIVED, response.action)
+        assertEquals(Zone.C, registered.zone)
+        assertFalse(registered.isAwaitingScan)
+        verify(eventPublisher, times(1)).publishEvent(ParcelArrivedEvent(0L))
+    }
+
+    @Test
+    fun `이미 등록된 운송장은 배송 완료여도 외부 조회 없이 409로 거부한다`() {
+        `when`(parcelRepository.existsByInvoiceNumber(InvoiceNumber.from("123456789012"))).thenReturn(true)
+
         val exception = assertThrows<ParcelException.Conflict> { register(TrackingResult.Found(DeliveryStage.DELIVERED)) }
 
-        assertEquals("이미 도착 처리된 택배입니다.", exception.message)
+        assertEquals("이미 등록된 운송장 번호입니다.", exception.message)
+        verify(trackingService, never()).track(anyString(), anyString())
         verify(parcelRepository, never()).save(any(Parcel::class.java))
+        verifyNoInteractions(eventPublisher)
     }
 
     @Test

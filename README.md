@@ -96,7 +96,7 @@ com.example.taekbaewatshongserver
 | `CHATBOT_MODEL` | `nvidia/nemotron-3.5-super-vl:free` | 챗봇 모델. function calling을 지원해야 합니다 |
 | `CHATBOT_DAILY_LIMIT_PER_USER` | `10` | 학생 한 명이 하루에 챗봇 답변을 받을 수 있는 질문 수 |
 | `CHATBOT_DAILY_GLOBAL_LLM_CALL_LIMIT` | `45` | 서비스 전체가 하루(UTC 자정 초기화)에 OpenRouter로 보내는 요청 수. 실패한 요청과 재시도도 셉니다. 다 쓰면 챗봇이 담당자 연결만 안내합니다. 서버 메모리에서 세므로 재시작하면 0부터 다시 셉니다 |
-| `UNCLAIMED_REMINDER_CRON` | `0 0 8 * * *` | 미수령 재알림 실행 시각 (매일 오전 8시) |
+| `UNCLAIMED_REMINDER_CRON` | `0 0 8-20 * * *` | 미수령 재알림 실행 시각 (매일 08~20시 매시 정각). 실행 간격은 24시간 이하여야 단계가 빠지지 않음 |
 | `UNCLAIMED_REMINDER_DAYS` | `1,3,5` | 도착 후 며칠째에 재알림을 보낼지 |
 
 관리자 허용 목록 환경 변수(`ADMIN_EMAILS`)는 없어졌습니다. 첫 관리자는 `application.yml`의 `app.admin.bootstrap-email` 고정값(`teamvoid0107@gmail.com`)으로 Google·DataGSM 관리자 로그인을 해서 등록합니다. 이 이메일은 **DB에 관리자가 한 명도 없을 때만** 관리자로 인정되고, 이메일·비밀번호 가입에는 적용되지 않습니다. 이후 관리자는 초대 코드로 등록하며, 초대 코드(`POST /admin/invite-codes`)는 **첫 관리자 계정만** 발급할 수 있습니다.

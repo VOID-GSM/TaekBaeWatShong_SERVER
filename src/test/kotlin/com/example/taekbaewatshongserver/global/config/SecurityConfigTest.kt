@@ -1,8 +1,18 @@
 package com.example.taekbaewatshongserver.global.config
 
+import com.example.taekbaewatshongserver.domain.admin.controller.AdminInviteCodeController
+import com.example.taekbaewatshongserver.domain.admin.controller.AdminKioskController
 import com.example.taekbaewatshongserver.domain.admin.controller.AdminLocalAccountController
 import com.example.taekbaewatshongserver.domain.admin.dto.response.AdminLocalAccountListResponse
+import com.example.taekbaewatshongserver.domain.admin.service.AdminInviteCodeService
+import com.example.taekbaewatshongserver.domain.admin.service.AdminKioskService
 import com.example.taekbaewatshongserver.domain.admin.service.AdminLocalAccountService
+import com.example.taekbaewatshongserver.domain.chat.controller.ChatController
+import com.example.taekbaewatshongserver.domain.chat.controller.ChatReportController
+import com.example.taekbaewatshongserver.domain.chat.service.ChatReportService
+import com.example.taekbaewatshongserver.domain.chat.service.ChatService
+import com.example.taekbaewatshongserver.domain.driver.controller.DriverController
+import com.example.taekbaewatshongserver.domain.driver.service.DriverService
 import com.example.taekbaewatshongserver.domain.kiosk.controller.KioskAlertController
 import com.example.taekbaewatshongserver.domain.kiosk.controller.KioskSessionController
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCreateResponse
@@ -10,14 +20,20 @@ import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertCre
 import com.example.taekbaewatshongserver.domain.kiosk.dto.response.KioskAlertListResponse
 import com.example.taekbaewatshongserver.domain.kiosk.service.KioskAlertService
 import com.example.taekbaewatshongserver.domain.kiosk.service.KioskSessionService
+import com.example.taekbaewatshongserver.domain.parcel.controller.ParcelController
 import com.example.taekbaewatshongserver.domain.parcel.controller.ParcelDelegateController
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelDelegateCandidateListResponse
 import com.example.taekbaewatshongserver.domain.parcel.service.ParcelDelegateService
+import com.example.taekbaewatshongserver.domain.parcel.service.ParcelEditService
+import com.example.taekbaewatshongserver.domain.parcel.service.ParcelService
+import com.example.taekbaewatshongserver.domain.report.controller.ReportController
+import com.example.taekbaewatshongserver.domain.report.service.ReportService
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import com.example.taekbaewatshongserver.global.security.JsonAuthenticationEntryPoint
 import com.example.taekbaewatshongserver.global.security.jwt.JwtTokenProvider
 import com.example.taekbaewatshongserver.global.security.oauth.AppleClientSecretGenerator
@@ -50,6 +66,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig
+import org.springframework.test.web.servlet.MockHttpServletRequestDsl
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.delete
@@ -62,7 +79,6 @@ import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.context.WebApplicationContext
@@ -100,6 +116,27 @@ class SecurityConfigTest {
     @Autowired
     private lateinit var oAuth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler
 
+    @Autowired
+    private lateinit var parcelService: ParcelService
+
+    @Autowired
+    private lateinit var reportService: ReportService
+
+    @Autowired
+    private lateinit var chatReportService: ChatReportService
+
+    @Autowired
+    private lateinit var adminKioskService: AdminKioskService
+
+    @Autowired
+    private lateinit var driverService: DriverService
+
+    @Autowired
+    private lateinit var chatService: ChatService
+
+    @Autowired
+    private lateinit var adminInviteCodeService: AdminInviteCodeService
+
     private lateinit var mockMvc: MockMvc
 
     private val expiredToken = JwtTokenProvider(SECRET, -60_000L).createToken(USER_ID, "user@gsm.hs.kr")
@@ -107,7 +144,21 @@ class SecurityConfigTest {
 
     @BeforeEach
     fun setUp() {
-        reset(userRepository, kioskAlertService, kioskSessionService, parcelDelegateService, adminLocalAccountService, oAuth2AuthenticationFailureHandler)
+        reset(
+            userRepository,
+            kioskAlertService,
+            kioskSessionService,
+            parcelDelegateService,
+            adminLocalAccountService,
+            oAuth2AuthenticationFailureHandler,
+            parcelService,
+            reportService,
+            chatReportService,
+            adminKioskService,
+            driverService,
+            chatService,
+            adminInviteCodeService,
+        )
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
     }
 
@@ -352,8 +403,10 @@ class SecurityConfigTest {
         givenUser(KIOSK_ADMIN_ID, Role.ADMIN, AdminType.KIOSK)
         val token = validToken(KIOSK_ADMIN_ID)
 
-        mockMvc.patch("/parcel/kiosk/scan") { header("Authorization", "Bearer $token") }
-            .andExpect { status { isOk() } }
+        mockMvc.patch("/parcel/kiosk/scan") {
+            header("Authorization", "Bearer $token")
+            json(SCAN_BODY)
+        }.andExpect { status { isOk() } }
         mockMvc.get("/api/users/me") { header("Authorization", "Bearer $token") }
             .andExpect { status { isOk() } }
     }
@@ -562,8 +615,139 @@ class SecurityConfigTest {
         verifyNoInteractions(adminLocalAccountService)
     }
 
-    private fun givenUser(id: Long, role: Role, adminType: AdminType? = null): User {
-        val user = User(id = id, email = "u$id@gsm.hs.kr", name = "사용자$id", provider = AuthProvider.DATAGSM, role = role, adminType = adminType)
+    @Test
+    fun `VOID 팀 계정은 학생생활안전부 전용 API에 403이고 서비스까지 가지 않는다`() {
+        givenUser(VOID_ID, Role.ADMIN, AdminType.STAFF, email = VOID_EMAIL)
+        val token = validToken(VOID_ID)
+
+        (staffOnlyCalls() + staffOnlyCallsWithoutStub()).forEach { (name, call) ->
+            val result = call(token)
+            assertEquals(403, result.andReturn().response.status, name)
+        }
+
+        verifyNoInteractions(*staffOnlyServices())
+    }
+
+    @Test
+    fun `VOID 팀 계정이 아닌 학생생활안전부 관리자는 같은 API를 그대로 통과한다`() {
+        givenUser(ADMIN_ID, Role.ADMIN, AdminType.STAFF)
+        val token = validToken(ADMIN_ID)
+
+        staffOnlyCalls().forEach { (name, call) ->
+            val status = call(token).andReturn().response.status
+            assertTrue(status in 200..299, "$name: $status")
+        }
+
+        // 각 컨트롤러의 게이트를 지나 서비스까지 갔는지 확인한다.
+        staffOnlyServices().filterNot { it === kioskAlertService }.forEach { service ->
+            assertTrue(mockingDetails(service).invocations.isNotEmpty(), "${mockingDetails(service).mockCreationSettings.typeToMock.simpleName} 호출 없음")
+        }
+        assertTrue(mockingDetails(kioskAlertService).invocations.any { it.method.name == "getAlerts" })
+    }
+
+    @Test
+    fun `VOID 팀 계정의 초대 코드 발급·채팅 경로는 그대로 열려 있다`() {
+        givenUser(VOID_ID, Role.ADMIN, AdminType.STAFF, email = VOID_EMAIL)
+        val token = validToken(VOID_ID)
+
+        mockMvc.post("/admin/invite-codes") {
+            header("Authorization", "Bearer $token")
+            json("""{"adminType": "STAFF"}""")
+        }.andExpect { status { isCreated() } }
+        mockMvc.get("/chat/partners") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+        mockMvc.get("/chat/rooms/1") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+        mockMvc.get("/chat/rooms/1/messages") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+        mockMvc.post("/chat/rooms/1/messages") {
+            header("Authorization", "Bearer $token")
+            json("""{"content": "안녕하세요"}""")
+        }.andExpect { status { isCreated() } }
+        mockMvc.patch("/chat/rooms/1/read") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+        mockMvc.get("/api/users/me") { header("Authorization", "Bearer $token") }
+            .andExpect { status { isOk() } }
+
+        val issueCalls = mockingDetails(adminInviteCodeService).invocations.filter { it.method.name == "issue" }
+        assertEquals(VOID_ID, issueCalls.single().getArgument<User>(0).id)
+        assertEquals(
+            setOf("getPartners", "getRoom", "getMessages", "sendMessage", "markAsRead"),
+            mockingDetails(chatService).invocations.map { it.method.name }.toSet(),
+        )
+    }
+
+    // 학생생활안전부 관리자만 통과하는 API. 서비스 목이 null을 돌려줘도 2xx가 나오는 것만 담았다.
+    private fun staffOnlyCalls(): List<Pair<String, (String) -> ResultActionsDsl>> = listOf(
+        "GET /parcel" to { t -> mockMvc.get("/parcel") { bearer(t) } },
+        "PATCH /parcel/complete" to { t ->
+            mockMvc.patch("/parcel/complete") {
+                bearer(t)
+                json(SCAN_BODY)
+            }
+        },
+        "GET /parcel/zone" to { t -> mockMvc.get("/parcel/zone") { bearer(t) } },
+        "PATCH /parcel/kiosk/scan" to { t ->
+            mockMvc.patch("/parcel/kiosk/scan") {
+                bearer(t)
+                json(SCAN_BODY)
+            }
+        },
+        "GET /report" to { t -> mockMvc.get("/report") { bearer(t) } },
+        "GET /chat/reports" to { t -> mockMvc.get("/chat/reports") { bearer(t) } },
+        "GET /chat/reports/1" to { t -> mockMvc.get("/chat/reports/1") { bearer(t) } },
+        "PATCH /chat/reports/1" to { t ->
+            mockMvc.patch("/chat/reports/1") {
+                bearer(t)
+                json("""{"status": "RESOLVED"}""")
+            }
+        },
+        "GET /parcel/kiosk/alerts" to { t -> mockMvc.get(KIOSK_ALERTS) { bearer(t) } },
+        "GET /admin/kiosks" to { t -> mockMvc.get("/admin/kiosks") { bearer(t) } },
+        "DELETE /admin/kiosks/1" to { t -> mockMvc.delete("/admin/kiosks/1") { bearer(t) } },
+        "GET /qr/1/parcels" to { t -> mockMvc.get("/qr/1/parcels") { bearer(t) } },
+        "GET /parcel/delegate/candidates" to { t ->
+            mockMvc.get(DELEGATE_CANDIDATES) {
+                param("keyword", "홍길")
+                bearer(t)
+            }
+        },
+    )
+
+    // 학생생활안전부 관리자 통과는 서비스 반환값을 정해 줘야 하는 API. 일반 STAFF 통과는 위의 키오스크 기록 테스트가 따로 확인한다.
+    private fun staffOnlyCallsWithoutStub(): List<Pair<String, (String) -> ResultActionsDsl>> = listOf(
+        "POST /report/1/chat" to { t -> mockMvc.post("/report/1/chat") { bearer(t) } },
+        "POST /parcel/kiosk/alerts" to { t ->
+            mockMvc.multipart(KIOSK_ALERTS) {
+                file("image", JPEG_BYTES)
+                param("occurredAt", "2026-12-16T14:30:00")
+                bearer(t)
+            }
+        },
+        "GET /parcel/kiosk/alerts/1/image" to { t -> mockMvc.get(KIOSK_ALERT_IMAGE) { bearer(t) } },
+    )
+
+    private fun staffOnlyServices(): Array<Any> = arrayOf(
+        parcelService,
+        reportService,
+        chatReportService,
+        kioskAlertService,
+        adminKioskService,
+        driverService,
+        parcelDelegateService,
+    )
+
+    private fun MockHttpServletRequestDsl.bearer(token: String) {
+        header("Authorization", "Bearer $token")
+    }
+
+    private fun MockHttpServletRequestDsl.json(body: String) {
+        contentType = MediaType.APPLICATION_JSON
+        content = body
+    }
+
+    private fun givenUser(id: Long, role: Role, adminType: AdminType? = null, email: String = "u$id@gsm.hs.kr"): User {
+        val user = User(id = id, email = email, name = "사용자$id", provider = AuthProvider.DATAGSM, role = role, adminType = adminType)
         `when`(userRepository.findById(id)).thenReturn(Optional.of(user))
         return user
     }
@@ -598,11 +782,7 @@ class SecurityConfigTest {
         @GetMapping("/chatbot/sessions/active")
         fun getActiveChatbotSession(): ResponseEntity<String> = ResponseEntity.ok("active")
 
-        // ParcelController·UserController와 같은 경로·게이트. 키오스크 허용 목록이 필터 단계에서 통과·차단하는지만 본다.
-        @PreAuthorize("hasAnyAuthority('ADMIN_KIOSK', 'ADMIN_STAFF')")
-        @PatchMapping("/parcel/kiosk/scan")
-        fun scanAtKiosk(): ResponseEntity<String> = ResponseEntity.ok("scanned")
-
+        // UserController와 같은 경로. 키오스크 허용 목록이 필터 단계에서 통과·차단하는지만 본다.
         @GetMapping("/api/users/me")
         fun me(): ResponseEntity<String> = ResponseEntity.ok("me")
 
@@ -610,7 +790,7 @@ class SecurityConfigTest {
         fun withdraw(): ResponseEntity<Void> = ResponseEntity.noContent().build()
     }
 
-    // 키오스크 기록 API는 대역 대신 실제 KioskAlertController를 띄운다. 게이트 식이 바뀌면 이 테스트가 바로 깨지게 하려는 것이다. 서비스만 목으로 둔다.
+    // 게이트를 보는 API는 대역 대신 실제 컨트롤러를 띄운다. 게이트 식이 바뀌면 이 테스트가 바로 깨지게 하려는 것이다. 서비스만 목으로 둔다.
     @Configuration
     @EnableWebMvc
     @Import(
@@ -620,8 +800,42 @@ class SecurityConfigTest {
         KioskSessionController::class,
         ParcelDelegateController::class,
         AdminLocalAccountController::class,
+        ParcelController::class,
+        ReportController::class,
+        ChatReportController::class,
+        AdminKioskController::class,
+        DriverController::class,
+        ChatController::class,
+        AdminInviteCodeController::class,
     )
     class TestConfig {
+        @Bean
+        fun adminBootstrap(): AdminBootstrap = AdminBootstrap(VOID_EMAIL)
+
+        @Bean
+        fun parcelService(): ParcelService = mock(ParcelService::class.java)
+
+        @Bean
+        fun parcelEditService(): ParcelEditService = mock(ParcelEditService::class.java)
+
+        @Bean
+        fun reportService(): ReportService = mock(ReportService::class.java)
+
+        @Bean
+        fun chatReportService(): ChatReportService = mock(ChatReportService::class.java)
+
+        @Bean
+        fun adminKioskService(): AdminKioskService = mock(AdminKioskService::class.java)
+
+        @Bean
+        fun driverService(): DriverService = mock(DriverService::class.java)
+
+        @Bean
+        fun chatService(): ChatService = mock(ChatService::class.java)
+
+        @Bean
+        fun adminInviteCodeService(): AdminInviteCodeService = mock(AdminInviteCodeService::class.java)
+
         @Bean
         fun kioskAlertService(): KioskAlertService = mock(KioskAlertService::class.java)
 
@@ -682,6 +896,9 @@ class SecurityConfigTest {
         private const val COUNCIL_STUDENT_ID = 15L
         private const val DEMOTED_TEACHER_ID = 16L
         private const val KIOSK_ADMIN_ID = 17L
+        private const val VOID_ID = 18L
+        private const val VOID_EMAIL = "teamvoid@gsm.hs.kr"
+        private const val SCAN_BODY = """{"invoiceNumber": "123456789012"}"""
         private const val ALLOWED_ORIGIN = "http://localhost:3000"
         private const val KIOSK_ALERTS = "/parcel/kiosk/alerts"
         private const val KIOSK_ALERT_IMAGE = "/parcel/kiosk/alerts/1/image"

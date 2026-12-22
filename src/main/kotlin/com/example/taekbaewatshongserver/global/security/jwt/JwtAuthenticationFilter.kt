@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.global.security.jwt
 
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import com.example.taekbaewatshongserver.global.security.UserAuthorities
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
@@ -15,6 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter
 class JwtAuthenticationFilter(
     private val jwtTokenProvider: JwtTokenProvider,
     private val userRepository: UserRepository,
+    private val adminBootstrap: AdminBootstrap,
 ) : OncePerRequestFilter() {
 
     override fun doFilterInternal(
@@ -40,7 +42,7 @@ class JwtAuthenticationFilter(
                 val authentication = UsernamePasswordAuthenticationToken(
                     user,
                     null,
-                    UserAuthorities.of(user),
+                    UserAuthorities.of(user, adminBootstrap),
                 )
                 SecurityContextHolder.getContext().authentication = authentication
             }

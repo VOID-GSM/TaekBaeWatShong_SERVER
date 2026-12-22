@@ -86,7 +86,7 @@ class Parcel(
 - **Every `@ManyToOne` is `FetchType.LAZY`.** JPA defaults `@ManyToOne` to EAGER, which silently produces N+1 queries the moment a list endpoint is added.
 - **Enums persist as `EnumType.STRING`,** never ordinal — ordinals break when someone reorders an enum constant.
 - **State changes go through named methods on the entity,** not setters called from a service. `Parcel` exposes `markAsArrived()`, `updateZone()`, `markAsClaimed()`; each sets the status *and* its paired timestamp together so the two can never drift. Add new transitions the same way instead of assigning `parcel.status = ...` from a service.
-- **Derived values are computed properties,** not stored columns — see `Parcel.unclaimedDays`. Stored duplicates of derivable state go stale.
+- **Derived values are computed,** not stored columns — see `Parcel.unclaimedDays(now)`. Stored duplicates of derivable state go stale.
 - Id conventions differ: `Parcel.id` is `Long = 0L`, `User.id` is `Long? = null`. Match the aggregate you are extending, and remember the difference when comparing ids across aggregates (`parcel.owner.id != user.id` compares two `Long?`).
 - There is no auditing base class and no `@CreatedDate`. Timestamps are plain properties defaulted with `LocalDateTime.now()`.
 

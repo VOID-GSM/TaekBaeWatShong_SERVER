@@ -100,7 +100,7 @@ class OAuth2AuthenticationSuccessHandlerTest {
     private fun authentication(
         user: User,
         loginType: AuthController.LoginType = AuthController.LoginType.CLIENT,
-    ) = TestingAuthenticationToken(UserPrincipal(user, loginType = loginType), null)
+    ) = TestingAuthenticationToken(UserPrincipal(user, authorities = emptyList(), loginType = loginType), null)
 
     private fun code(location: String): String = assertNotNull(UriComponentsBuilder.fromUriString(location).build().queryParams.getFirst("code"))
 }

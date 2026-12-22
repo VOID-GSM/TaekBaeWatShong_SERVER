@@ -150,7 +150,7 @@ Authorities are already `ROLE_${user.role}`, and `hasRole` / `hasAnyRole` add th
 
 Write `hasAnyRole('ADMIN', 'TEACHER')`. Roles are `STUDENT`, `TEACHER`, `ADMIN`, and **there is no hierarchy** — `ADMIN` does not satisfy `hasRole('TEACHER')`. List every permitted role.
 
-Admin sub-types are separate authorities, checked with `hasAuthority`: `ADMIN_STAFF` (STAFF) and `ADMIN_KIOSK` (KIOSK). **A KIOSK account has `role == ADMIN` but does not get `ROLE_ADMIN`** (`UserAuthorities`), so `hasRole('ADMIN')` endpoints reject it by design. In service code, `user.role == Role.ADMIN` still matches it.
+Admin sub-types are separate authorities, checked with `hasAuthority`: `ADMIN_STAFF` (STAFF) and `ADMIN_KIOSK` (KIOSK). **A KIOSK account has `role == ADMIN` but does not get `ROLE_ADMIN`** (`UserAuthorities`), so `hasRole('ADMIN')` endpoints reject it by design. In service code, `user.role == Role.ADMIN` still matches it. Likewise **the VOID team account (`AdminBootstrap.isVoidTeam`) is STAFF but does not get `ADMIN_STAFF`** (#130), so it is rejected by 학생생활안전부-only endpoints while keeping `ROLE_ADMIN`; in service code `user.isStaffAdmin` is still true for it, which is what keeps it a chat partner and the chatbot `VOID_TEAM` assignee. Gate 학생생활안전부-only features with the authority, not with `isStaffAdmin`.
 
 ### 4. `ddl-auto: update` is additive only
 

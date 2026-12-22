@@ -96,7 +96,7 @@ parcel:
 
 notification:
   unclaimed-reminder:
-    cron: ${UNCLAIMED_REMINDER_CRON:0 0 8 * * *}
+    cron: ${UNCLAIMED_REMINDER_CRON:0 0 8-20 * * *}
     days: ${UNCLAIMED_REMINDER_DAYS:1,3,5}
   push:
     enabled: ${PUSH_ENABLED:true}

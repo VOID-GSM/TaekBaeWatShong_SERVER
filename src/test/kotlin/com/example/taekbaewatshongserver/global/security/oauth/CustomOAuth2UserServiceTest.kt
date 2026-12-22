@@ -604,6 +604,9 @@ class CustomOAuth2UserServiceTest {
         assertEquals("apple-sub", user.providerId)
         assertEquals("teamvoid0107", user.name)
         assertEquals("apple-sub", principal.attributes["sub"])
+        // VOID 팀 계정이므로 JWT 필터와 같은 규칙으로 ADMIN_STAFF 없이 ROLE_ADMIN만 받는다.
+        assertEquals(AdminType.STAFF, user.adminType)
+        assertEquals(listOf("ROLE_ADMIN"), principal.authorities.map { it.authority })
         assertNull(request.session!!.getAttribute(AuthController.LOGIN_TYPE_SESSION_KEY))
     }
 
