@@ -38,18 +38,19 @@ class ParcelService(
         propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
     }
 
-    // 택배 등록에서 외부 배송 조회를 마친 뒤 저장만 짧게 커밋하려고 쓴다.
+    // 택배 등록에서 외부 배송 조회 앞뒤의 DB 작업만 짧은 트랜잭션으로 묶으려고 쓴다.
+    private val readTransaction = TransactionTemplate(transactionManager).apply { isReadOnly = true }
     private val writeTransaction = TransactionTemplate(transactionManager)
 
     /**
-     * 외부 배송 조회는 느리면 수 초가 걸리므로 트랜잭션 밖에서 하고, 저장과 이벤트 발행만 [writeTransaction]으로 커밋한다.
-     * 조회하는 동안 DB 커넥션을 붙잡지 않는다.
+     * 외부 배송 조회는 느리면 수 초가 걸리므로 트랜잭션 밖에서 하고, 중복 확인은 [readTransaction], 저장과 이벤트 발행은 [writeTransaction]으로 따로 묶는다.
+     * 트랜잭션 없이 쿼리를 실행하면 그 EntityManager가 메서드가 끝날 때까지 남아 커넥션을 쥐므로, 중복 확인도 트랜잭션 안에서 끝낸다.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun registerParcel(user: User, request: ParcelRegisterRequest): ParcelResponse {
         val invoiceNumber = InvoiceNumber.from(request.invoiceNumber)
 
-        if (parcelRepository.existsByInvoiceNumber(invoiceNumber)) {
+        if (readTransaction.execute { parcelRepository.existsByInvoiceNumber(invoiceNumber) } == true) {
             throw ParcelException.Conflict("이미 등록된 운송장 번호입니다.")
         }
 
