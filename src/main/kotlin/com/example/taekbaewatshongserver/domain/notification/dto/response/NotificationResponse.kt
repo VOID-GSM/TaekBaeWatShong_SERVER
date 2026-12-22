@@ -17,7 +17,11 @@ data class NotificationResponse(
     val message: String,
     @field:Schema(description = "관련 택배 ID", example = "1")
     val parcelId: Long,
-    @field:Schema(description = "미수령 일수. UNCLAIMED_REMINDER일 때만 값이 있고 나머지는 null")
+    @field:Schema(
+        description = "이 재알림의 미수령 일수 단계(기본 1·3·5). 미수령 일수는 도착 후 흐른 24시간 단위로 센다. " +
+            "같은 택배에 같은 단계는 한 번만 보낸다. UNCLAIMED_REMINDER일 때만 값이 있고 나머지는 null",
+        example = "1",
+    )
     val unclaimedDays: Int? = null,
     @field:Schema(description = "읽음 여부", example = "false")
     val isRead: Boolean,

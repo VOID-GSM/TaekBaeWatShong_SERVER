@@ -60,7 +60,7 @@ When adding a transition:
 1. Name it for the business event (`markAsArrived`), not the field (`setStatus`).
 2. Set every field the new state implies, in one method.
 3. Decide which source states it accepts and guard them **in the entity**, as the existing transitions do: `markAsArrived()`, `confirmArrivalByScan()`, `markAsClaimed()`, `checkDeletable()` and `changeDelegate()` throw `ParcelException.InvalidStatus` (409) on a wrong state, so every caller — REST, kiosk, bulk — gets the same rule. Return a value instead of throwing only when the caller is a scheduler that should skip silently (`updateDeliveryStage()` returns `false` on a non-`PENDING` parcel). A method with no source state, like `updateZone()`, should say so in the contract. Note the choice.
-4. Derived reads stay computed properties: `unclaimedDays` recalculates from `arrivedAt` and today. Never store a derived value.
+4. Derived reads stay computed: `unclaimedDays(now)` recalculates from `arrivedAt` and the `now` the caller passes, so one response or one scheduler run uses a single clock reading. Never store a derived value.
 
 ## Repository query design
 

@@ -69,6 +69,54 @@ class ParcelTest {
     }
 
     @Test
+    fun `23시 50분에 도착한 택배는 다음 날 아침에는 미수령 0일이고 방치가 아니다`() {
+        val parcel = parcel(ParcelStatus.ARRIVED, LocalDateTime.of(2026, 11, 29, 23, 50))
+        val nextMorning = LocalDateTime.of(2026, 11, 30, 8, 0)
+
+        assertEquals(0, parcel.unclaimedDays(nextMorning))
+        assertFalse(parcel.isOverdue(nextMorning))
+    }
+
+    @Test
+    fun `23시 50분에 도착한 택배는 다음 날 23시 50분부터 미수령 1일이고 방치다`() {
+        val parcel = parcel(ParcelStatus.ARRIVED, LocalDateTime.of(2026, 11, 29, 23, 50))
+
+        assertEquals(0, parcel.unclaimedDays(LocalDateTime.of(2026, 11, 30, 23, 49, 59)))
+        assertEquals(1, parcel.unclaimedDays(LocalDateTime.of(2026, 11, 30, 23, 50)))
+        assertTrue(parcel.isOverdue(LocalDateTime.of(2026, 11, 30, 23, 50)))
+    }
+
+    @Test
+    fun `미수령 일수는 24시간을 채울 때마다 1씩 는다`() {
+        val parcel = parcel(ParcelStatus.ARRIVED, now.minusHours(48))
+
+        assertEquals(1, parcel.unclaimedDays(now.minusNanos(1)))
+        assertEquals(2, parcel.unclaimedDays(now))
+        assertEquals(4, parcel.unclaimedDays(now.plusHours(48)))
+    }
+
+    @Test
+    fun `보관 중이 아니거나 도착 전이면 미수령 일수는 0이다`() {
+        listOf(
+            parcel(ParcelStatus.PENDING, null),
+            parcel(ParcelStatus.CLAIMED, now.minusDays(5)),
+            parcel(ParcelStatus.ARRIVED, null),
+            parcel(ParcelStatus.ARRIVED, now.plusMinutes(1)),
+        ).forEach { assertEquals(0, it.unclaimedDays(now)) }
+    }
+
+    @Test
+    fun `방치 순위 조회의 도착 시각 상한은 방치 여부와 같은 경계다`() {
+        val threshold = Parcel.overdueArrivedAtThreshold(now)
+
+        listOf(threshold.minusNanos(1), threshold, threshold.plusNanos(1), threshold.plusSeconds(1)).forEach { arrivedAt ->
+            val parcel = parcel(ParcelStatus.ARRIVED, arrivedAt)
+            assertEquals(!arrivedAt.isAfter(threshold), parcel.isOverdue(now), arrivedAt.toString())
+            assertEquals(parcel.isOverdue(now), parcel.unclaimedDays(now) >= Parcel.OVERDUE_DAYS, arrivedAt.toString())
+        }
+    }
+
+    @Test
     fun `운송장 번호 정규화는 공백과 하이픈만 지운다`() {
         assertEquals("604112345678", Parcel.normalizeInvoiceNumber(" 6041-1234 5678\t"))
         assertEquals("AB12", Parcel.normalizeInvoiceNumber("AB12"))

@@ -37,9 +37,9 @@ Each new aggregate follows the `parcel` layout (`controller/`, `dto/request/`, `
 | `deliveryStage` | `DeliveryStage?` | last stage polled from the carrier; responses use `currentDeliveryStage` |
 | `arrivalSource` | `ArrivalSource?` | `SCAN` or `CARRIER`; null on rows that arrived before the column existed (all scans) |
 | `currentDeliveryStage` | computed `DeliveryStage?` | `DELIVERED` once the parcel has left `PENDING`, otherwise `deliveryStage` |
-| `unclaimedDays` | computed `Int` | derived, not stored |
+| `unclaimedDays(now)` | computed `Int` | whole 24-hour periods since arrival on the server clock; 0 unless `ARRIVED`. Not stored |
 | `elapsedSeconds(now)` | computed `Long?` | seconds since arrival on the server clock; null unless `ARRIVED` |
-| `isOverdue(now)` | computed `Boolean` | `elapsedSeconds` ≥ 24h (`Parcel.OVERDUE_HOURS`) |
+| `isOverdue(now)` | computed `Boolean` | `unclaimedDays(now)` ≥ `Parcel.OVERDUE_DAYS` (1), i.e. `elapsedSeconds` ≥ 24h |
 
 `invoiceNumber` being unique is what makes the whole scanning flow work: both the driver scanner and the client pickup scanner look a parcel up by invoice number alone, with no other identifier.
 
@@ -125,11 +125,13 @@ Two business rules live in `ParcelRepository` rather than in an entity, which ma
 
 **3-day pickup retention.** `findClaimedParcelsWithinThreeDays` and `findAllByOwnerAndStatusAndClaimedAtGreaterThanEqualOrderByCreatedAtDesc` filter `claimedAt >= now - 3 days`. Claimed parcels are **filtered, never deleted** — the row remains for audit. The 3-day window is computed in `ParcelService` (`LocalDateTime.now().minusDays(3)`) and passed in, so it appears in two service methods and is not a named constant. Changing the retention period means editing both.
 
-**Neglect measurement.** `Parcel.unclaimedDays` uses `ChronoUnit.DAYS.between(arrivedAt.toLocalDate(), LocalDate.now())` — a **calendar-day** difference, not elapsed hours. A parcel arriving at 23:00 crosses to `1` an hour later. Under the spec's "more than 1 day" threshold, the real elapsed time before someone is marked a 방치자 therefore varies between roughly 24 and 48 hours depending on arrival time of day. This is open product question #2, and the answer determines whether this property stays calendar-based or moves to `ChronoUnit.HOURS`.
+**Neglect measurement.** `Parcel.unclaimedDays(now)` counts whole 24-hour periods (`Parcel.HOURS_PER_UNCLAIMED_DAY`) since `arrivedAt`, not calendar dates (#135, open product question #2). A parcel arriving at 23:50 is at `0` the next morning and crosses to `1` at 23:50 the next day. Until #135 it was a calendar-date difference, so the reminder fired up to a day earlier than `isOverdue`.
 
-`unclaimedDays` also returns `0` for any parcel not in `ARRIVED` status — including `CLAIMED` ones. So it means "days neglected so far", not "days it took to collect". Do not reuse it for the latter.
+`unclaimedDays(now)` also returns `0` for any parcel not in `ARRIVED` status — including `CLAIMED` ones. So it means "days neglected so far", not "days it took to collect". Do not reuse it for the latter.
 
-**Overdue (방치) is a separate, 24-hour rule.** `Parcel.isOverdue(now)` and the `GET /parcel/unclaimed/ranking` query share `Parcel.OVERDUE_HOURS`. Responses carry `elapsedSeconds` / `isOverdue` so that clients never compare `arrivedAt` (no offset) with the device clock. Inside the server, only the reminder scheduler bases a decision on `Parcel.unclaimedDays`; `ParcelResponse`, `ParcelZoneGroupResponse`, and `ParcelClaimResponse` still return it for compatibility, so removing it or changing its meaning affects those responses.
+**Overdue (방치) uses the same count.** `Parcel.isOverdue(now)` is `unclaimedDays(now) >= Parcel.OVERDUE_DAYS`, and the `GET /parcel/unclaimed/ranking` query filters `arrivedAt <= Parcel.overdueArrivedAtThreshold(now)`, which is the same boundary expressed for the database. `UnclaimedReminderScheduler` also uses `unclaimedDays(now)`. Responses carry `elapsedSeconds` / `isOverdue` / `unclaimedDays` so that clients never compare `arrivedAt` (no offset) with the device clock.
+
+**Reminder timing.** The reminder runs every hour from 08:00 to 20:00 by default (`0 0 8-20 * * *`) and sends the highest configured step (1, 3, 5) that `unclaimedDays(now)` has reached and that the `(parcel, type, unclaimedDays)` unique key has not recorded yet. With a run interval of 24 hours or less the count never grows by more than 1 between runs, so every step is sent exactly once — but up to one interval after the parcel actually reached it: within an hour during the day, and at 08:00 the next morning for a step reached after 20:00 (23:50 arrival → day-1 reminder at 08:00 two days later). The earlier once-a-day 08:00 run delayed most reminders by almost a day, since most parcels arrive after 08:00.
 
 ## How the TOP 3 ranking works
 

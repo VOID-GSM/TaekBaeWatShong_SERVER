@@ -225,7 +225,7 @@ class ParcelService(
                         alias = parcel.alias,
                         ownerName = parcel.owner.name,
                         arrivedAt = parcel.arrivedAt,
-                        unclaimedDays = parcel.unclaimedDays,
+                        unclaimedDays = parcel.unclaimedDays(now),
                         elapsedSeconds = parcel.elapsedSeconds(now),
                         isOverdue = parcel.isOverdue(now),
                     )
@@ -238,7 +238,7 @@ class ParcelService(
 
     fun getUnclaimedRanking(): ParcelUnclaimedRankingResponse {
         val now = LocalDateTime.now()
-        val threshold = now.minusHours(Parcel.OVERDUE_HOURS)
+        val threshold = Parcel.overdueArrivedAtThreshold(now)
 
         val parcels = parcelRepository.findTop3ByStatusAndArrivedAtLessThanEqualOrderByArrivedAtAscIdAsc(
             status = ParcelStatus.ARRIVED,
