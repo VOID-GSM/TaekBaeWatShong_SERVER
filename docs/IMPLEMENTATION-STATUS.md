@@ -114,14 +114,14 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 
 ## What blocks what
 
-Rough dependency order for the missing work:
+The original dependency order for the missing work. Every item is now built; the list stays as a record.
 
-1. **`User.studentNumber`** — blocks the signup flow and the lost-report list. Smallest change; nullable column, safe under `ddl-auto: update`.
-2. **Unclaimed TOP 3** — blocks nothing, needed by both apps, and buildable today from existing data. The cheapest visible win.
-3. **`report` aggregate** — blocks the admin lost-report page. Depends on (1) for the student number.
-4. **`notification` aggregate** — blocks all five notification triggers. Needs a persistence model and a scheduler (`@EnableScheduling` is not enabled), plus a transport decision.
-5. **`driver` aggregate + QR** — blocks two admin pages. Needs open question #5 answered first (is a driver a `User` or its own entity?).
-6. **Bulk arrival** — depends on (5), since the driver list is what it operates on.
+1. ~~**`User.studentNumber`**~~ — done (nullable column, filled by DataGSM login and email signup; Google login leaves it null).
+2. ~~**Unclaimed TOP 3**~~ — done (`GET /parcel/unclaimed/ranking`).
+3. ~~**`report` aggregate**~~ — done (`/report`, with progress `RECEIVED` / `IN_PROGRESS` / `DONE` and a chat started from a report).
+4. ~~**`notification` aggregate**~~ — done (persisted notifications, Expo push, `UnclaimedReminderScheduler`). `@EnableScheduling` is on `TaekBaeWatShongServerApplication`.
+5. ~~**`driver` aggregate + QR**~~ — done (`Driver` is its own entity identified by a QR token, not a `User`; `POST /qr`, `POST /qr/scan`).
+6. ~~**Bulk arrival**~~ — done (`PATCH /parcel/complete/bulk`, and at the kiosk `PATCH /parcel/kiosk/arrive`).
 7. ~~**`chat` aggregate**~~ — done (STOMP over WebSocket, in-memory simple broker; swap to a relay broker before running more than one instance).
 8. ~~**Delivery progress stages**~~ — done (`DeliveryStage`, mapped from the SmartTaekbae `level`).
 
