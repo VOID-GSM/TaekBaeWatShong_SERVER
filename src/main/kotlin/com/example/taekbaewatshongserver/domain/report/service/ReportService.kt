@@ -14,6 +14,7 @@ import com.example.taekbaewatshongserver.domain.report.entity.ReportProgress
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ReportException
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.security.access.AccessDeniedException
@@ -30,6 +31,7 @@ class ReportService(
     private val chatService: ChatService,
     private val chatRoomRepository: ChatRoomRepository,
     private val eventPublisher: ApplicationEventPublisher,
+    private val adminBootstrap: AdminBootstrap,
 ) {
 
     @Transactional
@@ -76,7 +78,9 @@ class ReportService(
         val report = reportRepository.findById(reportId)
             .orElseThrow { ReportException.NotFound() }
 
-        if (!user.isStaffAdmin && report.reporter.id != user.id) {
+        // VOID 팀 계정도 STAFF지만 학생생활안전부가 아니므로 ADMIN_STAFF 권한과 같은 기준으로 남의 신고를 막는다.
+        val isStudentAffairs = user.isStaffAdmin && !adminBootstrap.isVoidTeam(user)
+        if (!isStudentAffairs && report.reporter.id != user.id) {
             throw AccessDeniedException("본인의 분실 신고만 조회할 수 있습니다.")
         }
 

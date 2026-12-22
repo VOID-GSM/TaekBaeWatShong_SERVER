@@ -20,6 +20,7 @@ import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ReportException
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.mockito.ArgumentMatchers
@@ -58,7 +59,7 @@ class ReportServiceTest {
     private val chatService: ChatService = mock(ChatService::class.java)
     private val chatRoomRepository: ChatRoomRepository = mock(ChatRoomRepository::class.java)
     private val eventPublisher: ApplicationEventPublisher = mock(ApplicationEventPublisher::class.java)
-    private val service = ReportService(reportRepository, parcelRepository, chatService, chatRoomRepository, eventPublisher)
+    private val service = ReportService(reportRepository, parcelRepository, chatService, chatRoomRepository, eventPublisher, AdminBootstrap(VOID_EMAIL))
 
     private fun reportOf(reporter: User, chatRoom: ChatRoom? = null) = Report(
         id = 7L,
@@ -207,6 +208,37 @@ class ReportServiceTest {
     }
 
     @Test
+    fun `VOID 팀 계정은 학생생활안전부가 아니므로 남의 분실 신고를 조회할 수 없다`() {
+        val voidTeam = User(id = 13L, email = VOID_EMAIL, name = "VOID", provider = AuthProvider.GOOGLE, role = Role.ADMIN, adminType = AdminType.STAFF)
+        `when`(reportRepository.findById(7L)).thenReturn(Optional.of(reportOf(student)))
+
+        assertThrows<AccessDeniedException> { service.getReport(voidTeam, 7L) }
+    }
+
+    @Test
+    fun `학생생활안전부 관리자는 남의 분실 신고를 조회할 수 있다`() {
+        `when`(reportRepository.findById(7L)).thenReturn(Optional.of(reportOf(student)))
+
+        assertEquals(7L, service.getReport(admin, 7L).id)
+    }
+
+    @Test
+    fun `VOID 팀 계정도 본인이 접수한 분실 신고는 조회할 수 있다`() {
+        val voidTeam = User(id = 13L, email = VOID_EMAIL, name = "VOID", provider = AuthProvider.GOOGLE, role = Role.ADMIN, adminType = AdminType.STAFF)
+        `when`(reportRepository.findById(7L)).thenReturn(Optional.of(reportOf(voidTeam)))
+
+        assertEquals(7L, service.getReport(voidTeam, 7L).id)
+    }
+
+    @Test
+    fun `학생은 본인의 분실 신고는 조회하고 남의 신고는 조회할 수 없다`() {
+        `when`(reportRepository.findById(7L)).thenReturn(Optional.of(reportOf(student)))
+
+        assertEquals(7L, service.getReport(student, 7L).id)
+        assertThrows<AccessDeniedException> { service.getReport(teacher, 7L) }
+    }
+
+    @Test
     fun `분실 신고도 공백·하이픈을 지운 운송장 번호로 택배를 찾는다`() {
         val parcel = Parcel(id = 3L, deliveryCompany = "CJ대한통운", invoiceNumber = InvoiceNumber.from("123456789012"), alias = "운동화", owner = student)
         `when`(parcelRepository.findByInvoiceNumberForUpdate(InvoiceNumber.from("123456789012"))).thenReturn(parcel)
@@ -302,5 +334,9 @@ class ReportServiceTest {
         }
 
         verifyNoInteractions(parcelRepository, reportRepository)
+    }
+
+    private companion object {
+        const val VOID_EMAIL = "teamvoid0107@gmail.com"
     }
 }
