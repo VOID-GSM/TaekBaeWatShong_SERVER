@@ -246,6 +246,28 @@ class ParcelTest {
         assertThrows<ParcelException.InvalidStatus> { parcel.markAsArrived(Zone.C) }
     }
 
+    private fun carrierArrived() = parcel(ParcelStatus.PENDING, null).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
+
+    @Test
+    fun `도착 전 택배와 택배사 배송 완료로만 도착하고 스캔 전인 택배는 삭제할 수 있다`() {
+        parcel(ParcelStatus.PENDING, null).checkDeletable()
+        carrierArrived().checkDeletable()
+    }
+
+    @Test
+    fun `스캔했거나 구역이 배정됐거나 수령한 택배는 삭제할 수 없다`() {
+        val scannedWithoutZone = carrierArrived().apply { confirmArrivalByScan() }
+        val scannedWithZone = carrierArrived().apply { confirmArrivalByScan(Zone.A) }
+        val zoneAssignedOnly = carrierArrived().apply { updateZone(Zone.B) }
+        val arrivedByScan = parcel(ParcelStatus.PENDING, null).apply { markAsArrived() }
+        val legacyArrived = parcel(ParcelStatus.ARRIVED, now)
+        val claimed = carrierArrived().apply { markAsClaimed(owner) }
+
+        listOf(scannedWithoutZone, scannedWithZone, zoneAssignedOnly, arrivedByScan, legacyArrived, claimed).forEach {
+            assertThrows<ParcelException.InvalidStatus> { it.checkDeletable() }
+        }
+    }
+
     @Test
     fun `출처가 없는 기존 도착 택배는 스캔된 것으로 보고 배송 완료다`() {
         val parcel = parcel(ParcelStatus.ARRIVED, now)

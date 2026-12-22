@@ -418,9 +418,11 @@ class ParcelController(
             잘못 등록한 택배를 삭제한다. 삭제하면 같은 운송장 번호를 누구든 다시 등록할 수 있다.
 
             - 본인이 등록한 택배만 삭제할 수 있다.
-            - 도착 전(PENDING)인 택배만 삭제할 수 있다. 도착했거나 수령한 택배는 409이다.
+            - 도착 전(PENDING)인 택배와, 택배사 배송 완료로만 도착 처리되고 키오스크에서 아직 스캔하지 않은 택배(ARRIVED, 구역 미배정)를 삭제할 수 있다.
+              배송 완료로 조회되는 운송장(예: 집으로 배송된 택배)을 잘못 등록한 경우가 여기에 해당한다.
+            - 키오스크·관리자 스캔으로 도착한 택배, 구역이 배정된 도착(ARRIVED) 택배, 수령한 택배는 409이다. 도착 전(PENDING) 택배는 구역이 있어도 삭제할 수 있다.
             - 분실 신고가 접수된 택배는 삭제할 수 없다(409).
-            - 이 택배에 대한 알림(등록 알림, 대리 수령인 지정 알림 등)도 함께 삭제된다.
+            - 이 택배에 대한 알림(등록·도착 알림, 미수령 재알림, 대리 수령인 지정 알림 등)도 함께 삭제된다.
         """,
     )
     @ApiResponses(
@@ -442,12 +444,15 @@ class ParcelController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "이미 도착했거나 수령한 택배 / 분실 신고가 접수된 택배",
+            description = "스캔·구역 배정으로 보관 중이거나 수령한 택배 / 분실 신고가 접수된 택배",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
                     examples = [
-                        ExampleObject(name = "도착 후", value = """{"message": "도착 대기(PENDING) 상태의 택배만 삭제할 수 있습니다. (현재 상태: ARRIVED)"}"""),
+                        ExampleObject(
+                            name = "스캔 후",
+                            value = """{"message": "도착 대기 중이거나 키오스크에서 아직 스캔하지 않은 택배만 삭제할 수 있습니다. (현재 상태: ARRIVED)"}""",
+                        ),
                         ExampleObject(name = "분실 신고 있음", value = """{"message": "분실 신고가 접수된 택배는 삭제할 수 없습니다."}"""),
                     ],
                 ),
