@@ -426,13 +426,68 @@ class CustomOAuth2UserServiceTest {
     }
 
     @Test
-    fun `이메일로 먼저 가입된 LOCAL 계정은 학생회 학생이 DataGSM으로 로그인해도 플래그가 켜지지 않는다`() {
+    fun `같은 이메일의 LOCAL 계정이 있으면 DataGSM 일반 로그인은 local_account로 거부되고 계정을 바꾸지 않는다`() {
         val local = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.LOCAL)
 
-        clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "STUDENT_COUNCIL"))
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            clientLogin(dataGsmAttributes(status = "ACTIVE", studentRole = "STUDENT_COUNCIL"))
+        }
 
-        assertEquals(false, local.studentCouncil)
+        assertEquals("local_account", exception.error.errorCode)
+        assertEquals(CustomOAuth2UserService.LOCAL_ACCOUNT_CLIENT_MESSAGE, exception.message)
+        assertEquals("기존", local.name)
+        assertNull(local.studentNumber)
+        assertNull(local.studentCouncil)
         assertFalse(local.isStudentCouncil)
+        assertTrue(savedUsers.isEmpty())
+    }
+
+    @Test
+    fun `같은 이메일의 LOCAL 계정이 있으면 Google 일반 로그인도 local_account로 거부된다`() {
+        existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.LOCAL)
+
+        val exception = assertFailsWith<OAuth2AuthenticationException> {
+            clientLogin(
+                mapOf("sub" to "1", "email" to "student@gsm.hs.kr", "name" to "홍길동"),
+                registrationId = AuthController.PROVIDER_GOOGLE,
+                signupRole = Role.STUDENT,
+            )
+        }
+
+        assertEquals("local_account", exception.error.errorCode)
+        assertTrue(savedUsers.isEmpty())
+    }
+
+    @Test
+    fun `일반 로그인의 local_account 거부도 로그인 유형 세션 값을 남겨 실패 핸들러가 사용자 앱으로 돌려보낸다`() {
+        existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.LOCAL)
+
+        assertFailsWith<OAuth2AuthenticationException> {
+            clientLogin(dataGsmAttributes(status = "ACTIVE"))
+        }
+
+        val session = (RequestContextHolder.currentRequestAttributes() as ServletRequestAttributes).request.session!!
+        assertEquals(AuthController.LoginType.CLIENT.name, session.getAttribute(AuthController.LOGIN_TYPE_SESSION_KEY))
+    }
+
+    @Test
+    fun `소셜로 가입한 기존 계정은 다른 소셜 제공자의 일반 로그인에서도 그대로 연결된다`() {
+        val google = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.GOOGLE)
+
+        val principal = clientLogin(dataGsmAttributes(status = "ACTIVE"))
+
+        assertSame(google, (principal as UserPrincipal).user)
+        assertEquals(listOf(google), savedUsers)
+    }
+
+    @Test
+    fun `소셜로 가입한 기존 계정은 같은 제공자의 일반 로그인에서 그대로 연결된다`() {
+        val dataGsm = existingUser("student@gsm.hs.kr", Role.STUDENT, AuthProvider.DATAGSM)
+
+        val principal = clientLogin(dataGsmAttributes(status = "ACTIVE"))
+
+        assertSame(dataGsm, (principal as UserPrincipal).user)
+        assertEquals(listOf(dataGsm), savedUsers)
     }
 
     @Test
