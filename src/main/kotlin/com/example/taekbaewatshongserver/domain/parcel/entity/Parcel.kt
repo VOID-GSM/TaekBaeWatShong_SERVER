@@ -5,7 +5,6 @@ import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.global.exception.ParcelException
 import jakarta.persistence.*
 import org.hibernate.annotations.DynamicUpdate
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
@@ -82,20 +81,20 @@ class Parcel(
     val isAwaitingScan: Boolean
         get() = status == ParcelStatus.ARRIVED && arrivalSource == ArrivalSource.CARRIER
 
-    val unclaimedDays: Int
-        get() = if (status == ParcelStatus.ARRIVED && arrivedAt != null) {
-            ChronoUnit.DAYS.between(arrivedAt!!.toLocalDate(), LocalDate.now()).toInt()
-        } else {
-            0
-        }
-
     /** 도착 후 흐른 시간(초). 보관 중(ARRIVED)이 아니거나 도착 시각이 없으면 null. */
     fun elapsedSeconds(now: LocalDateTime): Long? = arrivedAt
         ?.takeIf { status == ParcelStatus.ARRIVED }
         ?.let { ChronoUnit.SECONDS.between(it, now).coerceAtLeast(0) }
 
-    /** 방치 여부. 방치 순위 조회와 같은 [OVERDUE_HOURS] 기준이다. */
-    fun isOverdue(now: LocalDateTime): Boolean = elapsedSeconds(now)?.let { it >= OVERDUE_HOURS * 3600 } ?: false
+    /**
+     * 도착 후 찾아가지 않은 일수. 날짜가 아니라 도착 후 흐른 [HOURS_PER_UNCLAIMED_DAY]시간 단위로 센다.
+     * 23:50에 도착한 택배는 다음 날 23:50부터 1이다. 보관 중(ARRIVED)이 아니거나 도착 시각이 없으면 0.
+     * 재알림·방치 여부·방치 순위가 모두 이 값을 기준으로 한다.
+     */
+    fun unclaimedDays(now: LocalDateTime): Int = elapsedSeconds(now)?.let { (it / SECONDS_PER_UNCLAIMED_DAY).toInt() } ?: 0
+
+    /** 방치 여부. [unclaimedDays]가 [OVERDUE_DAYS] 이상이면 방치다. 방치 순위 조회는 같은 기준을 [overdueArrivedAtThreshold]로 DB에서 거른다. */
+    fun isOverdue(now: LocalDateTime): Boolean = unclaimedDays(now) >= OVERDUE_DAYS
 
     /** [driver]는 키오스크 기사 세션으로 스캔했을 때 가져온 기사다. */
     fun markAsArrived(assignedZone: Zone? = null, driver: Driver? = null) {
@@ -176,7 +175,19 @@ class Parcel(
     }
 
     companion object {
-        const val OVERDUE_HOURS = 24L
+        /** 미수령 하루로 세는 경과 시간 */
+        const val HOURS_PER_UNCLAIMED_DAY = 24L
+        private const val SECONDS_PER_UNCLAIMED_DAY = HOURS_PER_UNCLAIMED_DAY * 3600
+
+        /** 이 일수 이상 찾아가지 않으면 방치다. */
+        const val OVERDUE_DAYS = 1
+        const val OVERDUE_HOURS = OVERDUE_DAYS * HOURS_PER_UNCLAIMED_DAY
+
+        /**
+         * [now] 기준으로 방치인 택배의 도착 시각 상한. `arrivedAt <= 이 값`인 ARRIVED 택배가 정확히 [isOverdue]가 true인 택배다.
+         * 방치 순위처럼 DB에서 걸러야 하는 조회가 [isOverdue]와 같은 경계를 쓰도록 여기서만 계산한다.
+         */
+        fun overdueArrivedAtThreshold(now: LocalDateTime): LocalDateTime = now.minusHours(OVERDUE_HOURS)
 
         /**
          * 카메라·스캐너로 읽은 값과 직접 입력한 값이 같은 택배를 가리키도록 공백, 하이픈, 보이지 않는 서식 문자를 지운다.

@@ -63,7 +63,7 @@ data class ParcelResponse(
             claimedAt = parcel.claimedAt,
             delegateName = parcel.delegate?.name,
             claimedByName = parcel.claimedBy?.name,
-            unclaimedDays = parcel.unclaimedDays,
+            unclaimedDays = parcel.unclaimedDays(now),
             elapsedSeconds = parcel.elapsedSeconds(now),
             isOverdue = parcel.isOverdue(now),
             createdAt = parcel.createdAt,

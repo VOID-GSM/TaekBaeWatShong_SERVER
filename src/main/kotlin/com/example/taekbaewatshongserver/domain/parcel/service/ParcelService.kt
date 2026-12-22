@@ -226,7 +226,7 @@ class ParcelService(
                         alias = parcel.alias,
                         ownerName = parcel.owner.name,
                         arrivedAt = parcel.arrivedAt,
-                        unclaimedDays = parcel.unclaimedDays,
+                        unclaimedDays = parcel.unclaimedDays(now),
                         elapsedSeconds = parcel.elapsedSeconds(now),
                         isOverdue = parcel.isOverdue(now),
                     )
