@@ -5,6 +5,7 @@ import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelClaimRe
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelCompleteRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelKioskScanRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelRegisterRequest
+import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelZoneAssignRequest
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelBulkCompleteResponse
 import com.example.taekbaewatshongserver.domain.parcel.dto.response.ParcelKioskScanResponse
 import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
@@ -42,6 +43,7 @@ import org.springframework.security.access.AccessDeniedException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
 import java.time.LocalDateTime
+import java.util.Optional
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -436,6 +438,49 @@ class ParcelServiceTest {
 
         assertFalse(parcel.isAwaitingScan)
         verify(eventPublisher, never()).publishEvent(ParcelZoneAssignedEvent(1L))
+    }
+
+    @Test
+    fun `도착한 택배를 다른 구역으로 옮기면 구역 배정을 한 번 알린다`() {
+        val parcel = parcel(1L, ParcelStatus.ARRIVED, LocalDateTime.now())
+        `when`(parcelRepository.findById(1L)).thenReturn(Optional.of(parcel))
+
+        val response = service.assignZone(1L, ParcelZoneAssignRequest(Zone.B))
+
+        assertEquals(Zone.B, response.zone)
+        assertEquals(Zone.B, parcel.zone)
+        verify(eventPublisher, times(1)).publishEvent(ParcelZoneAssignedEvent(1L))
+        verifyNoMoreInteractions(eventPublisher)
+    }
+
+    @Test
+    fun `도착한 택배를 같은 구역으로 다시 배정하면 알리지 않는다`() {
+        val parcel = parcel(1L, ParcelStatus.ARRIVED, LocalDateTime.now())
+        `when`(parcelRepository.findById(1L)).thenReturn(Optional.of(parcel))
+
+        val response = service.assignZone(1L, ParcelZoneAssignRequest(Zone.A))
+
+        assertEquals(Zone.A, response.zone)
+        verifyNoInteractions(eventPublisher)
+    }
+
+    @Test
+    fun `도착 전 택배는 구역이 바뀌어도 알리지 않는다`() {
+        val parcel = parcel(1L, ParcelStatus.PENDING)
+        `when`(parcelRepository.findById(1L)).thenReturn(Optional.of(parcel))
+
+        val response = service.assignZone(1L, ParcelZoneAssignRequest(Zone.B))
+
+        assertEquals(Zone.B, response.zone)
+        verifyNoInteractions(eventPublisher)
+    }
+
+    @Test
+    fun `없는 택배에 구역을 배정하면 NotFound를 던진다`() {
+        `when`(parcelRepository.findById(99L)).thenReturn(Optional.empty())
+
+        assertThrows<ParcelException.NotFound> { service.assignZone(99L, ParcelZoneAssignRequest(Zone.B)) }
+        verifyNoInteractions(eventPublisher)
     }
 
     @Test
