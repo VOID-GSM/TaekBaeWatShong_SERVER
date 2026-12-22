@@ -261,9 +261,11 @@ class ParcelService(
         val parcel = parcelRepository.findById(parcelId)
             .orElseThrow { ParcelException.NotFound("존재하지 않는 택배 ID입니다.") }
 
+        // 같은 구역으로 다시 저장한 경우에는 알림을 다시 보내지 않는다.
+        val zoneChanged = request.zone != parcel.zone
         parcel.updateZone(request.zone)
 
-        if (parcel.status == ParcelStatus.ARRIVED) {
+        if (zoneChanged && parcel.status == ParcelStatus.ARRIVED) {
             eventPublisher.publishEvent(ParcelZoneAssignedEvent(parcel.id))
         }
 
