@@ -45,11 +45,14 @@ class DriverController(
         ApiResponse(responseCode = "201", description = "발급 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "`driverName` 또는 `deliveryCompany`가 비어 있음. 메시지는 Bean Validation 기본 문구다.",
+            description = "`driverName` 또는 `deliveryCompany`가 비어 있거나 255자를 넘음",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
-                    examples = [ExampleObject(value = """{"message": "must not be blank"}""")],
+                    examples = [
+                        ExampleObject(name = "빈 이름", value = """{"message": "택배기사 이름을 입력해 주세요."}"""),
+                        ExampleObject(name = "길이 초과", value = """{"message": "택배기사 이름은 255자 이하로 입력해 주세요."}"""),
+                    ],
                 ),
             ],
         ),
