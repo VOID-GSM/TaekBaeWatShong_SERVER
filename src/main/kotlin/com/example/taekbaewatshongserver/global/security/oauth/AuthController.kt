@@ -44,7 +44,9 @@ class AuthController(
             2. 로그인 성공 시 서버가 사용자 앱의 리다이렉트 주소(`OAUTH2_REDIRECT_URI`)로 `?code={일회용 코드}`를 붙여 이동시킨다. 관리자 계정이면 관리자 앱 주소로 이동한다.
             3. 앱은 받은 `code`로 `GET /auth/token`을 호출해 JWT(`token`)와 refresh token(`refreshToken`)을 받는다.
 
-            로그인에 실패하면 같은 리다이렉트 주소로 `?error={사유}`가 붙어 이동한다.
+            로그인에 실패하면 같은 리다이렉트 주소로 `?error={사유}&errorCode={오류 코드}`가 붙어 이동한다.
+            - `error`는 앱에 그대로 보여줄 수 있는 한국어 안내 문구다. 서버가 의도해서 낸 실패만 사유를 담고, 그 밖의 실패(제공자 응답 오류 등)는 `로그인에 실패했습니다. 잠시 후 다시 시도해주세요`로 통일한다.
+            - `errorCode`는 실패 종류를 구분하는 값이다: `role_required`, `role_mismatch`, `login_type_required`, `local_account`, `inactive_account`, `unsupported_object_type`, `missing_attribute`, `user_info_error`, `not_admin`, `invalid_invite_code`, `apple_admin_only`, `unverified_email`, `invalid_id_token`, `invalid_client_secret`, 그 밖의 실패는 `oauth_failed`.
 
             **파라미터 규칙**
             - `provider=google`이면 `role`(STUDENT 또는 TEACHER)이 필수다. 처음 가입할 때의 역할로 쓰인다.
@@ -115,17 +117,17 @@ class AuthController(
             - 초대 코드는 첫 관리자(부트스트랩 이메일) 계정만 `POST /admin/invite-codes`로 발급할 수 있다.
             - 처음 관리자로 등록할 때만 보낸다. 등록된 뒤에는 코드 없이 로그인한다.
             - 코드 하나는 발급 시 정한 인원(기본 1명, 최대 20명)까지 사용할 수 있고, 24시간 뒤 만료된다.
-            - 시작 단계에서 코드 형식이 틀렸거나, 없거나, 사용 인원이 다 찼거나, 만료됐으면 소셜 로그인 화면으로 가지 않고 바로 관리자 앱 주소로 `?error={사유}`가 붙어 이동한다.
+            - 시작 단계에서 코드 형식이 틀렸거나, 없거나, 사용 인원이 다 찼거나, 만료됐으면 소셜 로그인 화면으로 가지 않고 바로 관리자 앱 주소로 `?error={사유}&errorCode=invalid_invite_code`가 붙어 이동한다.
             - 소셜 로그인 중에 다른 사람이 남은 자리를 먼저 써 버리면 콜백에서 다시 확인해 `?error=`로 실패한다.
 
-            성공·실패 모두 관리자 앱의 리다이렉트 주소(`ADMIN_OAUTH2_REDIRECT_URI`)로 이동한다.
+            성공·실패 모두 관리자 앱의 리다이렉트 주소(`ADMIN_OAUTH2_REDIRECT_URI`)로 이동한다. 실패 시 붙는 `error`·`errorCode`는 `GET /auth/login`과 같다.
         """,
     )
     @ApiResponses(
         ApiResponse(
             responseCode = "302",
             description = "소셜 로그인 화면(`/oauth2/authorization/{provider}`)으로 리다이렉트. " +
-                "`inviteCode` 확인에 실패하면 관리자 앱 주소(`ADMIN_OAUTH2_REDIRECT_URI`)에 `?error={사유}`를 붙여 리다이렉트",
+                "`inviteCode` 확인에 실패하면 관리자 앱 주소(`ADMIN_OAUTH2_REDIRECT_URI`)에 `?error={사유}&errorCode=invalid_invite_code`를 붙여 리다이렉트",
             headers = [Header(name = "Location", description = "이동할 주소", schema = Schema(type = "string", example = "/oauth2/authorization/google"))],
             content = [Content()],
         ),
@@ -161,6 +163,7 @@ class AuthController(
             } catch (e: AdminInviteCodeException) {
                 val targetUrl = UriComponentsBuilder.fromUriString(adminRedirectUri)
                     .queryParam("error", e.message)
+                    .queryParam("errorCode", "invalid_invite_code")
                     .build()
                     .encode()
                     .toUriString()
