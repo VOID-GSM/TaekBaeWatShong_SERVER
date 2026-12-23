@@ -92,10 +92,11 @@ com.example.taekbaewatshongserver
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3001` | CORS·WebSocket 허용 Origin (쉼표로 구분) |
 | `SMART_TAEKBAE_API_KEY` | (비어 있음) | 스마트택배 배송 조회 API 키. **비어 있으면 모든 운송장을 통과시키고 배송 단계도 조회하지 않습니다.** |
 | `PARCEL_TRACKING_CRON` | `0 0 12,18 * * *` | 배송 단계 조회 시각 (매일 12시·18시). 한 번 돌 때마다 도착 전 택배 수만큼 API 사용량을 씁니다. 사용량을 다 쓰면 운송장 검증도 건너뜁니다 |
-| `OPENROUTER_API_KEY` | (비어 있음) | 챗봇이 쓰는 OpenRouter API 키. **비어 있으면 챗봇이 답변 대신 담당자 연결만 안내합니다.** |
-| `CHATBOT_MODEL` | `nvidia/nemotron-3.5-super-vl:free` | 챗봇 모델. function calling을 지원해야 합니다 |
+| `OPENAI_API_KEY` | (비어 있음) | 챗봇이 쓰는 OpenAI API 키(유료). **비어 있으면 챗봇이 답변 대신 담당자 연결만 안내합니다.** |
+| `CHATBOT_MODEL` | `gpt-5-mini` | 챗봇 모델. function calling을 지원해야 합니다. 비추론 모델(`gpt-4.1-mini` 등)로 바꾸면 `CHATBOT_REASONING_EFFORT`를 빈 값으로 두세요 |
+| `CHATBOT_REASONING_EFFORT` | `low` | 추론 모델의 `reasoning_effort`. 비우면 보내지 않습니다 |
 | `CHATBOT_DAILY_LIMIT_PER_USER` | `10` | 학생 한 명이 하루에 챗봇 답변을 받을 수 있는 질문 수 |
-| `CHATBOT_DAILY_GLOBAL_LLM_CALL_LIMIT` | `45` | 서비스 전체가 하루(UTC 자정 초기화)에 OpenRouter로 보내는 요청 수. 실패한 요청과 재시도도 셉니다. 다 쓰면 챗봇이 담당자 연결만 안내합니다. 서버 메모리에서 세므로 재시작하면 0부터 다시 셉니다 |
+| `CHATBOT_DAILY_GLOBAL_LLM_CALL_LIMIT` | `1000` | 서비스 전체가 하루(UTC 자정 초기화)에 OpenAI로 보내는 요청 수로, 유료 키의 하루 비용 상한입니다. 실패한 요청과 재시도도 셉니다. 다 쓰면 챗봇이 담당자 연결만 안내합니다. 서버 메모리에서 세므로 재시작하면 0부터 다시 셉니다 |
 | `UNCLAIMED_REMINDER_CRON` | `0 0 8-20 * * *` | 미수령 재알림 실행 시각 (매일 08~20시 매시 정각). 실행 간격은 24시간 이하여야 단계가 빠지지 않음 |
 | `UNCLAIMED_REMINDER_DAYS` | `1,3,5` | 도착 후 며칠째에 재알림을 보낼지 |
 

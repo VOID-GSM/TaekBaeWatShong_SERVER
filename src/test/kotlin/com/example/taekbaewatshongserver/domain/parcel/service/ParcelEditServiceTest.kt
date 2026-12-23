@@ -2,9 +2,11 @@ package com.example.taekbaewatshongserver.domain.parcel.service
 
 import com.example.taekbaewatshongserver.domain.notification.repository.NotificationRepository
 import com.example.taekbaewatshongserver.domain.parcel.dto.request.ParcelAliasUpdateRequest
+import com.example.taekbaewatshongserver.domain.parcel.entity.DeliveryStage
 import com.example.taekbaewatshongserver.domain.parcel.entity.InvoiceNumber
 import com.example.taekbaewatshongserver.domain.parcel.entity.Parcel
 import com.example.taekbaewatshongserver.domain.parcel.entity.ParcelStatus
+import com.example.taekbaewatshongserver.domain.parcel.entity.Zone
 import com.example.taekbaewatshongserver.domain.parcel.repository.ParcelRepository
 import com.example.taekbaewatshongserver.domain.report.repository.ReportRepository
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
@@ -54,6 +56,36 @@ class ParcelEditServiceTest {
     }
 
     @Test
+    fun `택배사 배송 완료로만 도착하고 스캔 전인 내 택배도 알림을 먼저 지우고 삭제한다`() {
+        val parcel = parcel(1L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
+        `when`(parcelRepository.findByIdForUpdate(1L)).thenReturn(parcel)
+
+        service.deleteParcel(owner, 1L)
+
+        val order = inOrder(notificationRepository, parcelRepository)
+        order.verify(notificationRepository).deleteAllByParcel(parcel)
+        order.verify(parcelRepository).delete(parcel)
+    }
+
+    @Test
+    fun `택배사 배송 완료 후 키오스크에서 스캔한 택배와 분실 신고가 있는 스캔 전 택배는 삭제하지 않는다`() {
+        val scanned = parcel(1L, ParcelStatus.PENDING).apply {
+            updateDeliveryStage(DeliveryStage.DELIVERED)
+            confirmArrivalByScan(Zone.A)
+        }
+        `when`(parcelRepository.findByIdForUpdate(1L)).thenReturn(scanned)
+        assertThrows<ParcelException.InvalidStatus> { service.deleteParcel(owner, 1L) }
+
+        val reported = parcel(2L, ParcelStatus.PENDING).apply { updateDeliveryStage(DeliveryStage.DELIVERED) }
+        `when`(parcelRepository.findByIdForUpdate(2L)).thenReturn(reported)
+        `when`(reportRepository.existsByParcel(reported)).thenReturn(true)
+        assertThrows<ParcelException.InvalidStatus> { service.deleteParcel(owner, 2L) }
+
+        verifyNoInteractions(notificationRepository)
+        verify(parcelRepository, never()).delete(any(Parcel::class.java))
+    }
+
+    @Test
     fun `없는 택배 삭제는 404, 남의 택배 삭제는 403이고 아무것도 지우지 않는다`() {
         `when`(parcelRepository.findByIdForUpdate(1L)).thenReturn(parcel(1L, ParcelStatus.PENDING))
 
@@ -65,7 +97,7 @@ class ParcelEditServiceTest {
     }
 
     @Test
-    fun `도착했거나 수령한 택배와 분실 신고가 있는 택배는 삭제하지 않는다`() {
+    fun `스캔으로 도착했거나 수령한 택배와 분실 신고가 있는 택배는 삭제하지 않는다`() {
         listOf(ParcelStatus.ARRIVED, ParcelStatus.CLAIMED).forEach { status ->
             `when`(parcelRepository.findByIdForUpdate(1L)).thenReturn(parcel(1L, status))
             assertThrows<ParcelException.InvalidStatus> { service.deleteParcel(owner, 1L) }

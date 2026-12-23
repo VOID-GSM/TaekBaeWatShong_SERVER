@@ -2,7 +2,7 @@ package com.example.taekbaewatshongserver.domain.chatbot.service
 
 import com.example.taekbaewatshongserver.domain.chatbot.entity.ChatbotFallbackReason
 
-/** OpenAI Chat Completions 호환 LLM 호출. 구현은 [OpenRouterLlmClient] 하나다. */
+/** OpenAI Chat Completions 호환 LLM 호출. 구현은 [OpenAiLlmClient] 하나다. */
 interface LlmClient {
     /** 절대 예외를 던지지 않는다. 모든 실패는 [LlmResult.Failure]로 돌려준다. */
     fun complete(request: LlmRequest): LlmResult

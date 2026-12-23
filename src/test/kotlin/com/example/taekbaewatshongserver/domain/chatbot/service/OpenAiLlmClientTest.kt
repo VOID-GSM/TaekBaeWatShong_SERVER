@@ -25,8 +25,8 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.assertEquals
 
-/** 실제 네트워크 호출 없이 MockRestServiceServer로 OpenRouter 응답을 흉내 낸다. */
-class OpenRouterLlmClientTest {
+/** 실제 네트워크 호출 없이 MockRestServiceServer로 OpenAI 응답을 흉내 낸다. */
+class OpenAiLlmClientTest {
 
     private class MutableClock(var now: Instant = Instant.parse("2026-12-15T00:00:00Z")) : Clock() {
         override fun instant(): Instant = now
@@ -40,14 +40,14 @@ class OpenRouterLlmClientTest {
     private val clock = MutableClock()
     private val builder = RestClient.builder()
     private val server = MockRestServiceServer.bindTo(builder).build()
-    private val endpoint = "https://openrouter.test/api/v1/chat/completions"
+    private val endpoint = "https://openai.test/api/v1/chat/completions"
 
-    private fun client(apiKey: String = "test-key", dailyGlobalLimit: Int = 45): OpenRouterLlmClient {
+    private fun client(apiKey: String = "test-key", dailyGlobalLimit: Int = 45): OpenAiLlmClient {
         val properties = ChatbotProperties(
-            llm = ChatbotProperties.Llm(apiKey = apiKey, model = "nvidia/nemotron-3.5-super-vl:free", baseUrl = "https://openrouter.test/api/v1/"),
+            llm = ChatbotProperties.Llm(apiKey = apiKey, model = "gpt-5-mini", baseUrl = "https://openai.test/api/v1/"),
             dailyGlobalLlmCallLimit = dailyGlobalLimit,
         )
-        return OpenRouterLlmClient(
+        return OpenAiLlmClient(
             properties = properties,
             objectMapper = objectMapper,
             restClient = builder.build(),
@@ -83,12 +83,13 @@ class OpenRouterLlmClientTest {
         server.expect(requestTo(endpoint))
             .andExpect(method(HttpMethod.POST))
             .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-key"))
-            .andExpect(jsonPath("$.model").value("nvidia/nemotron-3.5-super-vl:free"))
+            .andExpect(jsonPath("$.model").value("gpt-5-mini"))
             .andExpect(jsonPath("$.tool_choice").value("auto"))
-            .andExpect(jsonPath("$.max_tokens").value(2000))
-            .andExpect(jsonPath("$.reasoning.effort").value("low"))
-            .andExpect(jsonPath("$.reasoning.exclude").value(true))
-            .andExpect(jsonPath("$.temperature").value(0.3))
+            .andExpect(jsonPath("$.max_completion_tokens").value(2000))
+            .andExpect(jsonPath("$.max_tokens").doesNotExist())
+            .andExpect(jsonPath("$.reasoning_effort").value("low"))
+            .andExpect(jsonPath("$.reasoning").doesNotExist())
+            .andExpect(jsonPath("$.temperature").doesNotExist())
             .andExpect(jsonPath("$.tools[0].type").value("function"))
             .andExpect(jsonPath("$.tools[0].function.name").value("get_my_parcels"))
             .andExpect(jsonPath("$.messages[0].role").value("system"))
@@ -109,11 +110,11 @@ class OpenRouterLlmClientTest {
     }
 
     @Test
-    fun `추론 강도를 비우면 reasoning을 보내지 않는다`() {
+    fun `추론 강도를 비우면 reasoning_effort를 보내지 않는다`() {
         val properties = ChatbotProperties(
-            llm = ChatbotProperties.Llm(apiKey = "test-key", baseUrl = "https://openrouter.test/api/v1/", reasoningEffort = ""),
+            llm = ChatbotProperties.Llm(apiKey = "test-key", baseUrl = "https://openai.test/api/v1/", reasoningEffort = ""),
         )
-        val noReasoning = OpenRouterLlmClient(
+        val noReasoning = OpenAiLlmClient(
             properties = properties,
             objectMapper = objectMapper,
             restClient = builder.build(),
@@ -121,10 +122,31 @@ class OpenRouterLlmClientTest {
             dailyLlmCallBudget = ChatbotDailyLlmCallBudget(properties, clock),
         )
         server.expect(requestTo(endpoint))
-            .andExpect(jsonPath("$.reasoning").doesNotExist())
+            .andExpect(jsonPath("$.reasoning_effort").doesNotExist())
             .andRespond(withSuccess(contentResponse("답"), MediaType.APPLICATION_JSON))
 
         noReasoning.complete(request)
+
+        server.verify()
+    }
+
+    @Test
+    fun `temperature를 설정하면 보낸다`() {
+        val properties = ChatbotProperties(
+            llm = ChatbotProperties.Llm(apiKey = "test-key", baseUrl = "https://openai.test/api/v1/", temperature = 0.3, reasoningEffort = ""),
+        )
+        val withTemperature = OpenAiLlmClient(
+            properties = properties,
+            objectMapper = objectMapper,
+            restClient = builder.build(),
+            clock = clock,
+            dailyLlmCallBudget = ChatbotDailyLlmCallBudget(properties, clock),
+        )
+        server.expect(requestTo(endpoint))
+            .andExpect(jsonPath("$.temperature").value(0.3))
+            .andRespond(withSuccess(contentResponse("답"), MediaType.APPLICATION_JSON))
+
+        withTemperature.complete(request)
 
         server.verify()
     }

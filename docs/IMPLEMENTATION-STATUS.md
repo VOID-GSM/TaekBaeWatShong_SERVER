@@ -41,7 +41,7 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | GET | `/parcel/delegate/candidates` | STUDENT, TEACHER, ADMIN STAFF only (not DRIVER, untyped ADMIN, KIOSK) | search people by `?keyword=` to delegate pickup to |
 | GET | `/parcel/delegated` | STUDENT, TEACHER, ADMIN (not KIOSK) | uncollected parcels others delegated to me |
 | PATCH | `/parcel/{parcelId}` | STUDENT, TEACHER, ADMIN (not KIOSK) + owner | change the alias only; invoice number and carrier are fixed (delete and re-register) |
-| DELETE | `/parcel/{parcelId}` | STUDENT, TEACHER, ADMIN (not KIOSK) + owner | delete a mistaken registration — PENDING only, refused (409) when a lost report exists; deletes the parcel's notifications first |
+| DELETE | `/parcel/{parcelId}` | STUDENT, TEACHER, ADMIN (not KIOSK) + owner | delete a mistaken registration — PENDING, or ARRIVED via the carrier only and not yet scanned or zoned (`isAwaitingScan && zone == null`, #156); an ARRIVED parcel that was scanned or zoned is 409, as is any picked-up parcel (a PENDING parcel stays deletable even with a zone), and so is a parcel with a lost report; deletes the parcel's notifications first |
 | PATCH / DELETE | `/parcel/{parcelId}/delegate` | parcel owner | set / clear the one delegate who may pick it up |
 | DELETE | `/parcel/{parcelId}/delegate/me` | the delegate | decline a delegation |
 | GET | `/api/users/me` | authenticated | current user |
@@ -61,7 +61,7 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | Google OAuth login | **DONE** | separate client/admin redirect URIs already configured |
 | Signup: student vs. teacher choice | **PARTIAL** | `role` is passed on `/auth/login?role=`, but no name/number collection step |
 | Signup: student number (학번) | **PARTIAL** | `User.studentNumber` (nullable) is filled by DataGSM login and by email signup, where a STUDENT must send 4 digits. Google login collects none, so a student who signed up with Google has no number |
-| Register parcel (invoice + carrier + optional alias) | **DONE** | `POST /parcel`; alias falls back to `user.name`. An invoice the carrier already reports as delivered (a parcel registered after it reached the school) is accepted in the same state the tracking scheduler gives a carrier-arrived parcel — ARRIVED, `arrivalSource = CARRIER`, awaiting its first scan — and also gets the `ARRIVED` notification (#133) |
+| Register parcel (invoice + carrier + optional alias) | **DONE** | `POST /parcel`; alias falls back to `user.name`. An invoice the carrier already reports as delivered (a parcel registered after it reached the school) is accepted in the same state the tracking scheduler gives a carrier-arrived parcel — ARRIVED, `arrivalSource = CARRIER`, awaiting its first scan — and also gets the `ARRIVED` notification (#133). Until its first kiosk scan or a zone assignment the owner can still delete it, so an invoice already delivered elsewhere (e.g. to home) can be removed (#156) |
 | My parcel list | **DONE** | `GET /parcel/me` |
 | — invoice number | **DONE** | |
 | — arrival state + `arrivedAt` | **DONE** | count-up is rendered client-side from `arrivedAt` |

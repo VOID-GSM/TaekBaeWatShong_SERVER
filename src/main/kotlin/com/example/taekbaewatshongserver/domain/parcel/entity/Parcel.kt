@@ -148,10 +148,15 @@ class Parcel(
         this.alias = newAlias
     }
 
-    /** 잘못 등록한 택배를 지우는 용도라, 도착 처리되기 전(PENDING)이 아니면 거부한다. */
+    /**
+     * 잘못 등록한 택배를 지우는 용도라, 실물이 학교 보관함에 들어오기 전인 택배만 허락한다.
+     * 도착 대기(PENDING)이거나, 택배사 배송 완료로만 도착 처리되고 키오스크 첫 스캔·구역 배정을 거치지 않은 택배다.
+     * 집으로 배송된 운송장을 잘못 등록하면 등록하자마자 ARRIVED가 되므로 이 경우도 지울 수 있어야 한다.
+     */
     fun checkDeletable() {
-        if (this.status != ParcelStatus.PENDING) {
-            throw ParcelException.InvalidStatus("도착 대기(PENDING) 상태의 택배만 삭제할 수 있습니다. (현재 상태: ${this.status})")
+        val beforeFirstScan = isAwaitingScan && zone == null
+        if (this.status != ParcelStatus.PENDING && !beforeFirstScan) {
+            throw ParcelException.InvalidStatus("도착 대기 중이거나 키오스크에서 아직 스캔하지 않은 택배만 삭제할 수 있습니다. (현재 상태: ${this.status})")
         }
     }
 

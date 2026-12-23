@@ -45,7 +45,6 @@ import org.springframework.security.access.AccessDeniedException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
 import java.time.LocalDateTime
-import java.util.Optional
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -601,7 +600,7 @@ class ParcelServiceTest {
     @Test
     fun `도착한 택배를 다른 구역으로 옮기면 구역 배정을 한 번 알린다`() {
         val parcel = parcel(1L, ParcelStatus.ARRIVED, LocalDateTime.now())
-        `when`(parcelRepository.findById(1L)).thenReturn(Optional.of(parcel))
+        `when`(parcelRepository.findByIdForUpdate(1L)).thenReturn(parcel)
 
         val response = service.assignZone(1L, ParcelZoneAssignRequest(Zone.B))
 
@@ -614,7 +613,7 @@ class ParcelServiceTest {
     @Test
     fun `도착한 택배를 같은 구역으로 다시 배정하면 알리지 않는다`() {
         val parcel = parcel(1L, ParcelStatus.ARRIVED, LocalDateTime.now())
-        `when`(parcelRepository.findById(1L)).thenReturn(Optional.of(parcel))
+        `when`(parcelRepository.findByIdForUpdate(1L)).thenReturn(parcel)
 
         val response = service.assignZone(1L, ParcelZoneAssignRequest(Zone.A))
 
@@ -625,7 +624,7 @@ class ParcelServiceTest {
     @Test
     fun `도착 전 택배는 구역이 바뀌어도 알리지 않는다`() {
         val parcel = parcel(1L, ParcelStatus.PENDING)
-        `when`(parcelRepository.findById(1L)).thenReturn(Optional.of(parcel))
+        `when`(parcelRepository.findByIdForUpdate(1L)).thenReturn(parcel)
 
         val response = service.assignZone(1L, ParcelZoneAssignRequest(Zone.B))
 
@@ -635,7 +634,7 @@ class ParcelServiceTest {
 
     @Test
     fun `없는 택배에 구역을 배정하면 NotFound를 던진다`() {
-        `when`(parcelRepository.findById(99L)).thenReturn(Optional.empty())
+        `when`(parcelRepository.findByIdForUpdate(99L)).thenReturn(null)
 
         assertThrows<ParcelException.NotFound> { service.assignZone(99L, ParcelZoneAssignRequest(Zone.B)) }
         verifyNoInteractions(eventPublisher)

@@ -268,8 +268,9 @@ class ParcelService(
 
     @Transactional
     fun assignZone(parcelId: Long, request: ParcelZoneAssignRequest): ParcelZoneAssignResponse {
-        val parcel = parcelRepository.findById(parcelId)
-            .orElseThrow { ParcelException.NotFound("존재하지 않는 택배 ID입니다.") }
+        // 삭제와 겹치면 이미 지워진 행을 갱신하다 실패하므로, 삭제와 같은 행 잠금을 잡는다.
+        val parcel = parcelRepository.findByIdForUpdate(parcelId)
+            ?: throw ParcelException.NotFound("존재하지 않는 택배 ID입니다.")
 
         // 같은 구역으로 다시 저장한 경우에는 알림을 다시 보내지 않는다.
         val zoneChanged = request.zone != parcel.zone

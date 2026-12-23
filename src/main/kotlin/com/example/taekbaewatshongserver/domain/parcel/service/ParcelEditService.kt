@@ -53,7 +53,7 @@ class ParcelEditService(
             throw ParcelException.InvalidStatus("분실 신고가 접수된 택배는 삭제할 수 없습니다.")
         }
 
-        // 등록 알림 등이 택배를 가리키므로 먼저 지워야 외래 키에 걸리지 않는다.
+        // 등록·도착 알림, 재알림 단계, 대리 수령인 지정 알림이 택배를 가리키므로 먼저 지워야 외래 키에 걸리지 않는다.
         notificationRepository.deleteAllByParcel(parcel)
         parcelRepository.delete(parcel)
     }

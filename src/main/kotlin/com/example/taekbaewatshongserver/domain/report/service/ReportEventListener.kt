@@ -6,6 +6,7 @@ import com.example.taekbaewatshongserver.domain.report.repository.ReportReposito
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
+import com.example.taekbaewatshongserver.global.security.AdminBootstrap
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Component
@@ -19,6 +20,7 @@ class ReportEventListener(
     private val reportRepository: ReportRepository,
     private val notificationService: NotificationService,
     private val userRepository: UserRepository,
+    private val adminBootstrap: AdminBootstrap,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -55,6 +57,7 @@ class ReportEventListener(
 
     /**
      * 새 분실 신고를 탈퇴하지 않은 학생생활안전부 관리자 모두에게 알린다. 택배기사·키오스크 계정은 adminType이 달라 빠진다.
+     * VOID 팀 계정도 STAFF지만 학생생활안전부가 아니어서 신고를 조회할 수 없으므로 뺀다.
      * 신고자가 학생생활안전부 관리자 본인이면 자기 신고 알림은 받지 않는다.
      */
     @Async
@@ -68,6 +71,7 @@ class ReportEventListener(
         }
         val reporterId = report.reporter.id
         val recipients = userRepository.findAllByRoleAndAdminTypeAndWithdrawnAtIsNullOrderByIdAsc(Role.ADMIN, AdminType.STAFF)
+            .filterNot(adminBootstrap::isVoidTeam)
             .filter { it.id != reporterId }
 
         recipients.forEach { admin ->
