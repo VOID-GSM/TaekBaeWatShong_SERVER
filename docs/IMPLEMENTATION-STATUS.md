@@ -51,7 +51,9 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | GET | `/auth/token?code=` | public | exchange one-time code for JWT + refresh token |
 | POST | `/auth/refresh` | public | rotate refresh token, issue new JWT (30일 슬라이딩, 30초 유예, 재사용 시 family 폐기) |
 | POST | `/auth/logout` | public | revoke the refresh token family (always 204) |
-| POST | `/auth/email/{signup,login}` | public | email/password auth |
+| POST | `/auth/email/verification` | public | send a 6-digit signup code by mail (valid 5 min, one send per email per minute; 409 if the email is already registered, 503 if mail is not configured) |
+| POST | `/auth/email/verification/confirm` | public | confirm the code (5 wrong tries burn it) → 204; signup must follow within 30 min |
+| POST | `/auth/email/{signup,login}` | public | email/password auth; signup requires a confirmed email verification |
 | POST | `/auth/email/admin/{signup,login}` | public | email/password auth (admin) |
 
 ## Client
@@ -112,7 +114,7 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | Driver session and bulk arrival with the driver recorded | **DONE** | `POST /parcel/kiosk/driver/scan`, `PATCH /parcel/kiosk/arrive` (#108, #109). Earlier arrivals and the single scan leave `arrivedByDriver` null |
 | Pickup session and bulk pickup | **DONE** | `POST /parcel/kiosk/claimer/scan`, `GET /parcel/kiosk/claimable`, `PATCH /parcel/kiosk/claim` (#110) |
 | Kiosk account list and deactivation | **DONE** | `GET /admin/kiosks`, `DELETE /admin/kiosks/{userId}` (#111) |
-| Email-signup account cleanup | **DONE** | `GET /admin/local-accounts`, `DELETE /admin/local-accounts/{userId}` — email signup does not verify ownership, so a STAFF admin can clear a LOCAL account that blocks the social login of the same address (#144). No email verification |
+| Email-signup account cleanup | **DONE** | `GET /admin/local-accounts`, `DELETE /admin/local-accounts/{userId}` — email signup does not verify ownership, so a STAFF admin can clear a LOCAL account that blocks the social login of the same address (#144). Student/teacher email signup now verifies ownership with a mailed code; admin email signup still does not |
 | Expired or missing token on any API | **DONE** | 401 `{ "message" }` instead of a 302 to `/login`; the OAuth login start and callback still redirect (#105) |
 
 ## What blocks what
