@@ -22,16 +22,16 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * OpenRouter Chat Completions 클라이언트.
- * https://openrouter.ai/docs/api-reference/chat-completion
+ * OpenAI Chat Completions 클라이언트.
+ * https://platform.openai.com/docs/api-reference/chat/create
  *
- * 무료 모델의 하루 호출 한도는 서비스 전체가 함께 쓰므로 여기서는 재시도하지 않는다. 5xx만 retryable로 표시하고, 다시 부를지는 [ChatbotService]가 정한다.
+ * 유료 키 하나를 서비스 전체가 함께 쓰므로 여기서는 재시도하지 않는다. 5xx만 retryable로 표시하고, 다시 부를지는 [ChatbotService]가 정한다.
  * 429를 받으면 쿨다운 동안 요청을 보내지 않는다 (메모리 상태라 서버 인스턴스마다 따로 센다).
  * 실제로 요청을 보내기 직전에 [ChatbotDailyLlmCallBudget]에서 자리를 얻고, 서비스 전체의 하루 한도를 다 썼으면 보내지 않고 RATE_LIMITED다.
  * 요청·응답 본문은 학생 질문과 택배 정보가 들어 있어 로그에 남기지 않는다.
  */
 @Component
-class OpenRouterLlmClient internal constructor(
+class OpenAiLlmClient internal constructor(
     private val properties: ChatbotProperties,
     private val objectMapper: ObjectMapper,
     private val restClient: RestClient,
@@ -54,7 +54,7 @@ class OpenRouterLlmClient internal constructor(
 
     init {
         if (!llm.isConfigured) {
-            log.warn("[챗봇] OPENROUTER_API_KEY가 없어 챗봇이 담당자 연결 안내로만 동작합니다.")
+            log.warn("[챗봇] OPENAI_API_KEY가 없어 챗봇이 담당자 연결 안내로만 동작합니다.")
         }
     }
 
@@ -133,12 +133,12 @@ class OpenRouterLlmClient internal constructor(
             return invalid()
         }
         val response = try {
-            objectMapper.readValue(responseBody, OpenRouterChatResponse::class.java)
+            objectMapper.readValue(responseBody, OpenAiChatResponse::class.java)
         } catch (e: Exception) {
             return invalid()
         }
         if (response.error != null) {
-            // OpenRouter는 HTTP 200 본문에 오류를 담아 보내기도 한다.
+            // OpenAI 호환 게이트웨이 중에는 HTTP 200 본문에 오류를 담아 보내는 곳이 있다.
             if (response.error["code"]?.toString() == HttpStatus.TOO_MANY_REQUESTS.value().toString()) {
                 startCooldown(retryAfter = null)
                 return LlmResult.Failure(ChatbotFallbackReason.RATE_LIMITED, llmCalled = true)
@@ -158,11 +158,11 @@ class OpenRouterLlmClient internal constructor(
 
     private fun invalid() = LlmResult.Failure(ChatbotFallbackReason.INVALID_RESPONSE, llmCalled = true)
 
-    private fun toWire(request: LlmRequest): OpenRouterChatRequest = OpenRouterChatRequest(
+    private fun toWire(request: LlmRequest): OpenAiChatRequest = OpenAiChatRequest(
         model = llm.model,
         messages = request.messages.map { it.toWire() },
         tools = request.tools.takeIf { it.isNotEmpty() }?.map {
-            OpenRouterTool(function = OpenRouterFunctionDefinition(it.name, it.description, it.parametersJsonSchema))
+            OpenAiTool(function = OpenAiFunctionDefinition(it.name, it.description, it.parametersJsonSchema))
         },
         toolChoice = when {
             request.tools.isEmpty() -> null
@@ -170,22 +170,21 @@ class OpenRouterLlmClient internal constructor(
             else -> "none"
         },
         temperature = llm.temperature,
-        maxTokens = llm.maxTokens,
-        // 생각한 내용은 쓰지 않으므로 응답에서 뺀다.
-        reasoning = llm.reasoningEffort.takeIf { it.isNotBlank() }?.let { mapOf("effort" to it, "exclude" to true) },
+        maxCompletionTokens = llm.maxTokens,
+        reasoningEffort = llm.reasoningEffort.takeIf { it.isNotBlank() },
     )
 
-    private fun LlmMessage.toWire(): OpenRouterMessage = when (this) {
-        is LlmMessage.System -> OpenRouterMessage(role = "system", content = content)
-        is LlmMessage.User -> OpenRouterMessage(role = "user", content = content)
-        is LlmMessage.Assistant -> OpenRouterMessage(
+    private fun LlmMessage.toWire(): OpenAiMessage = when (this) {
+        is LlmMessage.System -> OpenAiMessage(role = "system", content = content)
+        is LlmMessage.User -> OpenAiMessage(role = "user", content = content)
+        is LlmMessage.Assistant -> OpenAiMessage(
             role = "assistant",
             content = content,
             toolCalls = toolCalls.takeIf { it.isNotEmpty() }?.map {
-                OpenRouterToolCall(id = it.id, function = OpenRouterFunctionCall(it.name, it.argumentsJson))
+                OpenAiToolCall(id = it.id, function = OpenAiFunctionCall(it.name, it.argumentsJson))
             },
         )
-        is LlmMessage.Tool -> OpenRouterMessage(role = "tool", content = content, toolCallId = toolCallId)
+        is LlmMessage.Tool -> OpenAiMessage(role = "tool", content = content, toolCallId = toolCallId)
     }
 
     companion object {
@@ -206,52 +205,54 @@ class OpenRouterLlmClient internal constructor(
 // 이 프로젝트에는 Jackson naming strategy가 없으므로 snake_case 필드는 반드시 @JsonProperty로 이름을 지정한다.
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
-data class OpenRouterChatRequest(
+data class OpenAiChatRequest(
     val model: String,
-    val messages: List<OpenRouterMessage>,
-    val tools: List<OpenRouterTool>? = null,
+    val messages: List<OpenAiMessage>,
+    val tools: List<OpenAiTool>? = null,
     @JsonProperty("tool_choice")
     val toolChoice: String? = null,
     val temperature: Double? = null,
-    @JsonProperty("max_tokens")
-    val maxTokens: Int? = null,
-    val reasoning: Map<String, Any>? = null,
+    // 추론 모델은 max_tokens를 받지 않으므로 max_completion_tokens로 보낸다.
+    @JsonProperty("max_completion_tokens")
+    val maxCompletionTokens: Int? = null,
+    @JsonProperty("reasoning_effort")
+    val reasoningEffort: String? = null,
 )
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
-data class OpenRouterMessage(
+data class OpenAiMessage(
     val role: String,
     val content: String? = null,
     @JsonProperty("tool_calls")
-    val toolCalls: List<OpenRouterToolCall>? = null,
+    val toolCalls: List<OpenAiToolCall>? = null,
     @JsonProperty("tool_call_id")
     val toolCallId: String? = null,
 )
 
-data class OpenRouterTool(
+data class OpenAiTool(
     val type: String = "function",
-    val function: OpenRouterFunctionDefinition,
+    val function: OpenAiFunctionDefinition,
 )
 
-data class OpenRouterFunctionDefinition(
+data class OpenAiFunctionDefinition(
     val name: String,
     val description: String,
     val parameters: Map<String, Any>,
 )
 
-data class OpenRouterToolCall(
+data class OpenAiToolCall(
     val id: String,
     val type: String = "function",
-    val function: OpenRouterFunctionCall,
+    val function: OpenAiFunctionCall,
 )
 
-data class OpenRouterFunctionCall(
+data class OpenAiFunctionCall(
     val name: String,
     val arguments: String,
 )
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-data class OpenRouterChatResponse(
+data class OpenAiChatResponse(
     val choices: List<Choice>? = null,
     val error: Map<String, Any?>? = null,
 ) {
