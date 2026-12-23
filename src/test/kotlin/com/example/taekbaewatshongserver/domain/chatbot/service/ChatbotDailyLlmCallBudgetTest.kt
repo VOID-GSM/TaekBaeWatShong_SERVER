@@ -21,10 +21,10 @@ class ChatbotDailyLlmCallBudgetTest {
     private fun budget(limit: Int) = ChatbotDailyLlmCallBudget(ChatbotProperties(dailyGlobalLlmCallLimit = limit), clock)
 
     @Test
-    fun `기본 한도는 OpenRouter 무료 한도 50회보다 작은 45회다`() {
+    fun `기본 한도는 하루 1000회다`() {
         val budget = ChatbotDailyLlmCallBudget(ChatbotProperties(), clock)
 
-        repeat(45) { assertTrue(budget.tryAcquire()) }
+        repeat(1000) { assertTrue(budget.tryAcquire()) }
         assertFalse(budget.tryAcquire())
     }
 

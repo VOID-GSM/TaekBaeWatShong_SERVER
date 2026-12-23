@@ -271,18 +271,18 @@ class ChatbotServiceTest {
     @Test
     fun `다시 부른 요청도 서비스 전체 하루 호출 한도에 들어가고 한도를 다 쓰면 LLM을 부르지 않는다`() {
         val properties = ChatbotProperties(
-            llm = ChatbotProperties.Llm(apiKey = "key", baseUrl = "https://openrouter.test/api/v1"),
+            llm = ChatbotProperties.Llm(apiKey = "key", baseUrl = "https://openai.test/api/v1"),
             dailyGlobalLlmCallLimit = 3,
         )
         val clock = Clock.fixed(Instant.parse("2026-12-15T09:00:00Z"), ZoneOffset.UTC)
         val builder = RestClient.builder()
         val server = MockRestServiceServer.bindTo(builder).build()
-        val endpoint = "https://openrouter.test/api/v1/chat/completions"
+        val endpoint = "https://openai.test/api/v1/chat/completions"
         server.expect(ExpectedCount.times(2), requestTo(endpoint)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE))
         server.expect(ExpectedCount.once(), requestTo(endpoint)).andRespond(
             withSuccess("""{"choices":[{"message":{"role":"assistant","content":"답"}}]}""", MediaType.APPLICATION_JSON),
         )
-        val realClient = OpenRouterLlmClient(properties, objectMapper, builder.build(), clock, ChatbotDailyLlmCallBudget(properties, clock))
+        val realClient = OpenAiLlmClient(properties, objectMapper, builder.build(), clock, ChatbotDailyLlmCallBudget(properties, clock))
         val service = ChatbotService(
             chatbotSessionStore = ChatbotSessionStore(sessionRepository, messageRepository, userRepository, properties),
             boundedLlmCaller = BoundedLlmCaller(realClient, properties),

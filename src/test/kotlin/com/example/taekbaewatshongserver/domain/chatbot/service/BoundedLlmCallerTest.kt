@@ -38,7 +38,7 @@ class BoundedLlmCallerTest {
         maxConcurrentLlmCalls = maxConcurrent,
     )
 
-    private fun client(properties: ChatbotProperties) = OpenRouterLlmClient(
+    private fun client(properties: ChatbotProperties) = OpenAiLlmClient(
         properties,
         Jackson2ObjectMapperBuilder.json().build<ObjectMapper>(),
         ChatbotDailyLlmCallBudget(properties),
