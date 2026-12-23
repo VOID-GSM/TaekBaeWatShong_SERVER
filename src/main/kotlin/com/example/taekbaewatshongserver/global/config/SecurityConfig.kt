@@ -62,6 +62,8 @@ class SecurityConfig(
                     "/auth/token",
                     "/auth/refresh",
                     "/auth/logout",
+                    "/auth/email/verification",
+                    "/auth/email/verification/confirm",
                     "/auth/email/signup",
                     "/auth/email/login",
                     "/auth/email/admin/signup",
