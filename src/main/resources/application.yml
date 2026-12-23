@@ -26,6 +26,20 @@ spring:
       max-file-size: 2MB
       max-request-size: 3MB
 
+  # 회원가입 인증번호 메일. 기본값은 Gmail SMTP이고, MAIL_PASSWORD에는 Google 계정 비밀번호가 아니라 앱 비밀번호를 넣는다.
+  # MAIL_USERNAME이 비어 있으면 앱은 뜨지만 인증번호 발송 요청이 503으로 거절된다.
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": true
+      "[mail.smtp.starttls.enable]": true
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+
   security:
     oauth2:
       client:
@@ -84,6 +98,9 @@ app:
   admin:
     # 첫 관리자 부트스트랩용 고정값. 소셜(Google/DataGSM) 관리자 로그인에만 적용되고, 이메일 가입·로그인에는 적용되지 않는다.
     bootstrap-email: teamvoid0107@gmail.com
+  mail:
+    # 인증번호 메일의 보낸 사람. Gmail SMTP는 로그인한 계정 주소만 허용하므로 보통 MAIL_USERNAME과 같다.
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}
 
 smart-taekbae:
   # 비어 있으면 운송장 검증과 배송 단계 조회를 하지 않는다(앱 기동은 실패하지 않음).
