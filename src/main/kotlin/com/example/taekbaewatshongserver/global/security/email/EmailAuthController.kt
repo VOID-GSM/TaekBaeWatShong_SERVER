@@ -42,18 +42,19 @@ class EmailAuthController(
         description = """
             이메일·비밀번호로 학생 또는 선생님 계정을 만들고 바로 액세스 토큰(JWT)과 refresh token을 발급한다.
 
+            - **이메일 인증이 먼저 필요하다.** `POST /auth/email/verification`으로 인증번호를 받고 `POST /auth/email/verification/confirm`으로 확인한 뒤 30분 안에 가입해야 한다. 가입에 성공하면 인증 기록은 사라진다.
             - `role`은 STUDENT 또는 TEACHER만 가능하다.
-            - STUDENT는 `studentNumber`(4자리 숫자)가 필수다. TEACHER가 보낸 `studentNumber`는 저장되지 않는다.
+            - STUDENT는 `studentNumber`(4자리 숫자)가 필수다. TEACHER는 보내지 않아도 되고, 보내도 저장되지 않는다.
             - 비밀번호는 8자 이상, UTF-8 기준 72바이트 이하여야 한다.
-            - 에러 응답에는 사유 문구가 담기지 않으므로 클라이언트에서 같은 조건을 먼저 검사하는 것을 권장한다.
+            - 입력값 검증 오류 응답에는 사유 문구가 담기지 않으므로 클라이언트에서 같은 조건을 먼저 검사하는 것을 권장한다. 이메일 인증 오류만 `message`가 있다.
         """,
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "가입 성공. 액세스 토큰(JWT)과 refresh token을 반환한다."),
         ApiResponse(
             responseCode = "400",
-            description = "이메일 형식 오류 / 이메일이 255자를 넘음 / 비밀번호 길이 오류 / 이름이 비어 있거나 255자를 넘음 / 학번이 4자리 숫자가 아님 / `role`이 STUDENT·TEACHER가 아님",
-            content = [Content(schema = Schema(implementation = DefaultErrorResponse::class))],
+            description = "이메일 형식 오류 / 이메일이 255자를 넘음 / 비밀번호 길이 오류 / 이름이 비어 있거나 255자를 넘음 / 학번이 4자리 숫자가 아님 / `role`이 STUDENT·TEACHER가 아님 (`DefaultErrorResponse`) · 이메일 인증을 하지 않았거나 인증 후 30분이 지남 (`ErrorResponse`)",
+            content = [Content(schema = Schema(oneOf = [ErrorResponse::class, DefaultErrorResponse::class]))],
         ),
         ApiResponse(
             responseCode = "409",

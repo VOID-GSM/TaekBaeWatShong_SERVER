@@ -24,13 +24,16 @@ class EmailAuthService(
     private val passwordEncoder: PasswordEncoder,
     private val refreshTokenService: RefreshTokenService,
     private val adminInviteCodeService: AdminInviteCodeService,
+    private val emailVerificationService: EmailVerificationService,
 ) {
 
+    // 인증 기록 삭제와 계정 저장이 한 트랜잭션이라, 저장이 실패(409)하면 인증 기록도 남아 다시 가입할 수 있다.
     @Transactional
     fun signUp(request: SignUpRequest): TokenResponse {
         if (request.role != Role.STUDENT && request.role != Role.TEACHER) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "role은 STUDENT 또는 TEACHER만 선택할 수 있습니다")
         }
+        emailVerificationService.consumeForSignUp(request.email)
         return createLocalUser(
             email = request.email,
             password = request.password,
