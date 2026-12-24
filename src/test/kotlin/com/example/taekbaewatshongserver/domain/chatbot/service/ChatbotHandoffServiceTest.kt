@@ -5,6 +5,7 @@ import com.example.taekbaewatshongserver.domain.chat.dto.response.ChatRoomCreate
 import com.example.taekbaewatshongserver.domain.chat.dto.response.ChatRoomResponse
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
+import com.example.taekbaewatshongserver.domain.chat.service.ChatContentFilter
 import com.example.taekbaewatshongserver.domain.chat.service.ChatService
 import com.example.taekbaewatshongserver.domain.chatbot.dto.request.ChatbotHandoffRequest
 import com.example.taekbaewatshongserver.domain.chatbot.dto.response.ChatbotAssigneeResponse
@@ -26,6 +27,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.verifyNoMoreInteractions
 import org.mockito.Mockito.`when`
+import org.springframework.core.io.DefaultResourceLoader
 import org.springframework.security.access.AccessDeniedException
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
@@ -43,7 +45,8 @@ class ChatbotHandoffServiceTest {
     private val messageRepository: ChatbotMessageRepository = mock(ChatbotMessageRepository::class.java)
     private val assigneeSelector: ChatbotAssigneeSelector = mock(ChatbotAssigneeSelector::class.java)
     private val chatService: ChatService = mock(ChatService::class.java)
-    private val service = ChatbotHandoffService(sessionRepository, messageRepository, assigneeSelector, chatService)
+    private val chatContentFilter = ChatContentFilter(DefaultResourceLoader(), "classpath:chat/banned-words.txt")
+    private val service = ChatbotHandoffService(sessionRepository, messageRepository, assigneeSelector, chatService, chatContentFilter)
 
     private val room = ChatRoom(id = 50L, type = ChatRoomType.STAFF, participantLow = student, participantHigh = staff)
     private val roomResponse = ChatRoomResponse.of(room, student)
@@ -240,5 +243,19 @@ class ChatbotHandoffServiceTest {
         handoff(summary = "가".repeat(950))
 
         verifySentSummary("가".repeat(900))
+    }
+
+    @Test
+    fun `요약의 금칙어는 연계를 막지 않고 가려서 보낸다`() {
+        val session = session()
+        stubSuccess()
+        `when`(messageRepository.findTop3BySessionAndRoleOrderByIdDesc(session, ChatbotMessageRole.USER)).thenReturn(
+            listOf(ChatbotMessage.question(session, "시 발 택배 언제 와요")),
+        )
+
+        val response = handoff()
+
+        verifySentSummary("- * * 택배 언제 와요")
+        assertEquals(ChatbotSessionStatus.HANDED_OFF, response.session.status)
     }
 }
