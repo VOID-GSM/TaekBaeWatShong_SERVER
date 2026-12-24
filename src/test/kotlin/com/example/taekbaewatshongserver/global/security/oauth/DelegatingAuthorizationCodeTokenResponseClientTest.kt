@@ -16,15 +16,21 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationResp
 import java.security.KeyPairGenerator
 import java.security.spec.ECGenParameterSpec
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 class DelegatingAuthorizationCodeTokenResponseClientTest {
 
     private val keyPair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
     private val received = mutableListOf<OAuth2AuthorizationCodeGrantRequest>()
+    private var refreshToken: String? = null
     private val fakeDefaultClient = OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> { request ->
         received += request
-        OAuth2AccessTokenResponse.withToken("access").tokenType(OAuth2AccessToken.TokenType.BEARER).build()
+        OAuth2AccessTokenResponse.withToken("access")
+            .tokenType(OAuth2AccessToken.TokenType.BEARER)
+            .refreshToken(refreshToken)
+            .additionalParameters(mapOf("id_token" to "id-token"))
+            .build()
     }
     private val client = DelegatingAuthorizationCodeTokenResponseClient(
         appleClientSecretGenerator = AppleClientSecretGenerator(
@@ -72,6 +78,25 @@ class DelegatingAuthorizationCodeTokenResponseClientTest {
         val claims = Jwts.parser().verifyWith(keyPair.public).build().parseSignedClaims(sent.clientRegistration.clientSecret).payload
         assertEquals("kr.void.taekbae.admin", claims.subject)
         assertEquals("TEAM", claims.issuer)
+    }
+
+    @Test
+    fun `Apple refresh token은 사용자 정보 단계로 넘기려고 additionalParameters에 싣는다`() {
+        refreshToken = "apple-refresh"
+
+        val response = client.getTokenResponse(grantRequest(appleRegistration))
+
+        assertEquals("apple-refresh", response.additionalParameters[DelegatingAuthorizationCodeTokenResponseClient.APPLE_REFRESH_TOKEN_PARAMETER])
+        assertEquals("id-token", response.additionalParameters["id_token"])
+        assertEquals("apple-refresh", response.refreshToken?.tokenValue)
+        assertEquals("access", response.accessToken.tokenValue)
+    }
+
+    @Test
+    fun `Apple이 refresh token을 주지 않으면 응답을 그대로 둔다`() {
+        val response = client.getTokenResponse(grantRequest(appleRegistration))
+
+        assertNull(response.additionalParameters[DelegatingAuthorizationCodeTokenResponseClient.APPLE_REFRESH_TOKEN_PARAMETER])
     }
 
     @Test
