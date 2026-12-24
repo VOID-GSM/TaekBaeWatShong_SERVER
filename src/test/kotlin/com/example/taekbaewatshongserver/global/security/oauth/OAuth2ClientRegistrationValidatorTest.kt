@@ -18,7 +18,7 @@ class OAuth2ClientRegistrationValidatorTest {
 
     @Test
     fun `Apple은 client-secret 없이도 팀 ID·키 ID·개인키가 있으면 통과한다`() {
-        assertDoesNotThrow { validator(AppleOAuth2Properties("TEAM", "KEY", validPem)).validate() }
+        assertDoesNotThrow { validator(AppleOAuth2Properties("TEAM", "KEY", validPem, VALID_KEY)).validate() }
     }
 
     @Test
@@ -37,7 +37,7 @@ class OAuth2ClientRegistrationValidatorTest {
     @Test
     fun `Apple 개인키가 EC PKCS8 형식이 아니면 기동을 막는다`() {
         val exception = assertFailsWith<IllegalStateException> {
-            validator(AppleOAuth2Properties("TEAM", "KEY", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----")).validate()
+            validator(AppleOAuth2Properties("TEAM", "KEY", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----", VALID_KEY)).validate()
         }
 
         assertTrue(exception.message.orEmpty().contains("app.oauth2.apple.private-key"))
@@ -47,7 +47,7 @@ class OAuth2ClientRegistrationValidatorTest {
     @Test
     fun `Apple client-id가 주입되지 않았으면 기동을 막는다`() {
         val exception = assertFailsWith<IllegalStateException> {
-            validator(AppleOAuth2Properties("TEAM", "KEY", validPem), appleClientId = "\${APPLE_CLIENT_ID}").validate()
+            validator(AppleOAuth2Properties("TEAM", "KEY", validPem, VALID_KEY), appleClientId = "\${APPLE_CLIENT_ID}").validate()
         }
 
         assertTrue(exception.message.orEmpty().contains("apple.client-id"))
@@ -56,10 +56,25 @@ class OAuth2ClientRegistrationValidatorTest {
     @Test
     fun `Apple 외 registration은 여전히 client-secret을 검사한다`() {
         val exception = assertFailsWith<IllegalStateException> {
-            validator(AppleOAuth2Properties("TEAM", "KEY", validPem), googleSecret = "\${GOOGLE_CLIENT_SECRET}").validate()
+            validator(AppleOAuth2Properties("TEAM", "KEY", validPem, VALID_KEY), googleSecret = "\${GOOGLE_CLIENT_SECRET}").validate()
         }
 
         assertTrue(exception.message.orEmpty().contains("google.client-secret"))
+    }
+
+    @Test
+    fun `Apple 토큰 암호화 키가 없거나 32바이트가 아니면 기동을 막고 키 값은 메시지에 남기지 않는다`() {
+        val missing = assertFailsWith<IllegalStateException> {
+            validator(AppleOAuth2Properties("TEAM", "KEY", validPem, "\${APPLE_TOKEN_ENCRYPTION_KEY}")).validate()
+        }
+        assertTrue(missing.message.orEmpty().contains("app.oauth2.apple.token-encryption-key"))
+
+        val shortKey = java.util.Base64.getEncoder().encodeToString(ByteArray(16))
+        val invalid = assertFailsWith<IllegalStateException> {
+            validator(AppleOAuth2Properties("TEAM", "KEY", validPem, shortKey)).validate()
+        }
+        assertTrue(invalid.message.orEmpty().contains("app.oauth2.apple.token-encryption-key"))
+        assertFalse(invalid.message.orEmpty().contains(shortKey))
     }
 
     private fun validator(
@@ -76,5 +91,9 @@ class OAuth2ClientRegistrationValidatorTest {
             clientId = appleClientId
         }
         return OAuth2ClientRegistrationValidator(properties, apple)
+    }
+
+    companion object {
+        val VALID_KEY: String = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { it.toByte() })
     }
 }
