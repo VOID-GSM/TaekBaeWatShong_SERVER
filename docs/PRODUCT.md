@@ -83,7 +83,7 @@ Pickup happens at the [parcel-locker kiosk](#parcel-locker-kiosk-택배함-키�
 > The original brief had the pickup screen open a barcode scan view in the app. The Client app no longer does this; `PATCH /parcel/claim`, which that flow used, still exists but no app calls it.
 
 - The QR is valid for **5 minutes** and works **once**. Issuing a new one replaces the old one, so taking several parcels needs a new QR for each. The app fetches a new QR on its own while the screen is open.
-- **Server only — the Client app has no delegate screen yet.** The owner may name **one delegate** (대리 수령인) per parcel — a friend who picks it up with their own QR. The delegate can decline. The delegate is notified when named, and the owner is notified when the delegate picks it up.
+- The owner may name **one delegate** (대리 수령인) per parcel, from the parcel card's '대리 수령인 지정' link — a friend who picks it up with their own QR. The delegate sees these parcels under '부탁받은 택배' and can decline. The delegate is notified when named, and the owner is notified when the delegate picks it up.
 - Delegate search matches part of a name (two characters or more) or a whole student number, and shows grade and class rather than the student number. People who blocked each other in chat do not appear.
 
 ### Lost-parcel report (분실 신고)

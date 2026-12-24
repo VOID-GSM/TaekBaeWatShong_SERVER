@@ -325,10 +325,11 @@ class ChatbotServiceTest {
 
     @Test
     fun `프롬프트는 회수를 앱의 수령 QR과 키오스크 흐름으로 안내한다`() {
-        listOf("내 수령 QR을 택배함 키오스크에 보여 줍니다", "5분 뒤 만료", "자동으로 도착 처리됩니다", "지정 방법은 안내하지 않습니다").forEach {
+        listOf("내 수령 QR을 택배함 키오스크에 보여 줍니다", "5분 뒤 만료", "자동으로 도착 처리됩니다", "'대리 수령인 지정'을 눌러", "'부탁받은 택배 보기'").forEach {
             assertTrue(ChatbotPrompt.SYSTEM.contains(it), it)
         }
         assertFalse(ChatbotPrompt.SYSTEM.contains("화면에서 운송장 바코드를 스캔하면"))
+        assertFalse(ChatbotPrompt.SYSTEM.contains("아직 앱에 없습니다"))
     }
 
     @Test
