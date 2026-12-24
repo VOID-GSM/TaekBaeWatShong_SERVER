@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.domain.user.service
 
 import com.example.taekbaewatshongserver.domain.auth.repository.RefreshTokenRepository
+import com.example.taekbaewatshongserver.domain.auth.service.AppleTokenService
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoomType
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatBlockRepository
@@ -59,6 +60,7 @@ class UserWithdrawalServiceTest {
     private val chatMessageRepository = mock(ChatMessageRepository::class.java)
     private val chatBlockRepository = mock(ChatBlockRepository::class.java)
     private val chatMessageReportRepository = mock(ChatMessageReportRepository::class.java)
+    private val appleTokenService = mock(AppleTokenService::class.java)
     private val chatbotMessageRepository = mock(ChatbotMessageRepository::class.java)
     private val chatbotSessionRepository = mock(ChatbotSessionRepository::class.java)
 
@@ -78,6 +80,7 @@ class UserWithdrawalServiceTest {
         chatbotMessageRepository = chatbotMessageRepository,
         chatbotSessionRepository = chatbotSessionRepository,
         adminBootstrap = AdminBootstrap("teamvoid0107@gmail.com"),
+        appleTokenService = appleTokenService,
     )
 
     private val deletingRepositories = arrayOf(
@@ -89,6 +92,7 @@ class UserWithdrawalServiceTest {
         reportRepository,
         chatBlockRepository,
         chatbotMessageRepository,
+        appleTokenService,
     )
 
     private fun user(id: Long, email: String, provider: AuthProvider, role: Role, adminType: AdminType? = null) = User(
@@ -156,6 +160,8 @@ class UserWithdrawalServiceTest {
         order.verify(chatBlockRepository).deleteAllOf(locked)
         order.verify(chatbotMessageRepository).deleteAllOf(locked)
         order.verify(chatbotSessionRepository).deleteAllOf(locked)
+        // Apple로 로그인한 적이 없는 계정이어도 확인은 한다(같은 이메일의 Google 관리자가 Apple로 로그인했을 수 있다).
+        order.verify(appleTokenService).requestRevoke(locked)
         assertTrue(locked.isWithdrawn)
         assertEquals("탈퇴한 사용자", locked.name)
         assertFalse(student.isWithdrawn)
