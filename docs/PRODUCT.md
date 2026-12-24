@@ -78,12 +78,12 @@ Also on the main page:
 
 ### Parcel pickup (택배 회수)
 
-When a parcel has arrived, the pickup screen opens a **barcode scan view**. Scanning the parcel's invoice barcode marks it as picked up (가져간 택배).
+Pickup happens at the [parcel-locker kiosk](#parcel-locker-kiosk-택배함-키오스크). The pickup screen shows the person's **personal pickup QR**; they show it to the kiosk, then scan the barcode of the parcel they took out.
 
-Pickup can also happen at the kiosk. There the person taking the parcel shows a **personal pickup QR** from the Client app:
+> The original brief had the pickup screen open a barcode scan view in the app. The Client app no longer does this; `PATCH /parcel/claim`, which that flow used, still exists but no app calls it.
 
-- The QR is valid for **5 minutes** and works **once**. Issuing a new one replaces the old one, so taking several parcels needs a new QR for each.
-- The owner may name **one delegate** (대리 수령인) per parcel — a friend who picks it up with their own QR. The delegate can decline. The delegate is notified when named, and the owner is notified when the delegate picks it up.
+- The QR is valid for **5 minutes** and works **once**. Issuing a new one replaces the old one, so taking several parcels needs a new QR for each. The app fetches a new QR on its own while the screen is open.
+- **Server only — the Client app has no delegate screen yet.** The owner may name **one delegate** (대리 수령인) per parcel — a friend who picks it up with their own QR. The delegate can decline. The delegate is notified when named, and the owner is notified when the delegate picks it up.
 - Delegate search matches part of a name (two characters or more) or a whole student number, and shows grade and class rather than the student number. People who blocked each other in chat do not appear.
 
 ### Lost-parcel report (분실 신고)
@@ -138,6 +138,8 @@ One row per report:
 
 An admin can start a 1:1 chat from a report, and can also see chat requests initiated by students.
 
+> **Removed from the Admin app** (VOID-GSM/TaekBaeWatShong_APP#118). The two pages below were in the original brief; the Admin app no longer has them. Arrival now comes from the kiosk scan and from carrier tracking. The server APIs (`PATCH /parcel/complete`, `PATCH /parcel/complete/bulk`, `POST /qr`, `POST /qr/scan`) remain.
+
 ### Parcel scan page — used by delivery drivers
 
 A page operated by delivery drivers with a **physical barcode scanner** (an off-the-shelf retail scanner). Scanning a parcel's barcode marks it arrived and fires the arrival notification to its owner.
@@ -180,7 +182,7 @@ The kiosk account only proves that a request comes from a registered kiosk. **Wh
 
 | Session | Opened by | What it allows |
 |---------|-----------|----------------|
-| Driver | the driver's QR (the same QR the Admin app scans) | mark many parcels arrived at once; each parcel records **which driver brought it** |
+| Driver | the driver's QR (issued by `POST /qr`; the Admin app no longer issues or scans it) | mark many parcels arrived at once; each parcel records **which driver brought it** |
 | Pickup | the person's pickup QR (single use — scanning it uses it up) | list the arrived parcels that person may take (their own and those delegated to them) and pick up several at once |
 
 - A session lasts **3 minutes and is extended on every request**. Ending it explicitly is always allowed, even if it already expired.
@@ -193,11 +195,11 @@ The kiosk account only proves that a request comes from a registered kiosk. **Wh
 
 ### Missed-scan alerts (미스캔 의심 기록)
 
-When the camera sees someone take a parcel without scanning it, the kiosk uploads **one photo and the time it was taken**. 학생생활안전부 admins review these in the Admin app.
+When the camera sees someone take a parcel without scanning it, the kiosk uploads **one photo and the time it was taken**. 학생생활안전부 admins review these through `GET /parcel/kiosk/alerts`; the Admin app has no screen for them yet.
 
 - **Retention: 7 days** from the time the photo was taken; older alerts and photos are deleted automatically. The kiosk deletes its own copy after 7 days as well.
 - **Only 학생생활안전부 admins can view them** — not drivers, students, or teachers. The kiosk can upload but not view.
-- The signup terms tell users about the recording and retention. That is done in the apps.
+- Users must be told about the recording and retention in the apps' terms and privacy policy. **This is not done yet:** the apps' shared terms and privacy policy do not mention the kiosk camera. The privacy policy only says the phone camera is used for scanning and nothing is stored.
 
 ## Business rules worth stating precisely
 
