@@ -24,8 +24,20 @@ class BannedWordMatcher private constructor(
 
     /**
      * 걸린 부분을 원문 기준으로 `*`로 가린다. 단어 사이에 끼운 공백·특수문자도 함께 가린다.
+     *
+     * `*`는 글자가 아니라 다음 검사 때 빠지므로, 가린 부분의 앞뒤가 붙어 다시 걸릴 수 있다("ㅅㅅㅂㅂ" → "ㅅ**ㅂ" → "ㅅㅂ").
+     * 그래서 더 걸리지 않을 때까지 반복한다. 한 번 돌 때마다 글자가 하나 이상 `*`로 바뀌므로 반드시 끝난다.
      */
     fun mask(text: String): String {
+        var masked = text
+        while (true) {
+            val next = maskOnce(masked)
+            if (next == masked) return masked
+            masked = next
+        }
+    }
+
+    private fun maskOnce(text: String): String {
         val normalized = Normalized.of(text)
         val matches = findMatches(normalized)
         if (matches.isEmpty()) return text
