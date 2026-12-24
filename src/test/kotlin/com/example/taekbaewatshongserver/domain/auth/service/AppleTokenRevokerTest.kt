@@ -81,4 +81,18 @@ class AppleTokenRevokerTest {
         verify(service).recordRevokeFailure(5L)
         verify(service).markRevoked(6L)
     }
+
+    @Test
+    fun `재시도 중 한 건에서 DB 예외가 나도 나머지 토큰은 계속 시도한다`() {
+        `when`(service.findPendingRevokeIds(3)).thenReturn(listOf(5L, 6L))
+        `when`(service.pendingRefreshToken(5L)).thenReturn("token-5")
+        `when`(service.pendingRefreshToken(6L)).thenReturn("token-6")
+        `when`(client.revokeRefreshToken("token-5")).thenReturn(AppleRevokeClient.Result.REVOKED)
+        `when`(client.revokeRefreshToken("token-6")).thenReturn(AppleRevokeClient.Result.REVOKED)
+        `when`(service.markRevoked(5L)).thenThrow(IllegalStateException("db down"))
+
+        revoker.retryPending()
+
+        verify(service).markRevoked(6L)
+    }
 }
