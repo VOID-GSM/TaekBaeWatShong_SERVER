@@ -81,6 +81,13 @@ class BannedWordMatcherTest {
             "불이 꺼져 있어요",
             "class 시간에 받으러 갈게요",
             "Thank you so much!",
+            "다시발송해주세요",
+            "다시발급해주세요",
+            "4시발송 됐어요",
+            "다시빨리 보내주세요",
+            "4시빨리 갈게요",
+            "질병신고 하려고요",
+            "Fukuoka에서 보낸 택배예요",
         ],
     )
     fun `기본 목록으로도 정상 문장은 걸지 않는다`(text: String) {
@@ -106,6 +113,16 @@ class BannedWordMatcherTest {
         assertEquals("***요", matcher.mask("시1발요"))
         assertEquals("시발점은 그대로", matcher.mask("시발점은 그대로"))
         assertEquals("택배 어디 있나요", matcher.mask("택배 어디 있나요"))
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["ㅅㅅㅂㅂ", "씨씨발발", "시시발발 택배", "ㅅ ㅅㅂ ㅂ"])
+    fun `가린 결과를 다시 검사해도 걸리지 않는다`(text: String) {
+        assertTrue(defaultMatcher.containsBannedWord(text), text)
+
+        val masked = defaultMatcher.mask(text)
+
+        assertFalse(defaultMatcher.containsBannedWord(masked), masked)
     }
 
     @Test
