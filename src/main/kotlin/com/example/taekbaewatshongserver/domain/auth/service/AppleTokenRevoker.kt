@@ -34,7 +34,14 @@ class AppleTokenRevoker(
         val ids = appleTokenService.findPendingRevokeIds(maxAttempts)
         if (ids.isEmpty()) return
         log.info("[Apple 토큰 폐기 재시도] {}건", ids.size)
-        ids.forEach { revoke(it) }
+        // 한 건의 DB 오류(일시 장애, 비동기 폐기와 같은 행을 동시에 지움 등)로 이번 회차의 나머지 토큰을 건너뛰지 않는다.
+        ids.forEach { tokenId ->
+            try {
+                revoke(tokenId)
+            } catch (e: Exception) {
+                log.warn("[Apple 토큰 폐기 재시도 실패] 다음 회차에 다시 시도합니다 | tokenId: {} | {}: {}", tokenId, e.javaClass.simpleName, e.message)
+            }
+        }
     }
 
     fun revoke(tokenId: Long) {
