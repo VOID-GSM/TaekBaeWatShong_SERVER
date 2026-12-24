@@ -26,6 +26,20 @@ spring:
       max-file-size: 2MB
       max-request-size: 3MB
 
+  # 회원가입 인증번호 메일. 기본값은 Gmail SMTP이고, MAIL_PASSWORD에는 Google 계정 비밀번호가 아니라 앱 비밀번호를 넣는다.
+  # MAIL_USERNAME이 비어 있으면 앱은 뜨지만 인증번호 발송 요청이 503으로 거절된다.
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": true
+      "[mail.smtp.starttls.enable]": true
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+
   security:
     oauth2:
       client:
@@ -79,11 +93,25 @@ app:
       team-id: ${APPLE_TEAM_ID}
       key-id: ${APPLE_KEY_ID}
       private-key: ${APPLE_PRIVATE_KEY}
+      # 탈퇴 때 Apple 토큰을 폐기(revoke)하려고 저장하는 Apple refresh token의 암호화 키. Base64로 인코딩한 32바이트(openssl rand -base64 32).
+      # 바꾸면 이미 저장된 토큰을 복호화하지 못해 그 계정은 탈퇴 때 폐기하지 못한다.
+      token-encryption-key: ${APPLE_TOKEN_ENCRYPTION_KEY}
+      # 폐기 요청이 실패한 토큰을 다시 시도하는 주기와 최대 시도 횟수
+      revoke-retry-cron: ${APPLE_TOKEN_REVOKE_RETRY_CRON:0 0 * * * *}
+      revoke-max-attempts: ${APPLE_TOKEN_REVOKE_MAX_ATTEMPTS:48}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001}
   admin:
     # 첫 관리자 부트스트랩용 고정값. 소셜(Google/DataGSM) 관리자 로그인에만 적용되고, 이메일 가입·로그인에는 적용되지 않는다.
     bootstrap-email: teamvoid0107@gmail.com
+  mail:
+    # 인증번호 메일의 보낸 사람. Gmail SMTP는 로그인한 계정 주소만 허용하므로 보통 MAIL_USERNAME과 같다.
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}
+    verification:
+      # 회원가입 인증번호 발송 상한(서버 메모리에서 세므로 재시작하면 0부터). 학교 와이파이는 여러 학생이 같은 IP를 쓰므로 IP 상한을 너무 낮추지 않는다.
+      per-ip-hourly-limit: ${MAIL_VERIFICATION_PER_IP_HOURLY_LIMIT:30}
+      # 서비스 전체 하루 발송 상한. Gmail 개인 계정의 하루 발송 한도(500통)보다 낮게 둔다.
+      daily-limit: ${MAIL_VERIFICATION_DAILY_LIMIT:300}
 
 smart-taekbae:
   # 비어 있으면 운송장 검증과 배송 단계 조회를 하지 않는다(앱 기동은 실패하지 않음).

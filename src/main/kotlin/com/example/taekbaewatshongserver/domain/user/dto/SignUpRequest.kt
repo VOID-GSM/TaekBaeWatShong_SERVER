@@ -15,4 +15,10 @@ data class SignUpRequest(
     val role: Role,
     @field:Schema(description = "학번 4자리 숫자. STUDENT면 필수, TEACHER면 무시된다.", example = "2101")
     val studentNumber: String? = null,
+    @field:Schema(
+        description = "이메일 인증 확인(`POST /auth/email/verification/confirm`) 응답의 `signUpToken`. 없거나 틀리면 400.",
+        example = "q3J9vX0bA1c2D3e4F5g6H7i8J9k0L1m2N3o4P5q6R7s",
+        requiredMode = Schema.RequiredMode.REQUIRED,
+    )
+    val verificationToken: String? = null,
 )
