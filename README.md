@@ -90,6 +90,12 @@ com.example.taekbaewatshongserver
 | `SESSION_COOKIE_SAME_SITE` | `none` | 로그인 중에만 쓰는 세션 쿠키(JSESSIONID)의 SameSite. Apple 콜백(다른 사이트에서 오는 POST)에 쿠키가 실리려면 `none`이어야 합니다 |
 | `SESSION_COOKIE_SECURE` | `true` | 세션 쿠키 Secure 속성. SameSite=None은 Secure가 필수라 HTTPS(또는 localhost)에서만 동작합니다 |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:3001` | CORS·WebSocket 허용 Origin (쉼표로 구분) |
+| `MAIL_USERNAME` | (비어 있음) | 회원가입 인증번호를 보내는 메일 계정. **비어 있으면 앱은 뜨지만 인증번호 발송이 503으로 거절되어 이메일 회원가입을 할 수 없습니다.** |
+| `MAIL_PASSWORD` | (비어 있음) | 메일 계정 비밀번호. Gmail이면 계정 비밀번호가 아니라 2단계 인증을 켠 뒤 만드는 **앱 비밀번호**(16자리)입니다 |
+| `MAIL_HOST` · `MAIL_PORT` | `smtp.gmail.com` · `587` | SMTP 서버 (STARTTLS) |
+| `MAIL_FROM` | `MAIL_USERNAME` 값 | 보낸 사람 주소. Gmail SMTP는 로그인한 계정 주소만 허용합니다 |
+| `MAIL_VERIFICATION_PER_IP_HOURLY_LIMIT` | `30` | IP 하나가 한 시간에 요청할 수 있는 인증번호 발송 수. 넘으면 429 |
+| `MAIL_VERIFICATION_DAILY_LIMIT` | `300` | 서비스 전체가 하루에 보낼 수 있는 인증번호 메일 수. 메일 계정 발송 한도(Gmail 개인 계정은 하루 약 500통)보다 낮게 둡니다 |
 | `SMART_TAEKBAE_API_KEY` | (비어 있음) | 스마트택배 배송 조회 API 키. **비어 있으면 모든 운송장을 통과시키고 배송 단계도 조회하지 않습니다.** |
 | `PARCEL_TRACKING_CRON` | `0 0 12,18 * * *` | 배송 단계 조회 시각 (매일 12시·18시). 한 번 돌 때마다 도착 전 택배 수만큼 API 사용량을 씁니다. 사용량을 다 쓰면 운송장 검증도 건너뜁니다 |
 | `OPENAI_API_KEY` | (비어 있음) | 챗봇이 쓰는 OpenAI API 키(유료). **비어 있으면 챗봇이 답변 대신 담당자 연결만 안내합니다.** |

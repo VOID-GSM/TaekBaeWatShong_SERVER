@@ -11,8 +11,11 @@ import com.example.taekbaewatshongserver.domain.user.entity.Role
 import com.example.taekbaewatshongserver.domain.user.entity.User
 import com.example.taekbaewatshongserver.domain.user.repository.UserRepository
 import com.example.taekbaewatshongserver.global.exception.AdminInviteCodeException
+import com.example.taekbaewatshongserver.global.exception.EmailVerificationException
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
@@ -34,7 +37,8 @@ class EmailAuthServiceTest {
     private val passwordEncoder: PasswordEncoder = mock(PasswordEncoder::class.java)
     private val refreshTokenService: RefreshTokenService = mock(RefreshTokenService::class.java)
     private val adminInviteCodeService: AdminInviteCodeService = mock(AdminInviteCodeService::class.java)
-    private val service = EmailAuthService(userRepository, passwordEncoder, refreshTokenService, adminInviteCodeService)
+    private val emailVerificationService: EmailVerificationService = mock(EmailVerificationService::class.java)
+    private val service = EmailAuthService(userRepository, passwordEncoder, refreshTokenService, adminInviteCodeService, emailVerificationService)
 
     private val code = "K7Q2-M9XA"
 
@@ -43,6 +47,11 @@ class EmailAuthServiceTest {
     // Mockito 매처는 null을 돌려주므로, Kotlin의 non-null 인자 검사에 걸리지 않게 실제 값을 대신 돌려준다.
     private fun anyUser(): User {
         ArgumentMatchers.any(User::class.java)
+        return localUser(0L, "placeholder@gsm.hs.kr", Role.STUDENT)
+    }
+
+    private fun captureUser(captor: ArgumentCaptor<User>): User {
+        captor.capture()
         return localUser(0L, "placeholder@gsm.hs.kr", Role.STUDENT)
     }
 
@@ -264,11 +273,43 @@ class EmailAuthServiceTest {
         `when`(userRepository.save(anyUser())).thenReturn(saved)
         givenIssued(saved)
 
-        val response = service.signUp(SignUpRequest(email, "password1234", "새학생", Role.STUDENT, studentNumber = "1101"))
+        val response = service.signUp(
+            SignUpRequest(email, "password1234", "새학생", Role.STUDENT, studentNumber = "1101", verificationToken = "signup-token"),
+        )
 
         assertEquals("token", response.token)
         assertEquals("refresh", response.refreshToken)
+        verify(emailVerificationService).consumeForSignUp(email, "signup-token")
         verify(refreshTokenService).issueOnLogin(sameUser(saved))
+    }
+
+    @Test
+    fun `이메일 인증을 마치지 않으면 계정을 만들지 않는다`() {
+        val email = "new@gsm.hs.kr"
+        doThrow(EmailVerificationException.NotVerified()).`when`(emailVerificationService).consumeForSignUp(email, null)
+
+        assertFailsWith<EmailVerificationException.NotVerified> {
+            service.signUp(SignUpRequest(email, "password1234", "새학생", Role.STUDENT, studentNumber = "1101"))
+        }
+
+        verify(userRepository, never()).save(anyUser())
+        verify(refreshTokenService, never()).issueOnLogin(anyUser())
+    }
+
+    @Test
+    fun `선생님은 학번 없이 가입되고 보낸 학번도 저장하지 않는다`() {
+        val email = "teacher@gsm.hs.kr"
+        `when`(userRepository.existsByEmail(email)).thenReturn(false)
+        `when`(passwordEncoder.encode("password1234")).thenReturn("hashed")
+        val captor = ArgumentCaptor.forClass(User::class.java)
+        val saved = localUser(8L, email, Role.TEACHER)
+        `when`(userRepository.save(captureUser(captor))).thenReturn(saved)
+        givenIssued(saved)
+
+        service.signUp(SignUpRequest(email, "password1234", "선생님", Role.TEACHER, studentNumber = "1101"))
+
+        assertEquals(Role.TEACHER, captor.value.role)
+        assertNull(captor.value.studentNumber)
     }
 
     @Test
