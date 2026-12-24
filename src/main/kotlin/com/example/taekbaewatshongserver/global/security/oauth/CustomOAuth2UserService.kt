@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.global.security.oauth
 
 import com.example.taekbaewatshongserver.domain.admin.service.AdminInviteCodeService
+import com.example.taekbaewatshongserver.domain.auth.service.AppleTokenService
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
@@ -28,6 +29,7 @@ class CustomOAuth2UserService(
     private val adminInviteCodeService: AdminInviteCodeService,
     private val adminBootstrap: AdminBootstrap,
     private val appleIdTokenVerifier: AppleIdTokenVerifier,
+    private val appleTokenService: AppleTokenService,
 ) : DefaultOAuth2UserService() {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -105,8 +107,22 @@ class CustomOAuth2UserService(
             }
         }
 
+        if (provider == AuthProvider.APPLE) {
+            saveAppleRefreshToken(user, userRequest)
+        }
+
         session.removeAttribute(AuthController.LOGIN_TYPE_SESSION_KEY)
         return UserPrincipal(user, UserAuthorities.of(user, adminBootstrap), attributes, type)
+    }
+
+    // 탈퇴할 때 Apple에 폐기를 요청하려고 저장한다. 관리자로 확인된 계정만 남기며, Apple이 토큰을 주지 않았으면 그 로그인은 건너뛴다.
+    private fun saveAppleRefreshToken(user: User, userRequest: OAuth2UserRequest) {
+        val refreshToken = userRequest.additionalParameters[DelegatingAuthorizationCodeTokenResponseClient.APPLE_REFRESH_TOKEN_PARAMETER] as? String
+        if (refreshToken.isNullOrBlank()) {
+            log.warn("Apple 토큰 응답에 refresh_token이 없어 저장하지 못했습니다: userId={}", user.id)
+            return
+        }
+        appleTokenService.save(user, refreshToken)
     }
 
     private fun requireAdminLoginForApple(session: HttpSession) {
