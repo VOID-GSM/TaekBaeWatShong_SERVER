@@ -65,7 +65,6 @@
 애비뒤진
 엿먹어
 fuck
-fuk
 shit
 bitch
 motherfucker
@@ -85,3 +84,5 @@ wtf
 !시발표
 !시발생
 !시빨리
+# "질병 신고"를 붙여 쓴 경우
+!질병신
