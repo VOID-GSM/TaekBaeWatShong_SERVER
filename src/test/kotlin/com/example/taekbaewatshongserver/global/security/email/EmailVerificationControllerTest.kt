@@ -1,12 +1,12 @@
 package com.example.taekbaewatshongserver.global.security.email
 
+import com.example.taekbaewatshongserver.domain.auth.dto.response.EmailVerificationConfirmResponse
 import com.example.taekbaewatshongserver.domain.auth.dto.response.EmailVerificationSendResponse
 import com.example.taekbaewatshongserver.global.exception.EmailVerificationException
 import com.example.taekbaewatshongserver.global.exception.GlobalExceptionHandler
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.http.MediaType
@@ -25,12 +25,12 @@ class EmailVerificationControllerTest {
         .build()
 
     private fun postJson(path: String, body: String) = mockMvc.perform(
-        post(path).contentType(MediaType.APPLICATION_JSON).content(body),
+        post(path).contentType(MediaType.APPLICATION_JSON).content(body).with { it.apply { remoteAddr = "203.0.113.7" } },
     )
 
     @Test
     fun `발송에 성공하면 유효 시간과 재발송 대기 시간을 준다`() {
-        `when`(service.send("s25000@gsm.hs.kr")).thenReturn(EmailVerificationSendResponse(300, 60))
+        `when`(service.send("s25000@gsm.hs.kr", "203.0.113.7")).thenReturn(EmailVerificationSendResponse(300, 60))
 
         postJson("/auth/email/verification", """{"email":"s25000@gsm.hs.kr"}""")
             .andExpect(status().isOk)
@@ -56,11 +56,21 @@ class EmailVerificationControllerTest {
     }
 
     @Test
-    fun `확인에 성공하면 204다`() {
-        postJson("/auth/email/verification/confirm", """{"email":"s25000@gsm.hs.kr","code":"042517"}""")
-            .andExpect(status().isNoContent)
+    fun `확인에 성공하면 가입 토큰과 유효 시간을 준다`() {
+        `when`(service.confirm("s25000@gsm.hs.kr", "042517")).thenReturn(EmailVerificationConfirmResponse("signup-token", 1800))
 
-        verify(service).confirm("s25000@gsm.hs.kr", "042517")
+        postJson("/auth/email/verification/confirm", """{"email":"s25000@gsm.hs.kr","code":"042517"}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.signUpToken").value("signup-token"))
+            .andExpect(jsonPath("$.expiresInSeconds").value(1800))
+    }
+
+    @Test
+    fun `발송 한도를 넘으면 429다`() {
+        `when`(service.send("s25000@gsm.hs.kr", "203.0.113.7")).thenThrow(EmailVerificationException.SendLimitExceeded())
+
+        postJson("/auth/email/verification", """{"email":"s25000@gsm.hs.kr"}""")
+            .andExpect(status().isTooManyRequests)
     }
 
     @Test

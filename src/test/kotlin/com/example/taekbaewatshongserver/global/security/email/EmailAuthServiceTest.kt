@@ -15,6 +15,7 @@ import com.example.taekbaewatshongserver.global.exception.EmailVerificationExcep
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
@@ -272,18 +273,20 @@ class EmailAuthServiceTest {
         `when`(userRepository.save(anyUser())).thenReturn(saved)
         givenIssued(saved)
 
-        val response = service.signUp(SignUpRequest(email, "password1234", "새학생", Role.STUDENT, studentNumber = "1101"))
+        val response = service.signUp(
+            SignUpRequest(email, "password1234", "새학생", Role.STUDENT, studentNumber = "1101", verificationToken = "signup-token"),
+        )
 
         assertEquals("token", response.token)
         assertEquals("refresh", response.refreshToken)
-        verify(emailVerificationService).consumeForSignUp(email)
+        verify(emailVerificationService).consumeForSignUp(email, "signup-token")
         verify(refreshTokenService).issueOnLogin(sameUser(saved))
     }
 
     @Test
     fun `이메일 인증을 마치지 않으면 계정을 만들지 않는다`() {
         val email = "new@gsm.hs.kr"
-        `when`(emailVerificationService.consumeForSignUp(email)).thenThrow(EmailVerificationException.NotVerified())
+        doThrow(EmailVerificationException.NotVerified()).`when`(emailVerificationService).consumeForSignUp(email, null)
 
         assertFailsWith<EmailVerificationException.NotVerified> {
             service.signUp(SignUpRequest(email, "password1234", "새학생", Role.STUDENT, studentNumber = "1101"))

@@ -51,9 +51,9 @@ Parcel, kiosk, driver QR, auth and user endpoints, plus kiosk account management
 | GET | `/auth/token?code=` | public | exchange one-time code for JWT + refresh token |
 | POST | `/auth/refresh` | public | rotate refresh token, issue new JWT (30일 슬라이딩, 30초 유예, 재사용 시 family 폐기) |
 | POST | `/auth/logout` | public | revoke the refresh token family (always 204) |
-| POST | `/auth/email/verification` | public | send a 6-digit signup code by mail (valid 5 min, one send per email per minute; 409 if the email is already registered, 503 if mail is not configured) |
-| POST | `/auth/email/verification/confirm` | public | confirm the code (5 wrong tries burn it) → 204; signup must follow within 30 min |
-| POST | `/auth/email/{signup,login}` | public | email/password auth; signup requires a confirmed email verification |
+| POST | `/auth/email/verification` | public | send a 6-digit signup code by mail (valid 5 min; per email 1/min and 5/day, plus per-IP hourly and service-wide daily caps → 429; 409 if the email is already registered, 503 if mail is not configured). The mail is sent after the send record commits |
+| POST | `/auth/email/verification/confirm` | public | confirm the code (5 wrong tries burn it) → 200 `{signUpToken, expiresInSeconds}`; signup must follow within 30 min. Resending does not undo a finished verification |
+| POST | `/auth/email/{signup,login}` | public | email/password auth; signup requires `verificationToken` (the `signUpToken` from confirm) for the exact same email |
 | POST | `/auth/email/admin/{signup,login}` | public | email/password auth (admin) |
 
 ## Client

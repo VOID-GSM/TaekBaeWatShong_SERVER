@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class EmailVerificationTest {
@@ -45,17 +44,18 @@ class EmailVerificationTest {
         assertFalse(verification.isVerifiedForSignUp(sentAt))
 
         val verifiedAt = sentAt.plusMinutes(1)
-        verification.markVerified(verifiedAt)
+        verification.markVerified(verifiedAt, "token-hash")
 
         assertTrue(verification.isVerifiedForSignUp(verifiedAt.plusMinutes(30).minusSeconds(1)))
         assertFalse(verification.isVerifiedForSignUp(verifiedAt.plusMinutes(30)))
     }
 
     @Test
-    fun `재발송하면 실패 횟수와 이전 인증 결과가 초기화된다`() {
+    fun `재발송하면 이번 인증번호의 실패 횟수만 초기화하고 끝난 인증은 남긴다`() {
         val verification = verification()
         repeat(5) { verification.recordFailedAttempt() }
-        verification.markVerified(sentAt.plusMinutes(1))
+        val verifiedAt = sentAt.plusMinutes(1)
+        verification.markVerified(verifiedAt, "token-hash")
 
         val resentAt = sentAt.plusMinutes(2)
         verification.reissue("new-hash", resentAt)
@@ -63,6 +63,20 @@ class EmailVerificationTest {
         assertEquals("new-hash", verification.codeHash)
         assertEquals(resentAt, verification.sentAt)
         assertEquals(0, verification.failedAttempts)
-        assertNull(verification.verifiedAt)
+        assertEquals(verifiedAt, verification.verifiedAt)
+        assertEquals("token-hash", verification.signUpTokenHash)
+    }
+
+    @Test
+    fun `하루에 5번까지만 보낼 수 있고 24시간이 지나면 다시 센다`() {
+        val verification = verification()
+        (1..4).forEach { verification.reissue("hash-$it", sentAt.plusMinutes(it.toLong())) }
+        assertEquals(EmailVerification.MAX_SENDS_PER_DAY, verification.sendCount)
+        assertTrue(verification.hasReachedDailySendLimit(sentAt.plusHours(23)))
+
+        assertFalse(verification.hasReachedDailySendLimit(sentAt.plusHours(24)))
+        verification.reissue("next-day", sentAt.plusHours(24))
+        assertEquals(1, verification.sendCount)
+        assertEquals(sentAt.plusHours(24), verification.sendWindowStartedAt)
     }
 }

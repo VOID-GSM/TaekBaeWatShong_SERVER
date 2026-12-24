@@ -33,7 +33,7 @@ class EmailAuthService(
         if (request.role != Role.STUDENT && request.role != Role.TEACHER) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "role은 STUDENT 또는 TEACHER만 선택할 수 있습니다")
         }
-        emailVerificationService.consumeForSignUp(request.email)
+        emailVerificationService.consumeForSignUp(request.email, request.verificationToken)
         return createLocalUser(
             email = request.email,
             password = request.password,
