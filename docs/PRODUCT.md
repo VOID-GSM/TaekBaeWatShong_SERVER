@@ -199,7 +199,7 @@ When the camera sees someone take a parcel without scanning it, the kiosk upload
 
 - **Retention: 7 days** from the time the photo was taken; older alerts and photos are deleted automatically. The kiosk deletes its own copy after 7 days as well.
 - **Only 학생생활안전부 admins can view them** — not drivers, students, or teachers. The kiosk can upload but not view.
-- Users must be told about the recording and retention in the apps' terms and privacy policy. **This is not done yet:** the apps' shared terms and privacy policy do not mention the kiosk camera. The privacy policy only says the phone camera is used for scanning and nothing is stored.
+- The apps must tell users about the kiosk recording and the 7-day retention in their terms and privacy policy (`packages/legal` in the app repository; see VOID-GSM/TaekBaeWatShong_APP#154).
 
 ## Business rules worth stating precisely
 
