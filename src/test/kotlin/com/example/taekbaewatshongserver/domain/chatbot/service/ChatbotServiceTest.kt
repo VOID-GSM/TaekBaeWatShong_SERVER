@@ -324,6 +324,14 @@ class ChatbotServiceTest {
     }
 
     @Test
+    fun `프롬프트는 회수를 앱의 수령 QR과 키오스크 흐름으로 안내한다`() {
+        listOf("내 수령 QR을 택배함 키오스크에 보여 줍니다", "5분 뒤 만료", "자동으로 도착 처리됩니다", "지정 방법은 안내하지 않습니다").forEach {
+            assertTrue(ChatbotPrompt.SYSTEM.contains(it), it)
+        }
+        assertFalse(ChatbotPrompt.SYSTEM.contains("화면에서 운송장 바코드를 스캔하면"))
+    }
+
+    @Test
     fun `최대 호출 횟수 안에 답이 안 나오면 TOOL_LIMIT이고 마지막 호출은 도구를 막는다`() {
         stubLlm(LlmResult.Success(null, listOf(toolCall("get_my_reports"))))
 
