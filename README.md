@@ -103,6 +103,8 @@ com.example.taekbaewatshongserver
 | `CHATBOT_REASONING_EFFORT` | `low` | 추론 모델의 `reasoning_effort`. 비우면 보내지 않습니다 |
 | `CHATBOT_DAILY_LIMIT_PER_USER` | `10` | 학생 한 명이 하루에 챗봇 답변을 받을 수 있는 질문 수 |
 | `CHATBOT_DAILY_GLOBAL_LLM_CALL_LIMIT` | `1000` | 서비스 전체가 하루(UTC 자정 초기화)에 OpenAI로 보내는 요청 수로, 유료 키의 하루 비용 상한입니다. 실패한 요청과 재시도도 셉니다. 다 쓰면 챗봇이 담당자 연결만 안내합니다. 서버 메모리에서 세므로 재시작하면 0부터 다시 셉니다 |
+| `CHAT_BANNED_WORDS_LOCATION` | `classpath:chat/banned-words.txt` | 채팅 금칙어 목록 파일. 배포 서버에서 `file:/경로/banned-words.txt`로 바꾸면 재배포 없이 파일만 고쳐 목록을 바꿀 수 있습니다(형식은 기본 파일 주석 참고). 금칙어가 들어간 메시지는 400으로 거부되고, 챗봇 상담 요약은 `*`로 가려 보냅니다 |
+| `CHAT_BANNED_WORDS_RELOAD_INTERVAL_MS` | `60000` | 금칙어 목록 파일을 다시 읽는 주기(ms). 다시 읽다 실패하면 직전 목록을 유지합니다 |
 | `APPLE_TOKEN_REVOKE_RETRY_CRON` | `0 0 * * * *` | 탈퇴한 Apple 계정의 토큰 폐기가 실패했을 때 다시 시도하는 주기 (매시 정각, Asia/Seoul) |
 | `APPLE_TOKEN_REVOKE_MAX_ATTEMPTS` | `48` | 토큰 폐기 최대 시도 횟수. 넘으면 ERROR 로그를 남기고 멈추며, `apple_tokens` 행은 남습니다 |
 | `UNCLAIMED_REMINDER_CRON` | `0 0 8-20 * * *` | 미수령 재알림 실행 시각 (매일 08~20시 매시 정각). 실행 간격은 24시간 이하여야 단계가 빠지지 않음 |

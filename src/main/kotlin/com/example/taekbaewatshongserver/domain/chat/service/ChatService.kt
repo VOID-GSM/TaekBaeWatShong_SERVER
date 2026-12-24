@@ -32,6 +32,7 @@ class ChatService(
     private val chatUnreadCounter: ChatUnreadCounter,
     private val chatSocketPublisher: ChatSocketPublisher,
     private val chatBlockService: ChatBlockService,
+    private val chatContentFilter: ChatContentFilter,
     private val adminBootstrap: AdminBootstrap,
     private val eventPublisher: ApplicationEventPublisher,
 ) {
@@ -144,12 +145,17 @@ class ChatService(
         if (chatBlockService.isBlockedBetween(user, partner)) {
             throw ChatException.Blocked()
         }
+        val content = request.content.trim()
+        // 채팅방에 글이 들어가는 경로는 이 메서드 하나다(챗봇 연계 요약 포함). 가려서 보내지 않고 거부해, 보낸 사람이 직접 고치게 한다.
+        if (chatContentFilter.containsBannedWord(content)) {
+            throw ChatException.InappropriateContent()
+        }
 
         val message = chatMessageRepository.save(
             ChatMessage(
                 room = room,
                 sender = user,
-                content = request.content.trim(),
+                content = content,
             ),
         )
         chatRoomRepository.updateLastMessageIfNewer(room.id, ChatRoom.previewOf(message.content), message.createdAt)

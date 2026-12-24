@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.domain.chatbot.service
 
 import com.example.taekbaewatshongserver.domain.chat.dto.request.ChatMessageSendRequest
+import com.example.taekbaewatshongserver.domain.chat.service.ChatContentFilter
 import com.example.taekbaewatshongserver.domain.chat.service.ChatService
 import com.example.taekbaewatshongserver.domain.chatbot.dto.request.ChatbotHandoffRequest
 import com.example.taekbaewatshongserver.domain.chatbot.dto.response.ChatbotAssigneeListResponse
@@ -25,7 +26,7 @@ import java.time.LocalDateTime
 /**
  * 챗봇 상담을 사람 담당자와의 1:1 채팅으로 연결한다.
  *
- * 기존 채팅 경로(방 생성, 메시지 저장, 소켓 발행)를 그대로 쓰고, 첫 메시지로 상담 요약을 학생 명의로 보낸다.
+ * 기존 채팅 경로(방 생성, 메시지 저장, 소켓 발행)를 그대로 쓰고, 첫 메시지로 상담 요약을 학생 명의로 보낸다. 요약의 금칙어는 `*`로 가린다.
  * 전송이 실패하면 전체가 롤백되지만 ChatRoomCreator가 별도 트랜잭션으로 만든 빈 방은 남는다. 다음 시도에서 그 방을 재사용하므로 무해하다.
  */
 @Service
@@ -35,6 +36,7 @@ class ChatbotHandoffService(
     private val chatbotMessageRepository: ChatbotMessageRepository,
     private val chatbotAssigneeSelector: ChatbotAssigneeSelector,
     private val chatService: ChatService,
+    private val chatContentFilter: ChatContentFilter,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -66,7 +68,8 @@ class ChatbotHandoffService(
             ?: chatbotAssigneeSelector.select(user, request.target, now)
         val result = chatService.createOrGetHandoffRoom(user, assignee, ChatbotAssigneeSelector.roomTypeOf(request.target))
 
-        val summary = summaryOf(session, request.summary)
+        // 요약에는 학생이 챗봇에게 한 질문이 그대로 들어갈 수 있다. 금칙어로 연계 자체가 막히면 학생이 담당자에게 닿지 못하므로 가려서 보낸다.
+        val summary = chatContentFilter.mask(summaryOf(session, request.summary))
         chatService.sendMessage(user, result.room.id, ChatMessageSendRequest(content = "$SUMMARY_PREFIX$summary"))
 
         session.handOff(request.target, assignee, result.room.id, now)
