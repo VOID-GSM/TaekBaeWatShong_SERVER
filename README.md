@@ -79,7 +79,7 @@ com.example.taekbaewatshongserver
 |---|---|
 | DB | `DB_URL`(JDBC URL), `DB_USERNAME`, `DB_PASSWORD` |
 | 인증 | `JWT_SECRET`(32바이트 이상), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DATAGSM_CLIENT_ID`, `DATAGSM_CLIENT_SECRET` |
-| Apple 관리자 로그인 | `APPLE_CLIENT_ID`(Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`(.p8 파일에서 `-----BEGIN/END PRIVATE KEY-----` 줄과 줄바꿈을 모두 뺀 한 줄. 배포 서버의 systemd가 `\n`을 깨뜨리므로 `\n`은 쓰지 않습니다) — 하나라도 없거나 키 형식이 틀리면 기동이 실패합니다 |
+| Apple 관리자 로그인 | `APPLE_CLIENT_ID`(Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`(.p8 파일에서 `-----BEGIN/END PRIVATE KEY-----` 줄과 줄바꿈을 모두 뺀 한 줄. 배포 서버의 systemd가 `\n`을 깨뜨리므로 `\n`은 쓰지 않습니다), `APPLE_TOKEN_ENCRYPTION_KEY`(탈퇴 때 Apple 토큰을 폐기하려고 저장하는 Apple refresh token의 암호화 키. `openssl rand -base64 32`로 만든 값. 바꾸면 이미 저장된 토큰을 폐기하지 못합니다) — 하나라도 없거나 키 형식이 틀리면 기동이 실패합니다 |
 
 **선택** (기본값이 있습니다)
 
@@ -103,6 +103,8 @@ com.example.taekbaewatshongserver
 | `CHATBOT_REASONING_EFFORT` | `low` | 추론 모델의 `reasoning_effort`. 비우면 보내지 않습니다 |
 | `CHATBOT_DAILY_LIMIT_PER_USER` | `10` | 학생 한 명이 하루에 챗봇 답변을 받을 수 있는 질문 수 |
 | `CHATBOT_DAILY_GLOBAL_LLM_CALL_LIMIT` | `1000` | 서비스 전체가 하루(UTC 자정 초기화)에 OpenAI로 보내는 요청 수로, 유료 키의 하루 비용 상한입니다. 실패한 요청과 재시도도 셉니다. 다 쓰면 챗봇이 담당자 연결만 안내합니다. 서버 메모리에서 세므로 재시작하면 0부터 다시 셉니다 |
+| `APPLE_TOKEN_REVOKE_RETRY_CRON` | `0 0 * * * *` | 탈퇴한 Apple 계정의 토큰 폐기가 실패했을 때 다시 시도하는 주기 (매시 정각, Asia/Seoul) |
+| `APPLE_TOKEN_REVOKE_MAX_ATTEMPTS` | `48` | 토큰 폐기 최대 시도 횟수. 넘으면 ERROR 로그를 남기고 멈추며, `apple_tokens` 행은 남습니다 |
 | `UNCLAIMED_REMINDER_CRON` | `0 0 8-20 * * *` | 미수령 재알림 실행 시각 (매일 08~20시 매시 정각). 실행 간격은 24시간 이하여야 단계가 빠지지 않음 |
 | `UNCLAIMED_REMINDER_DAYS` | `1,3,5` | 도착 후 며칠째에 재알림을 보낼지 |
 
