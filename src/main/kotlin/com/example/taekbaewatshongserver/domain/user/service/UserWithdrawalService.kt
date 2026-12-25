@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.domain.user.service
 
 import com.example.taekbaewatshongserver.domain.auth.repository.RefreshTokenRepository
+import com.example.taekbaewatshongserver.domain.auth.service.AppleTokenService
 import com.example.taekbaewatshongserver.domain.chat.entity.ChatRoom
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatBlockRepository
 import com.example.taekbaewatshongserver.domain.chat.repository.ChatMessageReportRepository
@@ -35,6 +36,7 @@ import java.time.LocalDateTime
  * 본인이 한 채팅 신고는 운영 기록으로 남긴다.
  * 채팅방·메시지는 상대의 대화 기록이라 상대가 탈퇴할 때까지 남기고, 상대가 이미 탈퇴한 방은 메시지와 함께 지운다.
  * 운영 기록(남의 택배를 대신 수령한 기록, 택배기사 QR 스캔, 초대 코드 발급·사용)은 남기고, 계정 행의 개인정보를 지워 "탈퇴한 사용자"로 익명화한다.
+ * Apple 로그인 계정은 저장해 둔 Apple 토큰을 커밋 뒤 Apple에 폐기 요청한다([AppleTokenService.requestRevoke]). 폐기가 끝나야 토큰 행이 지워진다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -54,6 +56,7 @@ class UserWithdrawalService(
     private val chatbotMessageRepository: ChatbotMessageRepository,
     private val chatbotSessionRepository: ChatbotSessionRepository,
     private val adminBootstrap: AdminBootstrap,
+    private val appleTokenService: AppleTokenService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -91,6 +94,10 @@ class UserWithdrawalService(
         chatbotMessageRepository.deleteAllOf(locked)
         chatbotSessionRepository.deleteAllOf(locked)
         deleteChatRoomsWithWithdrawnPartner(rooms, locked)
+
+        // 같은 이메일의 Google 관리자가 Apple로 로그인해도 토큰이 남으므로 provider와 상관없이 확인한다.
+        // Apple 폐기 호출은 커밋 뒤 트랜잭션 밖에서 한다. 여기서는 폐기 대기로 표시만 하고, 호출이 실패해도 탈퇴는 끝난다.
+        appleTokenService.requestRevoke(locked)
 
         locked.withdraw(LocalDateTime.now())
 

@@ -59,6 +59,10 @@ sealed class ChatException(
         message: String = "해당 채팅 신고를 찾을 수 없습니다.",
     ) : ChatException(HttpStatus.NOT_FOUND, message)
 
+    class InappropriateContent(
+        message: String = "부적절한 표현이 포함되어 있어 메시지를 보낼 수 없습니다. 내용을 수정해주세요.",
+    ) : ChatException(HttpStatus.BAD_REQUEST, message)
+
     class InvalidReportProcess(
         message: String = "메시지 숨김은 처리 완료(RESOLVED)와 함께만 요청할 수 있습니다.",
     ) : ChatException(HttpStatus.BAD_REQUEST, message)

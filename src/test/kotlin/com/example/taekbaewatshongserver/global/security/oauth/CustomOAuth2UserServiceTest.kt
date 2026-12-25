@@ -1,6 +1,7 @@
 package com.example.taekbaewatshongserver.global.security.oauth
 
 import com.example.taekbaewatshongserver.domain.admin.service.AdminInviteCodeService
+import com.example.taekbaewatshongserver.domain.auth.service.AppleTokenService
 import com.example.taekbaewatshongserver.domain.user.entity.AdminType
 import com.example.taekbaewatshongserver.domain.user.entity.AuthProvider
 import com.example.taekbaewatshongserver.domain.user.entity.Role
@@ -87,11 +88,20 @@ class CustomOAuth2UserServiceTest {
         }
     }
 
+    private val savedAppleTokens = mutableListOf<Pair<User, String>>()
+    private val appleTokenService: AppleTokenService = mock(AppleTokenService::class.java) { invocation ->
+        if (invocation.method.name == "save") {
+            savedAppleTokens += invocation.getArgument<User>(0) to invocation.getArgument<String>(1)
+        }
+        null
+    }
+
     private val service = CustomOAuth2UserService(
         userRepository = userRepository,
         adminInviteCodeService = adminInviteCodeService,
         adminBootstrap = AdminBootstrap(" TeamVoid0107@Gmail.com "),
         appleIdTokenVerifier = appleIdTokenVerifier,
+        appleTokenService = appleTokenService,
     )
 
     @AfterEach
@@ -611,6 +621,38 @@ class CustomOAuth2UserServiceTest {
     }
 
     @Test
+    fun `Apple 관리자 로그인에 성공하면 탈퇴 때 폐기할 Apple refresh token을 저장한다`() {
+        val existing = existingUser("admin@icloud.com", Role.ADMIN)
+        adminLoginRequest()
+
+        service.loadUser(appleUserRequest(appleIdToken(email = "admin@icloud.com")))
+
+        assertEquals(listOf(existing to "apple-refresh"), savedAppleTokens)
+    }
+
+    @Test
+    fun `Apple이 refresh token을 주지 않아도 로그인은 되고 저장만 건너뛴다`() {
+        existingUser("admin@icloud.com", Role.ADMIN)
+        adminLoginRequest()
+
+        service.loadUser(appleUserRequest(appleIdToken(email = "admin@icloud.com"), refreshToken = null))
+
+        assertTrue(savedAppleTokens.isEmpty())
+    }
+
+    @Test
+    fun `관리자로 확인되지 않은 Apple 로그인은 refresh token을 저장하지 않는다`() {
+        otherAdminExists = true
+        adminLoginRequest()
+
+        assertFailsWith<OAuth2AuthenticationException> {
+            service.loadUser(appleUserRequest(appleIdToken(email = "someone@icloud.com")))
+        }
+
+        assertTrue(savedAppleTokens.isEmpty())
+    }
+
+    @Test
     fun `Apple 최초 인가의 user 파라미터 이름으로 기존 관리자 이름을 갱신한다`() {
         existingUser("admin@icloud.com", Role.ADMIN)
         val request = adminLoginRequest()
@@ -757,7 +799,7 @@ class CustomOAuth2UserServiceTest {
             .compact()
     }
 
-    private fun appleUserRequest(idToken: String?): OAuth2UserRequest {
+    private fun appleUserRequest(idToken: String?, refreshToken: String? = "apple-refresh"): OAuth2UserRequest {
         val registration = ClientRegistration.withRegistrationId(AuthController.PROVIDER_APPLE)
             .clientId(APPLE_CLIENT_ID)
             .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST)
@@ -773,7 +815,10 @@ class CustomOAuth2UserServiceTest {
             Instant.now(),
             Instant.now().plusSeconds(60),
         )
-        val additionalParameters: Map<String, Any> = if (idToken == null) emptyMap() else mapOf("id_token" to idToken)
+        val additionalParameters: Map<String, Any> = buildMap {
+            if (idToken != null) put("id_token", idToken)
+            if (refreshToken != null) put(DelegatingAuthorizationCodeTokenResponseClient.APPLE_REFRESH_TOKEN_PARAMETER, refreshToken)
+        }
         return OAuth2UserRequest(registration, accessToken, additionalParameters)
     }
 

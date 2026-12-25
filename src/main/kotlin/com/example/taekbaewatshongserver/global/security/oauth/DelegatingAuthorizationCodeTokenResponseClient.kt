@@ -16,8 +16,16 @@ class DelegatingAuthorizationCodeTokenResponseClient(
 
     override fun getTokenResponse(authorizationGrantRequest: OAuth2AuthorizationCodeGrantRequest): OAuth2AccessTokenResponse = when (authorizationGrantRequest.clientRegistration.registrationId) {
         AuthController.PROVIDER_DATAGSM -> dataGsmClient.getTokenResponse(authorizationGrantRequest)
-        AuthController.PROVIDER_APPLE -> defaultClient.getTokenResponse(withAppleClientSecret(authorizationGrantRequest))
+        AuthController.PROVIDER_APPLE -> withRefreshTokenParameter(defaultClient.getTokenResponse(withAppleClientSecret(authorizationGrantRequest)))
         else -> defaultClient.getTokenResponse(authorizationGrantRequest)
+    }
+
+    // OAuth2UserRequest에는 refresh token이 없고 additionalParameters만 넘어간다. 탈퇴 때 폐기하려면 저장해야 하므로 여기에 실어 CustomOAuth2UserService로 넘긴다.
+    private fun withRefreshTokenParameter(response: OAuth2AccessTokenResponse): OAuth2AccessTokenResponse {
+        val refreshToken = response.refreshToken?.tokenValue ?: return response
+        return OAuth2AccessTokenResponse.withResponse(response)
+            .additionalParameters(response.additionalParameters + (APPLE_REFRESH_TOKEN_PARAMETER to refreshToken))
+            .build()
     }
 
     // Apple은 고정 secret이 없으므로 요청마다 서명한 JWT를 client_secret으로 끼운 registration으로 바꿔 보낸다.
@@ -27,5 +35,9 @@ class DelegatingAuthorizationCodeTokenResponseClient(
             .clientSecret(appleClientSecretGenerator.generate(registration.clientId))
             .build()
         return OAuth2AuthorizationCodeGrantRequest(withSecret, request.authorizationExchange)
+    }
+
+    companion object {
+        const val APPLE_REFRESH_TOKEN_PARAMETER = "apple_refresh_token"
     }
 }

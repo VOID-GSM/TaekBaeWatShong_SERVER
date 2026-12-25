@@ -50,6 +50,10 @@ class GlobalExceptionHandler {
     fun handleRefreshTokenException(e: RefreshTokenException): ResponseEntity<Map<String, String>> = ResponseEntity.status(e.status)
         .body(mapOf("message" to (e.message ?: "알 수 없는 오류가 발생했습니다.")))
 
+    @ExceptionHandler(EmailVerificationException::class)
+    fun handleEmailVerificationException(e: EmailVerificationException): ResponseEntity<Map<String, String>> = ResponseEntity.status(e.status)
+        .body(mapOf("message" to (e.message ?: "알 수 없는 오류가 발생했습니다.")))
+
     @ExceptionHandler(UserException::class)
     fun handleUserException(e: UserException): ResponseEntity<Map<String, String>> = ResponseEntity.status(e.status)
         .body(mapOf("message" to (e.message ?: "알 수 없는 오류가 발생했습니다.")))

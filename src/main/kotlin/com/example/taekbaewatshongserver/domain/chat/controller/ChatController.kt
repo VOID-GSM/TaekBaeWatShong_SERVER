@@ -237,6 +237,7 @@ class ChatController(
             채팅방에 메시지를 보낸다.
 
             - 메시지 앞뒤 공백은 제거되어 저장된다.
+            - 욕설 등 부적절한 표현이 있으면 저장하지 않고 400이다. 공백·특수문자·숫자를 끼워 넣어도 걸린다. 앱은 서버 `message`를 그대로 보여주면 된다.
             - 보내는 시점에도 채팅 가능한 상대인지 다시 확인한다. (예: 상대의 계정 정보가 바뀌어 더는 채팅할 수 없는 경우 403)
             - 학생회 상담방(`type` COUNCIL)은 학생회 학생의 활동이 끝나 두 사람 모두 학생회가 아니게 되면 더는 보낼 수 없다(403). 이전 대화는 계속 볼 수 있다.
             - 채팅방 목록의 마지막 메시지 미리보기는 앞 200자까지만 저장된다.
@@ -248,13 +249,14 @@ class ChatController(
         ApiResponse(responseCode = "201", description = "전송 성공"),
         ApiResponse(
             responseCode = "400",
-            description = "메시지가 비어 있거나 1000자를 넘음",
+            description = "메시지가 비어 있거나 1000자를 넘음, 또는 욕설 등 부적절한 표현이 포함됨(앱은 `message`를 그대로 보여주면 된다)",
             content = [
                 Content(
                     schema = Schema(implementation = ErrorResponse::class),
                     examples = [
                         ExampleObject(name = "빈 메시지", value = """{"message": "메시지 내용을 입력해주세요."}"""),
                         ExampleObject(name = "1000자 초과", value = """{"message": "메시지는 1000자까지 입력할 수 있습니다."}"""),
+                        ExampleObject(name = "부적절한 표현", value = """{"message": "부적절한 표현이 포함되어 있어 메시지를 보낼 수 없습니다. 내용을 수정해주세요."}"""),
                     ],
                 ),
             ],

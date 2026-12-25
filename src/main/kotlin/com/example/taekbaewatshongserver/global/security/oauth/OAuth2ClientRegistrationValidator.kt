@@ -35,16 +35,25 @@ class OAuth2ClientRegistrationValidator(
         val problems = listOfNotNull(
             problemOf(APPLE_PREFIX, "team-id", appleProperties.teamId),
             problemOf(APPLE_PREFIX, "key-id", appleProperties.keyId),
-            // 개인키는 값이 로그에 남지 않도록 이름만 적는다.
+            // 개인키·암호화 키는 값이 로그에 남지 않도록 이름만 적는다.
             if (isMissing(appleProperties.privateKey)) "$APPLE_PREFIX.private-key" else null,
+            if (isMissing(appleProperties.tokenEncryptionKey)) "$APPLE_PREFIX.token-encryption-key" else null,
         )
         if (problems.isNotEmpty()) return problems
-        return try {
-            AppleClientSecretGenerator.parsePrivateKey(appleProperties.privateKey!!)
-            emptyList()
-        } catch (e: Exception) {
-            listOf("$APPLE_PREFIX.private-key(EC PKCS#8 .p8 형식이 아님)")
-        }
+        return listOfNotNull(
+            try {
+                AppleClientSecretGenerator.parsePrivateKey(appleProperties.privateKey!!)
+                null
+            } catch (e: Exception) {
+                "$APPLE_PREFIX.private-key(EC PKCS#8 .p8 형식이 아님)"
+            },
+            try {
+                AppleTokenCipher.parseKey(appleProperties.tokenEncryptionKey!!)
+                null
+            } catch (e: Exception) {
+                "$APPLE_PREFIX.token-encryption-key(Base64로 인코딩한 32바이트가 아님)"
+            },
+        )
     }
 
     private fun problemOf(registrationId: String, key: String, value: String?): String? = if (isMissing(value)) "$registrationId.$key=$value" else null
